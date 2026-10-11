@@ -204,7 +204,7 @@ test("process_show aggregates three detail sections and all core cards", async (
   }
 });
 
-test("upr_import uses the committed process identity returned by the native API", async () => {
+test("upr_import uses the authoritative process identity returned by the native API", async () => {
   testCredential();
   const work = await mkdtemp(join(tmpdir(), "hiq-editor-test-"));
   const path = join(work, "upr.xlsx");
@@ -470,7 +470,7 @@ test("upr_import creates and confirms a missing reference-product flow", async (
   }
 });
 
-test("upr_import fails closed when the native API omits the committed process id", async () => {
+test("upr_import fails closed when the native API omits the authoritative process id", async () => {
   testCredential();
   const work = await mkdtemp(join(tmpdir(), "hiq-editor-test-"));
   const path = join(work, "upr.xlsx");

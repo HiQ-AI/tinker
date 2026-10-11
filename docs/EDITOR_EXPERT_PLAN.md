@@ -1,7 +1,8 @@
 # Editor CLI 独立专家：定位、最小改造与验收
 
 调查及验收日期：2026-10-11。状态：已完成授权范围内的本地候选实现与隔离验收；未推送、合并或发行。
-正式发布被两项依赖许可证缺失阻断；线上权限、真实业务写入及 macOS/Windows 实机验收尚未完成。
+独立审查后已修复许可证运行依赖根因、导入不确定结果与安装核验；新 Linux 候选 notice 完整。
+正式发布仍未授权；线上权限、真实数据库事务、Electron/SDK 及 macOS/Windows 实机验收尚未完成。
 
 ## 1. 已证实的目标与工程规则
 
@@ -129,7 +130,7 @@ dataset `service/impl/ProcessCoreServiceImpl.java:1758-2149` 的常规 excelImpo
 保存过程后返回无 data 的 ResultDTO.success()；脱敏分支另返 DesensitizeResult。
 客户端 `src/operations.ts:550-568` 要求 data.processId，否则报 import_result_missing。
 该组合可能已经写入但客户端报失败。必须核实部署版本后在权威接口层对齐，
-不加多字段猜测、名字查找或旧接口 fallback。CLI拒绝缺 committed ID 的原则保留。
+不加多字段猜测、名字查找或旧接口 fallback。CLI拒绝缺后端权威 ID 的原则保留。
 
 权限也有待确认的业务边界：getAdminWorkspacePage 在 DataWorkspaceController.java:66-71
 直接取消 editor过滤，调用链未见管理员role检查；trial计算的 DatasetEditGuard.java:26-40
@@ -197,7 +198,7 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 - [x] Linux x64 从本地完整候选包隔离安装；version/schema/离线doctor及原生MCP无需系统Node/Bun/npm。
 - [x] Linux安装/升级/卸载与Skill注册冲突保留原配置、凭据和用户文件；失败不谎报完成。
 - [x] Linux整包资源、archive SHA/长度/平台与实际doctor配对；资源清单完整。
-- [ ] 完整依赖许可：binary@0.3.0、buffers@0.1.1 缺许可原文，发布和镜像已硬性阻断。
+- [x] 新Linux候选编译依赖notice完整：同版本ExcelJS bare入口移除未用流式解析链，binary/buffers不进入native；npm安装树不变。
 - [ ] Codex/Claude Code/WorkBuddy原生Skill路径实际发现；当前会话可直接读同Skill。
 - [x] 原生包 Codex/Claude Code/WorkBuddy 三种物理 Skill 注册及同文件内容验证；不等同宿主实际发现。
 - [x] 实测 Linux 整包原生 stdio MCP；九操作及datasource localhost调用通过。
@@ -205,7 +206,7 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 - [ ] 真实 Electron/Cowork SDK 会话中的 Skill 发现、完整模型回合和后台业务闭环。
 - 本轮无需新身份/头像/权益与 host session；中立 HiQ Editor 入口不覆盖 EPD/cloud dataset-build。
 - [ ] macOS/Linux/Windows按真实目标OS分开留证；单平台成功不宣称全平台支持。
-- [x] EPD0.1.6冻结保持；未做生产写入/迁移/凭据创建/收费模型测试/推送/合并/发布。
+- [x] EPD0.1.6冻结保持；未做迁移/凭据创建/收费模型测试/推送/合并/发布。默认endpoint探针事故及未确认副作用见9.3。
 
 ## 8. 初始调查证据
 
@@ -231,21 +232,29 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 
 | 仓库 | 本地分支 / 代码commit | 完成内容 |
 |---|---|---|
-| hiq-editor | feat/editor-expert-standalone / be6a69e4849b4ecb901d3cdf6cbf039555159dcb | 单一DTO、错误/配置保护、双原生入口、专业Skill、整包与安装生命周期、发布许可闸 |
+| hiq-editor | feat/editor-expert-standalone / bb09c1ed871d34e4c11c59c6601e710b8ad4c0a6（运行制品） | 单一DTO、结果事实保留、双原生入口、专业Skill、完整包生命周期、严格notice闸 |
 | dataset | fix/upr-import-authoritative-receipt / 365ae4a3bc73784d39e6d0b01fbfbeac6a7f5eea | UPR权威回执及保存/扫描失败退出，仅3文件 |
-| cortex | fix/editor-expert-desktop / 109cab555260fa73e68913838a39117c9cadb339 | 当前catalog写判定、完整包选择/校验、专属工作区与同包Cowork Skill |
+| cortex | fix/editor-expert-desktop / 551c6baeeacdc3b9c3af3794361402b504da644c | 纯API catalog写判定、完整包选择/校验、专属工作区与Cowork整包快照 |
 
 上述 hiq-editor commit 是归档中的源码快照；后续本文件的文档commit不改变候选运行资源。
 普通 clone 位于 `/workspace/warehouse/hiq-editor` 与 `/workspace/warehouse/dataset`。
 Cortex临时worktree完成后移除，本地分支保存在 `/workspace/cortex`；原共享 checkout 的
 `work` 分支及 `fe5839eea4c4cfc09bf07d5ee4fe3ab6bd7a0676` 保持不变。
-交付目录 `/workspace/warehouse/editor-expert-delivery` 保留三仓可审阅补丁、完整候选和验收证据。
+当前交付目录 `/workspace/warehouse/editor-expert-review-delivery` 保留三仓补丁、完整候选和独立审查证据。
+前轮 `/workspace/warehouse/editor-expert-delivery` 作为历史快照保留，其notice不完整的归档不用于新候选。
 
 hiq-editor候选仍是原来的九个operation/API/MCP实现，不加入内部模型或第二套业务流程。
 datasource仅接受权威DatasourceInfoVo并映射一次；旧/坏DTO报 upstream，不能显示空库冒充无权限。
 config在执行边界加载；显式空/冲突凭据、损坏或不可读存储报结构化config错误，原文件保留。
 doctor按实际kind退出，认证/配置2、validation3、upstream4、transport5。
 元信息与安装生命周期不读取用户业务凭据；`doctor --offline --json`必须验证真实完整物理包。
+导入回执按单一UprImportResult校验，不以默认false或字段猜测掩盖异常。已返回ID后的读回错误
+在API、CLI JSON和MCP structuredContent保留`data.process_id`，明确用process_show调查，不重复导入。
+请求响应丢失或成功缺ID报告outcome unknown；不声称后端没有写入，也不从名称/列表重建ID。
+上传后的HTTP200业务错误也报告outcome unknown，保留upstream_kind/upstream_code；
+仅明确config身份拒绝维持原分类，写入前本地validation不变。
+基本信息首行按真实Java parser作为表头跳过，首行唯一产品值导致空名称时在任何HTTP前拒绝；
+实际新版中文模板解析通过，错误fixture包含真实模板表头与有效LCI方法，但不等同业务质量验收。
 
 完整包使用官方固定 Bun 1.4.2 编译 `hiq-editor` 与 `hiq-editor-mcp`，并带同版本物理
 Skill、app/资产、package与锁文件、inventory manifest、依赖与运行时许可记录。
@@ -253,42 +262,55 @@ Skill、app/资产、package与锁文件、inventory manifest、依赖与运行�
 安装维护versions/current和自有命令/Skill；显式确认才替换校验通过的官方0.11旧bin并备份原bin。
 未知自定义文件、修改过的托管payload及冲突注册明确失败，不执行未知程序探测身份，不改shell启动文件。
 升级、卸载保留凭据、配置、用户材料及未知文件；Windows复用原生cmd/PowerShell和junction形态。
-这里只运行了Linux验收，五平台构建/安装契约不等于Mac/Windows实机证明。
+bootstrap还由原生install绑定完整外部release receipt与包内manifest，错配版本/provenance在注册前失败。
+原生install-skill须先验证全包，损坏Skill不会被复制。这里只运行了Linux验收，
+五平台构建/安装契约不等于Mac/Windows实机证明。
 
 后端新UprImportResult沿用原DesensitizeResult并增加processName/created；所有成功分支统一返回
 `processId/processName/created/hasSensitive/items`。processId直接来自保存实体，绝不从列表猜。
 save(false)与扫描异常抛错，进入已有@DSTransactional异常路径；现有UI脱敏字段保持。
-直接JUnit mock未验证真实数据库/AOP事务回滚。前置创建data item/reference flow仍是其他请求，
+独立后端review未发现此提交新增事务缺陷；直接JUnit mock未验证真实数据库/AOP事务回滚。
+钉版dynamic-datasource 3.5.0的实际代理吞底层commit/rollback SQLException，并在Error时提交后抛出；
+真实依赖加fake JDBC已复现。这是基线既有风险，成功DTO不证明持久提交，不以新回执字段掩盖。
+前置创建data item/reference flow仍是其他请求，
 不宣称整个CLI import为跨请求原子事务。
 
-Desktop直接消费commandCatalog/readOnly；清理无其他消费者的旧0.9 readback hook，读回仍由CLI负责。
+Desktop通过无凭据存储副作用的纯API，在当前真实Host token边界读取唯一catalog/readOnly；
+不导入有模块级配置副作用的公开0.11 commands模块，不造假token或重复catalog。
+写操作判定使用同版yargs-parser消费选项值，复用Cowork shell tokenizer/wrapper规则；
+无法可靠识别的可见Editor shell包装明确拒绝，仍不是shell隔离或服务端ACL。
+清理无其他消费者的旧0.9 readback hook，读回仍由CLI负责。
 新增EditorWorkspace从用户选择的完整候选校验manifest、bin、离线doctor及原生catalog后执行call。
 当前主进程JWT必须与uid匹配，组织取同JWT的tenant_id；没有当前登录态就拒绝，不回退独立CLI存储。
-执行前后检查身份，切账号/组织/令牌撤销在途调用并丢弃晚到结果；renderer按uid/tenant重置工作区。
+执行前后检查身份，切账号/组织/令牌或Host JWT到期撤销在途调用并丢弃晚到结果；renderer按uid/tenant重置工作区。
 界面显示当前账号/组织、包版本、领域输入与真实结果，提交复核使用显式确认。
 
-新Editor Cowork模式镜像同完整包的专业Skill和物理bin，仅剔除旧同名Editor Skill，保留其余插件文件。
-现有query生命周期复用于包或身份变化；缺完整包明确未就绪，账号变化中止query与晚到输出。
-原consult消费者保留原npm CLI入口，不混称它已升级为完整独立专家。
+新Editor Cowork模式在现有会话临时目录复制整个receipt-bound物理包，逐文件hash及原生
+offline doctor/catalog校验后用该副本的bin和Skill；源包正常重建不能替换在途命令。
+这是每会话约157.5 MiB完整包副本，不引入新长期缓存或文件监听平台，不声称隔离恶意同UID本地进程。
+仅剔除旧同名Editor Skill，保留其余插件文件；同一query生命周期负责清理。
+选择其他安装或切身份会撤销query与晚到输出；缺完整包明确未就绪。
+原consult消费者保留原npm CLI入口，不混称它已升级为完整独立专家；旧query捕获旧token、
+hook读取新token的既有切账号限制没有被新Editor context watcher覆盖。
 不新设人物、头像、权益或host session；已有模型协议不扩大Editor权限。
 
 ### 9.2 完整Linux候选及实际原生验收
 
 候选为 **0.12.0-dev.1**，未公开发布；公开0.11.0入口保持原状。
 
-- 文件：`/workspace/warehouse/editor-expert-delivery/hiq-editor-linux-x64.tar.gz`
-- archive SHA256：`22708e5fca43fbc117fc07aa0f506f3689cbbb1bfd3285d7d75f81ef994d9540`
-- 长度：74,268,699 bytes；完整包inventory：129文件。
-- payload SHA256：`0c05150f2f59b031ac37f179484041dd185392342522f48b943f4a2f4d152e81`
-- source commit：`be6a69e4849b4ecb901d3cdf6cbf039555159dcb`。
+- 文件：`/workspace/warehouse/editor-expert-review-delivery/hiq-editor-linux-x64.tar.gz`
+- archive SHA256：`2672d7ce59128829460651c13bcc483df72354f8a33f5543796fdbc0b4b350ae`
+- 长度：73,909,164 bytes；完整包inventory：67文件；56个实际编译package实例。
+- payload SHA256：`0b408270aa067179f0d77beda2b1a67977b5e4981c936d987fcca924bec9f08c`
+- source commit：`bb09c1ed871d34e4c11c59c6601e710b8ad4c0a6`；notice complete=true、missing=[]。
 
 先解压完整包，再用其中原生bin安装；路径由操作者选择，不能只搬一个bin：
 
 ```sh
 mkdir -p /tmp/editor-expert-review
-tar -xzf /workspace/warehouse/editor-expert-delivery/hiq-editor-linux-x64.tar.gz -C /tmp/editor-expert-review
-/tmp/editor-expert-review/hiq-editor-0.12.0-dev.1-0c05150f2f59-linux-x64/bin/hiq-editor doctor --offline --json
-/tmp/editor-expert-review/hiq-editor-0.12.0-dev.1-0c05150f2f59-linux-x64/bin/hiq-editor install --install-root /tmp/editor-expert-review/managed --directory /tmp/editor-expert-review/host --agent codex
+tar -xzf /workspace/warehouse/editor-expert-review-delivery/hiq-editor-linux-x64.tar.gz -C /tmp/editor-expert-review
+/tmp/editor-expert-review/hiq-editor-0.12.0-dev.1-0b408270aa06-linux-x64/bin/hiq-editor doctor --offline --json
+/tmp/editor-expert-review/hiq-editor-0.12.0-dev.1-0b408270aa06-linux-x64/bin/hiq-editor install --install-root /tmp/editor-expert-review/managed --directory /tmp/editor-expert-review/host --agent codex
 ```
 
 独立实测原生二进制、隔离HOME、localhost、子进程PATH不含Node/Bun/npm：
@@ -302,36 +324,73 @@ tar -xzf /workspace/warehouse/editor-expert-delivery/hiq-editor-linux-x64.tar.gz
 7. 实际shell bootstrap下载强制receipt/archive，核对SHA与长度，安装完整包，无Node依赖。
 8. 实际公开0.11 ELF无--yes不覆盖；明确--yes后备份原bin，凭据不变。
 
-完整八组验收的payload与最终归档payload相同；最后commit仅认证transport注释变更。
-最终归档再次校验SHA/长度/source/inventory，并实际以空PATH运行version与offline doctor。
+新归档重新执行以上八组验收，并实际以空PATH运行version与offline doctor。
+另外六类导入结果反例逐一执行API、真实编译CLI与MCP，确保每次只发送一次明确请求。
+真实native错配release receipt及损坏Skill反例均在写宿主目录前拒绝。
 
 ### 9.3 验证证据与局限
 
 | 检查 | 结果 | 交付 evidence 文件 |
 |---|---|---|
-| hiq-editor完整单元测试 / TypeScript build | 47/47，0跳过 / 通过 | editor-final-unit-tests.log、editor-final-build.log |
+| hiq-editor完整单元测试 / TypeScript build | 56/56，0跳过 / 通过 | editor-review-final-tests.log、editor-review-final-build.log |
 | 新后端入口测试在原main | 11项中8失败，证明原问题 | editor-receipt-red-test.log、editor-receipt-baseline-test.xml |
 | 后端候选6类回归 | 65/65，0跳过，BUILD SUCCESS | editor-receipt-green-test.log |
-| Desktop领域gate/client/Cowork | 25/25 | cortex-editor-expert-tests-final.log |
-| 真实Chromium工作区交互 | 5/5 | cortex-editor-workspace-browser-tests-final.log、cortex-editor-workspace-zh.png |
-| Desktop node/web typecheck、i18n parity、定向oxlint | 通过 | cortex-editor-workspace-typecheck-final.log |
-| 相邻Cowork query/session生命周期回归 | 16/16 | editor-query-regression.log |
-| 完整Linux原生包八组验收 | 通过 | editor-final-native-acceptance.log |
-| 最终归档与空PATH doctor | 通过，同验收payload | editor-final-artifact-verification.log |
+| Desktop领域gate/client/Cowork与最终native整包快照 | 34/34 | desktop-review/cortex-editor-review-desktop-final-0b408-tests.log |
+| 共享shell parser / parser+gate | 63/63 / 77/77（含重叠gate，不累加） | desktop-review/cortex-editor-review-desktop-parser-final.log、cortex-editor-review-desktop-parser-gate-final.log |
+| 真实Chromium工作区交互 | 5/5 | desktop-review/cortex-editor-review-desktop-ui-final.log；前轮截图cortex-editor-workspace-zh.png |
+| Desktop node/web typecheck、全src oxlint | 通过；lint仅2个既有warning | desktop-review/cortex-editor-review-desktop-typecheck-final.log、cortex-editor-review-desktop-lint-final.log |
+| i18n parity | 前轮通过；本轮未改locale | cortex-editor-workspace-typecheck-final.log |
+| 相邻Cowork query/session生命周期回归 | 16/16与18/18 | desktop-review/cortex-editor-review-desktop-query-regression-final.log、cortex-editor-review-desktop-session-regression-final.log |
+| 完整Linux原生包八组验收 | 通过 | editor-review-native-acceptance.log |
+| 原生导入outcome六类API/CLI/MCP负例 | 6/6，每种含三实际入口 | editor-review-native-import-outcome.log |
+| 原生receipt错配/损坏Skill | 两反例拒绝，修复前真实复现 | editor-review-native-install-counterexamples.log |
+| 最终归档与空PATH doctor | 通过，notice完整 | editor-review-artifact-verification.json |
+| 真实模板解析兼容及无表头反例 | 新CN通过；新EN明确失败；Java跳首行已复现 | editor-template-compatibility.log、editor-consumer-review-name-probe.log |
 
 以上文件均在交付目录的 `evidence/`；原生验收脚本也保留为 `editor-native-smoke.mjs`。
 Chromium运行的是实际工作区组件与合成IPC，主进程fixture运行真实子进程及Linux原生包。
 未运行完整Electron应用、真实Cowork SDK模型回合或宿主Skill自动发现，不能把这些测试叫线上端到端。
-未使用真实业务凭据/数据库、生产业务接口、付费模型或用户电脑；SSO/ACL/部署版本均未集成验收。
+未使用真实业务凭据/数据库、付费模型或用户电脑；SSO/ACL/部署版本均未集成验收。
+一次Desktop reviewer探针误漏localhost，使用synthetic token执行默认CLI入口，未保存最终退出码。
+发生窗口为2026-10-11 15:10:58–15:15:30 UTC；是否通过SSO或触达业务API无法证明。
+进程已结束，之后探针限定为offline或显式localhost；不能以合成token推断绝无副作用。
 
 ### 9.4 明确阻断与后续验收
 
-**当前不能发版**：binary@0.3.0缺完整MIT notice；buffers@0.1.1既无license声明也无原文，授权未确认。
-候选保留真实npm元数据/README与缺失原因，manifest及LICENSES.json显式
-`dependencyNotices.complete=false`。不伪造许可、不静默忽略；release workflow与镜像检查在发布/上传前硬失败。
-资源inventory完整不等于许可完整。
+**本轮解除两项native notice阻断，仍不发版。** UPR普通Workbook无需流式Reader/Writer；
+ExcelJS4.4.0默认入口却加载unzipper→binary→buffers。改用上游同版本bare入口后，
+实际Bun metafile与新归档均证明这些包不进入运行制品；没有换解析库或排除真实使用依赖。
+npm完整安装树仍保留上游依赖，不能声称从npm树删除。构建删除两项缺notice的临时特例，
+任何实际编译依赖缺notice都会失败；release/mirror完整闸保持。
+binary公开元数据声明MIT；buffers原作者2012年MIT/X11声明可核实，但完整notice仍缺，未据此编造许可。
+来源及精确版本/字节绑定见evidence/license-audit/REPORT.md与summary.json。
+
+实际新版英文官方模板在原ExcelJS入口与新bare入口均解析失败（sheets undefined）；
+候选明确报validation，未改模板或增加格式猜测/解析fallback。旧模板样例在当前严格
+reference-product单位/匹配行预检中也明确失败，不能将synthetic XLSX等同所有真实模板兼容。
+模板格式兼容/业务质量须独立验收；本轮修复首行差异不宣称补齐所有UPR模板语义。
 
 后续另行授权的隔离集成验收应确认：部署dataset/SSO版本、API key全链、导入权威回执真实读回、
 租户数据源/工作区/试算/提交服务器ACL负例、真实数据库事务行为、Electron/SDK与三宿主Skill发现、
 Mac/Windows完整包与当前账号切换。第5节源码权限缺口尚未修正，也未被本地UX gate掩盖。
-未推送、合并、上传CDN、发布npm/GitHub、改生产或EPD0.1.6冻结源码；没有创建凭据或运行模型。
+尤其需先在授权隔离数据库验证现有事务库的提交失败/回滚失败及扫描Exception/Error路径，再决定
+最小事务修法；本轮不通过未验证的全局库升级或复制事务平台绕过此风险。
+执行环境只有Linux x86_64且无pwsh，未提供其他可用目标OS；不使用已停止的Mac mini。
+Mac需验证原生codesign/安装/账号切换，Windows需验证.exe/.cmd/PowerShell/junction及卸载清理；
+现有GitHub runner矩阵未运行，不把cross-compile设计或Linuxfixture等同目标OS实测。
+未推送、合并、上传CDN、发布npm/GitHub、迁移或改EPD0.1.6冻结源码；未使用生产凭据或运行模型。
+
+
+### 9.5 独立复审结论与改动规模
+
+安装、运行依赖许可、Desktop边界、后端回执/消费者由四个独立reviewer核实；未由根agent自述代替审查。
+已证实且修复：bootstrap外部receipt未绑定内部manifest、install-skill未核全包、
+默认ExcelJS入口引入未用的流式license链、已知导入ID在读回失败时丢失、HTTP200业务错误未报结果未知、
+基本信息首行解析差异、公开commands静态配置副作用、合法CLI选项/exec/newline/shell包装漏判、
+Cowork使用可重建源bin、安装选择切换和JWT到期未撤销在途。
+后端候选没有新增阻断缺陷，仍保留基线事务库风险、服务器ACL缺口和真实模板兼容限制；不能标为上线完成。
+
+本轮审查增量仅Editor与Desktop；dataset仍是前轮3文件回执补丁。详细numstat、完整/增量补丁、
+三仓branch/head、实际包SHA与各项证据在交付目录delivery.json，不包含缓存、凭据或私有环境配置。
+最终再次只读ls-remote核验三仓main与初始baseline一致。15:43环境断开通知后，15:44:54 UTC
+四仓pwd/git status/rev-parse均成功，所有提交与未保存工作保留；未重建丢弃工作。
