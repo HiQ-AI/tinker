@@ -12,6 +12,9 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { createEditorClient, EditorClientError } from "../src/api.js";
 
 type Mode = "lost-response" | "missing-receipt" | "malformed-receipt" | "readback-failure" | "missing-item";
+// Optional candidate reception runs these same HTTP failure fixtures against
+// the actual compiled entries. It never changes the localhost service target.
+const nativeBundle = process.env.HIQ_EDITOR_TEST_NATIVE_BUNDLE;
 const codes: Record<Mode, string> = {
   "lost-response": "import_outcome_unknown", "missing-receipt": "import_result_missing",
   "readback-failure": "import_readback_pending", "missing-item": "data_item_readback_missing",
@@ -80,15 +83,16 @@ for (const mode of Object.keys(codes) as Mode[]) {
         check(error as EditorClientError & { data?: Record<string, unknown> });
         return true;
       });
-      const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
+      const child = spawn(nativeBundle ? join(nativeBundle, "bin/hiq-editor") : process.execPath,
+        [...(nativeBundle ? [] : ["--import", "tsx", fileURLToPath(new URL("../src/cli.ts", import.meta.url))]),
         "call", "upr_import", "--args", JSON.stringify(input), "--json"], { env, stdio: ["ignore", "pipe", "pipe"] });
       let stderr = "", stdout = "";
       child.stderr.on("data", data => { stderr += data; }); child.stdout.on("data", data => { stdout += data; });
       assert.notEqual(await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); }), 0);
       assert.equal(stdout, "");
       check(JSON.parse(stderr));
-      const transport = new StdioClientTransport({ command: process.execPath,
-        args: ["--import", "tsx", fileURLToPath(new URL("../src/server.ts", import.meta.url))], env, stderr: "pipe" });
+      const transport = new StdioClientTransport({ command: nativeBundle ? join(nativeBundle, "bin/hiq-editor-mcp") : process.execPath,
+        args: nativeBundle ? [] : ["--import", "tsx", fileURLToPath(new URL("../src/server.ts", import.meta.url))], env, stderr: "pipe" });
       const mcp = new Client({ name: "import-outcome-fixture", version: "1" });
       try {
         await mcp.connect(transport);
