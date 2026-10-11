@@ -1,52 +1,78 @@
 #!/usr/bin/env bash
-# Mirrors a release to download.hiq.earth (AWS S3 + CloudFront).
-#
-# GitHub is the source of truth; the CDN is what end users actually reach —
-# github.com and raw.githubusercontent.com are both blocked in mainland China,
-# where most of these users are.
-#
-#   AWS_PROFILE=cortex-cw ./scripts/mirror-to-cdn.sh v0.1.2
-#
-# Layout under the shared cortex-desktop-downloads bucket — namespaced per tool,
-# so hiq-editor and anything after it drop in beside this one:
-#   cli/<tool>/install.sh|.ps1   the installers, CDN-default variants
-#   cli/<tool>/latest/<asset>    stable names — what install.sh fetches
-#   cli/<tool>/releases/v<ver>/… archive
+# Publication only: upload verified complete releases, never incomplete candidates.
+# --artifacts DIR --dry-run verifies/prints a local release without network writes.
 set -euo pipefail
-
-TAG="${1:?用法: mirror-to-cdn.sh v<version>}"
+TAG="${1:?Usage: mirror-to-cdn.sh vVERSION [--artifacts DIR] [--dry-run]}"
+shift
+[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+(\.[A-Za-z0-9]+)*)?$ ]] || { echo 'Invalid release tag' >&2; exit 1; }
+artifacts=
+dry_run=false
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --artifacts) [ "$#" -ge 2 ] && [ -n "$2" ] || { echo 'Expected artifact directory' >&2; exit 1; }; artifacts=$2; shift 2 ;;
+    --dry-run) dry_run=true; shift ;;
+    *) echo "Unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
 BUCKET="${DOWNLOAD_S3_BUCKET:-cortex-desktop-downloads}"
 DIST="${DOWNLOAD_CF_DIST_ID:-E9A45DLEU078N}"
 CDN=https://download.hiq.earth
 REPO=HiQ-AI/hiq-editor
 TOOL=hiq-editor
-
 cd "$(dirname "$0")/.."
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-
-echo "→ 拉 $TAG 的产物"
-gh release download "$TAG" --repo "$REPO" --dir "$tmp" \
-  --pattern 'hiq-editor-*' --pattern 'checksums.txt'
-
-echo "→ 传 S3"
-for f in "$tmp"/*; do
-  name=$(basename "$f")
-  aws s3 cp "$f" "s3://$BUCKET/cli/$TOOL/latest/$name"       --cache-control 'public,max-age=300' --only-show-errors
-  aws s3 cp "$f" "s3://$BUCKET/cli/$TOOL/releases/$TAG/$name" --cache-control 'public,max-age=31536000,immutable' --only-show-errors
+temporary=$(mktemp -d)
+trap 'rm -rf -- "$temporary"' EXIT
+if [ -z "$artifacts" ]; then
+  artifacts=$temporary/release
+  mkdir "$artifacts"
+  gh release download "$TAG" --repo "$REPO" --dir "$artifacts" \
+    --pattern 'hiq-editor-*' --pattern 'latest.json' --pattern 'checksums.txt' --pattern 'RELINK.md'
+fi
+artifacts=$(cd "$artifacts" && pwd)
+# Must run before the first S3 write. A partial license inventory blocks release.
+python3 - "$artifacts" "${TAG#v}" <<'PYTHON'
+import hashlib, json, pathlib, re, sys
+root = pathlib.Path(sys.argv[1]); version = sys.argv[2]
+latest = json.loads((root / 'latest.json').read_text(encoding='utf-8'))
+if latest != {'schemaVersion': 1, 'version': version}: raise ValueError('Latest pointer differs from requested release')
+for platform in ('darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64', 'win32-x64'):
+    manifest = json.loads((root / f'hiq-editor-{platform}.manifest.json').read_text(encoding='utf-8'))
+    if manifest.get('schemaVersion') != 1 or manifest.get('name') != '@hiq-ai/hiq-editor' or manifest.get('version') != version or manifest.get('platform') != platform:
+        raise ValueError(f'Release identity differs: {platform}')
+    notices = manifest.get('dependencyNotices')
+    if not isinstance(notices, dict) or notices.get('complete') is not True or notices.get('missing') != []:
+        raise ValueError(f'Public distribution blocked by incomplete dependency notices: {platform}: {notices}')
+    archive = manifest['archive']; expected_file = f'hiq-editor-{platform}.tar.gz'
+    sha = manifest.get('payloadSha256')
+    if not isinstance(sha, str) or not re.fullmatch('[a-f0-9]{64}', sha): raise ValueError('Invalid payload SHA-256')
+    expected_root = f'hiq-editor-{version}-{sha[:12]}-{platform}'
+    if archive.get('file') != expected_file or archive.get('rootDirectory') != expected_root: raise ValueError('Archive identity differs')
+    file = root / expected_file
+    if file.stat().st_size != archive.get('bytes') or hashlib.sha256(file.read_bytes()).hexdigest() != archive.get('sha256'): raise ValueError('Archive integrity differs')
+for line in (root / 'checksums.txt').read_text(encoding='utf-8').splitlines():
+    match = re.fullmatch(r'([a-f0-9]{64})  ([A-Za-z0-9._-]+)', line)
+    if not match or match[2].startswith('.env'): raise ValueError('Invalid checksum filename')
+    file = root / match[2]
+    if file.is_symlink() or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != match[1]: raise ValueError('Release checksum differs')
+print(f'Complete release {version}: all five manifests, archive receipts and dependency notices verified')
+PYTHON
+if [ "$dry_run" = true ]; then
+  printf 'Verified only; no upload. Target: %s/cli/%s/releases/%s and latest.\n' "$CDN" "$TOOL" "$TAG"
+  exit 0
+fi
+# Publish immutable version payloads before replacing the mutable latest pointer.
+for file in "$artifacts"/*; do
+  name=$(basename "$file")
+  aws s3 cp "$file" "s3://$BUCKET/cli/$TOOL/releases/$TAG/$name" --cache-control 'public,max-age=31536000,immutable' --only-show-errors
 done
-
-# The installers served from the CDN default to the CDN — otherwise someone who
-# reached us through the mirror would immediately be sent back to a blocked host.
-sed "s#^DEFAULT_BASE=.*#DEFAULT_BASE=\"$CDN/cli/$TOOL/latest\"#" scripts/install.sh > "$tmp/install.sh"
-sed "s#else { \"https://github.com/\$Repo/releases/latest/download\" }#else { \"$CDN/cli/$TOOL/latest\" }#" scripts/install.ps1 > "$tmp/install.ps1"
-grep -q "^DEFAULT_BASE=\"$CDN/cli/$TOOL/latest\"$" "$tmp/install.sh" || { echo "install.sh 的 DEFAULT_BASE 没被改写,格式变了?"; exit 1; }
-grep -q "$CDN/cli/$TOOL/latest" "$tmp/install.ps1" || { echo "install.ps1 的默认 base 没被改写,格式变了?"; exit 1; }
-
-aws s3 cp "$tmp/install.sh"  "s3://$BUCKET/cli/$TOOL/install.sh"  --content-type 'text/x-shellscript' --cache-control 'public,max-age=300' --only-show-errors
-aws s3 cp "$tmp/install.ps1" "s3://$BUCKET/cli/$TOOL/install.ps1" --content-type 'text/plain'         --cache-control 'public,max-age=300' --only-show-errors
-
-echo "→ CloudFront 失效"
+for file in "$artifacts"/*; do
+  name=$(basename "$file")
+  [ "$name" != latest.json ] || continue
+  aws s3 cp "$file" "s3://$BUCKET/cli/$TOOL/latest/$name" --cache-control 'public,max-age=300' --only-show-errors
+done
+aws s3 cp "$artifacts/latest.json" "s3://$BUCKET/cli/$TOOL/latest/latest.json" --cache-control 'public,max-age=300' --only-show-errors
+aws s3 cp scripts/install.sh "s3://$BUCKET/cli/$TOOL/install.sh" --content-type 'text/x-shellscript' --cache-control 'public,max-age=300' --only-show-errors
+aws s3 cp scripts/install.ps1 "s3://$BUCKET/cli/$TOOL/install.ps1" --content-type 'text/plain' --cache-control 'public,max-age=300' --only-show-errors
+aws s3 cp INSTALL.md "s3://$BUCKET/cli/$TOOL/install.md" --content-type 'text/markdown' --cache-control 'public,max-age=300' --only-show-errors
 aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/cli/$TOOL/*" --query 'Invalidation.Id' --output text
-
-echo
-echo "已镜像: $CDN/cli/$TOOL/install.sh"
+printf 'Mirrored: %s/cli/%s/install.md\n' "$CDN" "$TOOL"

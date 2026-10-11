@@ -1,88 +1,114 @@
-#!/usr/bin/env sh
-# hiq-editor installer — macOS / Linux
-#
-#   curl -fsSL https://raw.githubusercontent.com/HiQ-AI/hiq-editor/main/scripts/install.sh | sh
-#
-# Env:
-#   HIQ_EDITOR_VERSION   version to install (default: latest release)
-#   HIQ_EDITOR_INSTALL   install directory  (default: ~/.local/bin)
-#   HIQ_EDITOR_BASE_URL  download origin    (default: GitHub Releases; set this to a mirror)
-#
-# Deliberately POSIX sh: this gets piped into whatever /bin/sh the box has.
+#!/bin/sh
+# Complete native package bootstrap, following LCA's mandatory release receipt.
 set -eu
-
-REPO=HiQ-AI/hiq-editor
-INSTALL_DIR="${HIQ_EDITOR_INSTALL:-$HOME/.local/bin}"
-
-# Default download origin. scripts/mirror-to-cdn.sh rewrites this one line in
-# the copy it serves from download.hiq.earth, so users behind the GFW get a
-# reachable origin without a second copy of this script to keep in sync.
-DEFAULT_BASE="https://github.com/$REPO/releases/latest/download"
-
-die() { printf '错误: %s\n' "$1" >&2; exit 1; }
-info() { printf '%s\n' "$1" >&2; }
-
-command -v curl >/dev/null 2>&1 || die "需要 curl"
-command -v tar  >/dev/null 2>&1 || die "需要 tar"
-
-case "$(uname -s)" in
-  Darwin) os=darwin ;;
-  Linux)  os=linux ;;
-  *) die "不支持的系统: $(uname -s)。Windows 请用 scripts/install.ps1" ;;
+DEFAULT_BASE=https://download.hiq.earth/cli/hiq-editor
+source=$DEFAULT_BASE
+version=
+directory=
+install_root=
+agent=auto
+yes=false
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+usage() {
+  cat <<'HELP'
+HiQ Editor expert installer (macOS/Linux)
+Usage: sh install.sh [--version VERSION] [--directory BIN] [--install-root ROOT]
+                     [--agent auto|codex|claude-code|workbuddy|both|all|none]
+                     [--source RELEASE_BASE] [--yes] [--help]
+No Node/Bun/npm, shell configuration edits or credential changes.
+--yes permits replacement of the former 0.11.0 native single CLI program only.
+HELP
+}
+segment() { case "$1" in ''|*[!A-Za-z0-9._-]*) return 1 ;; [A-Za-z0-9]*) return 0 ;; *) return 1 ;; esac; }
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --yes) yes=true; shift ;;
+    --version|--directory|--install-root|--agent|--source)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || fail "Expected a value after $1"
+      case "$1" in --version) version=$2 ;; --directory) directory=$2 ;; --install-root) install_root=$2 ;; --agent) agent=$2 ;; --source) source=${2%/} ;; esac
+      shift 2 ;;
+    *) fail "Unknown argument: $1" ;;
+  esac
+done
+case "$(uname -s)/$(uname -m)" in
+  Darwin/arm64) platform=darwin-arm64 ;; Darwin/x86_64) platform=darwin-x64 ;;
+  Linux/x86_64) platform=linux-x64 ;; Linux/aarch64|Linux/arm64) platform=linux-arm64 ;;
+  *) fail 'No complete native package is available for this platform.' ;;
 esac
-
-case "$(uname -m)" in
-  x86_64|amd64)  arch=x64 ;;
-  arm64|aarch64) arch=arm64 ;;
-  *) die "不支持的架构: $(uname -m)" ;;
-esac
-
-# No version lookup: GitHub resolves `releases/latest/download/<asset>` itself,
-# which keeps a first install off the anonymous API and its 60-req/hour limit.
-version="${HIQ_EDITOR_VERSION:-}"
-if [ -n "${HIQ_EDITOR_BASE_URL:-}" ]; then
-  base="$HIQ_EDITOR_BASE_URL"
-elif [ -n "$version" ]; then
-  base="https://github.com/$REPO/releases/download/v${version#v}"
-else
-  base="$DEFAULT_BASE"
-fi
-
-archive="hiq-editor-$os-$arch.tar.gz"
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-
-info "下载 hiq-editor ${version:-latest} ($os-$arch)…"
-curl -fsSL "$base/$archive" -o "$tmp/$archive" || die "下载失败: $base/$archive"
-
-# Checksums are advisory: verify when the file and a hashing tool are both
-# available, never block the install because the box lacks shasum.
-if curl -fsSL "$base/checksums.txt" -o "$tmp/sums.txt" 2>/dev/null; then
-  if command -v shasum >/dev/null 2>&1; then sha=$(shasum -a 256 "$tmp/$archive" | cut -d' ' -f1)
-  elif command -v sha256sum >/dev/null 2>&1; then sha=$(sha256sum "$tmp/$archive" | cut -d' ' -f1)
-  else sha=""; fi
-  if [ -n "$sha" ]; then
-    grep -q "$sha" "$tmp/sums.txt" || die "校验和不匹配,已中止安装"
-    info "校验和 OK"
-  fi
-fi
-
-tar xzf "$tmp/$archive" -C "$tmp" || die "解压失败"
-mkdir -p "$INSTALL_DIR"
-mv "$tmp/hiq-editor" "$INSTALL_DIR/hiq-editor"
-chmod +x "$INSTALL_DIR/hiq-editor"
-
-# Downloads via curl carry no quarantine flag, but a binary that took a detour
-# through a browser or an archiver does — clear it so Gatekeeper stays quiet.
-[ "$os" = darwin ] && xattr -d com.apple.quarantine "$INSTALL_DIR/hiq-editor" 2>/dev/null || true
-
-info ""
-info "已安装: $INSTALL_DIR/hiq-editor"
-case ":$PATH:" in
-  *":$INSTALL_DIR:"*) info "下一步: hiq-editor login" ;;
-  *)
-    info ""
-    info "$INSTALL_DIR 不在 PATH 里,把这行加进 ~/.zshrc 或 ~/.bashrc:"
-    info "  export PATH=\"$INSTALL_DIR:\$PATH\""
+case "$agent" in auto|codex|claude-code|workbuddy|both|all|none) ;; *) fail 'Unknown host agent.' ;; esac
+[ -z "$version" ] || segment "$version" || fail 'Invalid release version.'
+[ -n "$directory" ] || directory=${HOME:?HOME is required for default paths}/.local/bin
+[ -n "$install_root" ] || install_root=${HOME:?HOME is required for default paths}/.local/share/hiq-editor/runtime
+command -v curl >/dev/null 2>&1 || fail 'curl is required.'
+command -v tar >/dev/null 2>&1 || fail 'tar is required.'
+case "$platform" in linux-*) command -v python3 >/dev/null 2>&1 || fail 'Python 3 is required to parse mandatory release metadata.' ;; esac
+temporary=$(mktemp -d "${TMPDIR:-/tmp}/hiq-editor-install.XXXXXX")
+trap 'rm -rf -- "$temporary"' 0
+trap 'exit 130' INT
+trap 'exit 143' TERM
+download() { curl --fail --silent --show-error --location --connect-timeout 30 --max-time 300 "$1" --output "$2"; }
+field() {
+  case "$platform" in
+    darwin-*) /usr/bin/plutil -extract "$1" raw -expect "$2" -o - "$3" ;;
+    *) python3 - "$1" "$2" "$3" <<'PYTHON'
+import json, sys
+with open(sys.argv[3], encoding='utf-8') as stream: value = json.load(stream)
+for key in sys.argv[1].split('.'): value = value[key]
+if (sys.argv[2] == 'string' and not isinstance(value, str)) or (sys.argv[2] == 'integer' and type(value) is not int):
+    raise ValueError('Unexpected release metadata field type')
+print(value)
+PYTHON
     ;;
+  esac
+}
+if [ -z "$version" ]; then
+  download "$source/latest/latest.json" "$temporary/latest.json"
+  [ "$(field schemaVersion integer "$temporary/latest.json")" = 1 ] || fail 'Unsupported latest release schema.'
+  version=$(field version string "$temporary/latest.json")
+  segment "$version" || fail 'Invalid latest release version.'
+fi
+location=$source/releases/v$version
+manifest=$temporary/release-manifest.json
+download "$location/hiq-editor-$platform.manifest.json" "$manifest"
+[ "$(field schemaVersion integer "$manifest")" = 1 ] || fail 'Unsupported release schema.'
+[ "$(field name string "$manifest")" = '@hiq-ai/hiq-editor' ] || fail 'Unexpected package identity.'
+[ "$(field version string "$manifest")" = "$version" ] || fail 'Requested version differs from release receipt.'
+[ "$(field platform string "$manifest")" = "$platform" ] || fail 'Requested platform differs from release receipt.'
+payload_sha=$(field payloadSha256 string "$manifest")
+archive_sha=$(field archive.sha256 string "$manifest")
+for digest in "$payload_sha" "$archive_sha"; do
+  [ "${#digest}" -eq 64 ] || fail 'Invalid release SHA-256.'
+  case "$digest" in *[!0-9a-f]*) fail 'Invalid release SHA-256.' ;; esac
+done
+prefix=$(printf '%.12s' "$payload_sha")
+root_name=hiq-editor-$version-$prefix-$platform
+[ "$(field archive.rootDirectory string "$manifest")" = "$root_name" ] || fail 'Archive root differs from complete bundle identity.'
+archive_file=hiq-editor-$platform.tar.gz
+[ "$(field archive.file string "$manifest")" = "$archive_file" ] || fail 'Unexpected archive file.'
+archive_bytes=$(field archive.bytes integer "$manifest")
+[ "$archive_bytes" -gt 0 ] || fail 'Invalid archive size.'
+archive=$temporary/$archive_file
+printf 'Downloading complete HiQ Editor expert %s (%s)…\n' "$version" "$platform" >&2
+download "$location/$archive_file" "$archive"
+case "$platform" in
+  linux-*) actual_bytes=$(stat -c %s "$archive"); actual_sha=$(sha256sum "$archive") ;;
+  *) actual_bytes=$(/usr/bin/stat -f %z "$archive"); actual_sha=$(/usr/bin/shasum -a 256 "$archive") ;;
 esac
+[ "$actual_bytes" = "$archive_bytes" ] || fail 'Downloaded archive size differs from release receipt.'
+[ "${actual_sha%% *}" = "$archive_sha" ] || fail 'Downloaded archive SHA-256 differs from release receipt.'
+tar -tzf "$archive" > "$temporary/entries"
+tar -tvzf "$archive" > "$temporary/types"
+while IFS= read -r archive_entry; do
+  case "$archive_entry" in "$root_name"|"$root_name/"|"$root_name/"*) ;; *) fail 'Archive entry is outside its bundle.' ;; esac
+  case "/$archive_entry/" in */../*|*\\*) fail 'Archive entry is outside its bundle.' ;; esac
+done < "$temporary/entries"
+while IFS= read -r archive_entry; do case "$archive_entry" in -*|d*) ;; *) fail 'Archive links and special entries are not accepted.' ;; esac; done < "$temporary/types"
+tar -xzf "$archive" -C "$temporary"
+launcher=$temporary/$root_name/bin/hiq-editor
+[ -x "$launcher" ] || fail 'The complete package is missing its executable CLI.'
+set -- install --directory "$directory" --install-root "$install_root" --agent "$agent" --json
+if [ "$yes" = true ]; then set -- "$@" --yes; fi
+"$launcher" "$@"
+printf 'Complete package installed. Add %s to PATH if needed, then open a new host session.\n' "$directory"
+printf 'Next: hiq-editor doctor --offline; hiq-editor login; hiq-editor doctor. Backend access is a separate check.\n'

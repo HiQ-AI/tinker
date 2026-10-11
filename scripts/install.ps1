@@ -1,62 +1,57 @@
-<#
-.SYNOPSIS
-  hiq-editor installer — Windows
-
-.EXAMPLE
-  irm https://raw.githubusercontent.com/HiQ-AI/hiq-editor/main/scripts/install.ps1 | iex
-
-.NOTES
-  Env: HIQ_EDITOR_VERSION (default: latest) · HIQ_EDITOR_INSTALL (default:
-  %LOCALAPPDATA%\Programs\hiq-editor) · HIQ_EDITOR_BASE_URL (default: GitHub Releases)
-#>
+param(
+    [string] $Version,
+    [ValidateSet('auto', 'codex', 'claude-code', 'workbuddy', 'both', 'all', 'none')][string] $Agent = 'auto',
+    [string] $Directory = (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.local/bin'),
+    [string] $InstallRoot = (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.local/share/hiq-editor/runtime'),
+    [string] $Source = 'https://download.hiq.earth/cli/hiq-editor',
+    [switch] $Yes
+)
 $ErrorActionPreference = 'Stop'
-
-$Repo = 'HiQ-AI/hiq-editor'
-$InstallDir = if ($env:HIQ_EDITOR_INSTALL) { $env:HIQ_EDITOR_INSTALL } else { "$env:LOCALAPPDATA\Programs\hiq-editor" }
-
-if ([Environment]::Is64BitOperatingSystem -eq $false) { throw '需要 64 位 Windows' }
-
-# No version lookup: GitHub resolves `releases/latest/download/<asset>` itself,
-# which keeps a first install off the anonymous API and its 60-req/hour limit.
-$version = $env:HIQ_EDITOR_VERSION -replace '^v', ''
-$base =
-  if ($env:HIQ_EDITOR_BASE_URL) { $env:HIQ_EDITOR_BASE_URL }
-  elseif ($version) { "https://github.com/$Repo/releases/download/v$version" }
-  else { "https://github.com/$Repo/releases/latest/download" }
-
-$archive = 'hiq-editor-windows-x64.zip'
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
-New-Item -ItemType Directory -Path $tmp | Out-Null
-
-try {
-  Write-Host "下载 hiq-editor $(if ($version) { $version } else { 'latest' }) (windows-x64)…"
-  Invoke-WebRequest "$base/$archive" -OutFile "$tmp\$archive" -UseBasicParsing
-
-  # Checksum verification is best-effort — a missing checksums file must not
-  # block the install, a mismatching one must.
-  try {
-    Invoke-WebRequest "$base/checksums.txt" -OutFile "$tmp\sums.txt" -UseBasicParsing
-    $sha = (Get-FileHash "$tmp\$archive" -Algorithm SHA256).Hash.ToLower()
-    if (-not (Select-String -Path "$tmp\sums.txt" -Pattern $sha -Quiet)) { throw '校验和不匹配,已中止安装' }
-    Write-Host '校验和 OK'
-  } catch [System.Net.WebException] { }
-
-  Expand-Archive "$tmp\$archive" -DestinationPath $tmp -Force
-  New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-  Move-Item "$tmp\hiq-editor.exe" "$InstallDir\hiq-editor.exe" -Force
-
-  # Persist on PATH for future shells, and set it in this one so the next
-  # command in a piped install works without reopening the terminal.
-  $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-  if ($userPath -notlike "*$InstallDir*") {
-    [Environment]::SetEnvironmentVariable('Path', "$InstallDir;$userPath", 'User')
-    Write-Host "已把 $InstallDir 加入 PATH(新开的终端生效)"
-  }
-  $env:Path = "$InstallDir;$env:Path"
-
-  Write-Host ''
-  Write-Host "已安装: $InstallDir\hiq-editor.exe"
-  Write-Host '下一步: hiq-editor login'
-} finally {
-  Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = [Console]::OutputEncoding
+if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Use native Windows x64 PowerShell.' }
+function Assert-Version([string] $Value) {
+    if ($Value -notmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)?$') { throw 'Invalid release version.' }
 }
+function Download([string] $Uri, [string] $Destination) { Invoke-WebRequest -Uri $Uri -OutFile $Destination -UseBasicParsing -TimeoutSec 300 }
+$temporary = Join-Path ([IO.Path]::GetTempPath()) ('hiq-editor-install-' + [guid]::NewGuid().ToString('N'))
+try {
+    [IO.Directory]::CreateDirectory($temporary) | Out-Null
+    $Source = $Source.TrimEnd('/')
+    if (-not $Version) {
+        $latestPath = Join-Path $temporary 'latest.json'
+        Download "$Source/latest/latest.json" $latestPath
+        $latest = Get-Content -LiteralPath $latestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($latest.schemaVersion -ne 1) { throw 'Unsupported latest release schema.' }
+        $Version = $latest.version
+    }
+    Assert-Version $Version
+    $location = "$Source/releases/v$Version"
+    $manifestPath = Join-Path $temporary 'release-manifest.json'
+    Download "$location/hiq-editor-win32-x64.manifest.json" $manifestPath
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($manifest.schemaVersion -ne 1 -or $manifest.name -cne '@hiq-ai/hiq-editor' -or $manifest.version -cne $Version -or $manifest.platform -cne 'win32-x64') { throw 'Release schema, identity, version or platform differs from request.' }
+    if ($manifest.payloadSha256 -notmatch '^[0-9a-f]{64}$' -or $manifest.archive.sha256 -notmatch '^[0-9a-f]{64}$' -or $manifest.archive.bytes -le 0) { throw 'Invalid complete archive receipt.' }
+    $rootName = 'hiq-editor-' + $Version + '-' + $manifest.payloadSha256.Substring(0, 12) + '-win32-x64'
+    if ($manifest.archive.rootDirectory -cne $rootName -or $manifest.archive.file -cne 'hiq-editor-win32-x64.tar.gz') { throw 'Complete archive identity differs from release receipt.' }
+    $archive = Join-Path $temporary $manifest.archive.file
+    Download "$location/$($manifest.archive.file)" $archive
+    if ((Get-Item -LiteralPath $archive).Length -ne $manifest.archive.bytes -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $manifest.archive.sha256) { throw 'Archive bytes or SHA-256 differ from release receipt.' }
+    $entries = & tar.exe -tzf $archive
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect verified archive.' }
+    foreach ($entry in $entries) {
+        if (($entry -cne $rootName -and -not $entry.StartsWith("$rootName/")) -or ($entry -split '/') -contains '..' -or $entry.Contains('\')) { throw 'Archive entry is outside its complete bundle.' }
+    }
+    $types = & tar.exe -tvzf $archive
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect archive entry types.' }
+    foreach ($entry in $types) { if (-not ($entry.StartsWith('-') -or $entry.StartsWith('d'))) { throw 'Archive links and special entries are not accepted.' } }
+    & tar.exe -xzf $archive -C $temporary
+    if ($LASTEXITCODE -ne 0) { throw 'Could not unpack complete archive.' }
+    $launcher = Join-Path $temporary "$rootName/bin/hiq-editor.cmd"
+    $arguments = @('install', '--directory', $Directory, '--install-root', $InstallRoot, '--agent', $Agent, '--json')
+    if ($Yes) { $arguments += '--yes' }
+    & $launcher @arguments
+    if ($LASTEXITCODE -ne 0) { throw 'CLI install failed; inspect its structured error above.' }
+    Write-Host "Complete package installed. Add $Directory to PATH if needed; open a new host session."
+    Write-Host 'Next: hiq-editor doctor --offline; hiq-editor login; hiq-editor doctor. Backend access is a separate check.'
+} finally { Remove-Item -LiteralPath $temporary -Recurse -Force }
