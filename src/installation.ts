@@ -44,7 +44,7 @@ const receiptSchema = z.object({
 const releaseSchema = receiptSchema.extend({ archive: z.object({ file: z.string(), rootDirectory: z.string(), sha256: digest, bytes: z.number().int().positive() }).strict() });
 type Receipt = z.infer<typeof receiptSchema>;
 export interface BundleInfo { directory: string; version: string; platform: typeof supportedPlatforms[number]; rootName: string; receipt: Receipt }
-export interface InstallationOptions { root?: string; directory?: string; home?: string; bundle?: string; agent?: InstallationAgent; yes?: boolean }
+export interface InstallationOptions { root?: string; directory?: string; home?: string; bundle?: string; releaseReceipt?: string; agent?: InstallationAgent; yes?: boolean }
 export interface ReleaseOptions { root?: string; source?: string; fetchImpl?: typeof fetch; version?: string; yes?: boolean; signal?: AbortSignal }
 const execute = promisify(execFile);
 const skillRelative = "app/assets/hiq-editor";
@@ -267,10 +267,22 @@ async function writeRegistration(item: Registration) {
   if (process.platform !== "win32" || item.kind !== "command") return replaceLink(item.path, item.target, item.kind === "command" ? "file" : "dir");
   await writeFile(item.path, windowsShim(basename(item.path) === mcpCommandFile), { flag: "wx" });
 }
+function verifyReleaseBundle(bundle: BundleInfo, manifest: z.infer<typeof releaseSchema>) {
+  // Archive metadata belongs to transport; everything else must be the same
+  // complete receipt verified from the physical bundle by this native runtime.
+  const { archive: _archive, ...receipt } = manifest;
+  if (JSON.stringify(bundle.receipt) !== JSON.stringify(receipt)) throw new InstallationError("INVALID_BUNDLE", "Extracted bundle differs from its release receipt");
+}
 export async function installBundle(options: InstallationOptions = {}) {
   const home = options.home ?? homedir(), root = directory(options.root, defaultInstallationRoot(home));
   const commands = directory(options.directory, join(home, ".local/bin"));
   const source = await inspectBundle(options.bundle ?? bundleDirectory);
+  if (options.releaseReceipt !== undefined) {
+    let manifest;
+    try { manifest = releaseSchema.parse(JSON.parse(await readFile(options.releaseReceipt, "utf8"))); }
+    catch (cause) { throw new InstallationError("INVALID_RELEASE", `Invalid native release receipt: ${String(cause)}`); }
+    verifyReleaseBundle(source, manifest);
+  }
   await verifyVersion(source);
   return withLock(root, async () => {
     const before = await current(root);
@@ -311,7 +323,9 @@ export async function installBundle(options: InstallationOptions = {}) {
 }
 /** An explicit copy is useful for other native Skill hosts. Never merge edits. */
 export async function installSkill(options: { directory: string; bundle?: string }) {
-  const source = options.bundle ? join((await inspectBundle(options.bundle)).directory, skillRelative) : join(packageDirectory, "assets/hiq-editor");
+  const source = options.bundle !== undefined || standalone
+    ? join((await inspectBundle(options.bundle ?? bundleDirectory)).directory, skillRelative)
+    : join(packageDirectory, "assets/hiq-editor");
   const parent = directory(options.directory, ""), target = join(parent, "hiq-editor");
   async function skillFiles(path: string): Promise<{ file: string; bytes: Buffer }[]> {
     const files: { file: string; bytes: Buffer }[] = [];
@@ -404,9 +418,7 @@ export async function upgrade(options: ReleaseOptions = {}) {
     for (const name of listing.stdout.trim().split("\n")) if (!(name === top || name === `${top}/` || name.startsWith(`${top}/`)) || !safeFile(name.replace(/\/$/, ""))) throw new InstallationError("INVALID_ARCHIVE", "Archive entries are outside their declared complete bundle");
     await execute("tar", ["-xzf", archive, "-C", temporary]);
     const source = await inspectBundle(join(temporary, top));
-    // The release receipt adds only archive data to the exact bundled receipt.
-    const { archive: _archive, ...receipt } = target.manifest;
-    if (JSON.stringify(source.receipt) !== JSON.stringify(receipt)) throw new InstallationError("INVALID_BUNDLE", "Extracted bundle differs from its release receipt");
+    verifyReleaseBundle(source, target.manifest);
     await verifyVersion(source);
     return await withLock(root, async () => {
       const before = await current(root);

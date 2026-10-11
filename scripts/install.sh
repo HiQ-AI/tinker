@@ -107,7 +107,7 @@ while IFS= read -r archive_entry; do case "$archive_entry" in -*|d*) ;; *) fail 
 tar -xzf "$archive" -C "$temporary"
 launcher=$temporary/$root_name/bin/hiq-editor
 [ -x "$launcher" ] || fail 'The complete package is missing its executable CLI.'
-set -- install --directory "$directory" --install-root "$install_root" --agent "$agent" --json
+set -- install --directory "$directory" --install-root "$install_root" --agent "$agent" --release-receipt "$manifest" --json
 if [ "$yes" = true ]; then set -- "$@" --yes; fi
 "$launcher" "$@"
 printf 'Complete package installed. Add %s to PATH if needed, then open a new host session.\n' "$directory"

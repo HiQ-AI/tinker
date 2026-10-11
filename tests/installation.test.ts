@@ -87,6 +87,23 @@ test("custom commands and Skills remain byte identical even with --yes; no regis
   assert.equal((await installationStatus(options)).managed, false);
 });
 
+test("bootstrap release receipts must match the complete bundled receipt before installation", { skip: platform === "win32-x64" }, async t => {
+  const options = await isolated(t), source = await fixture(options.parent);
+  const releaseReceipt = join(options.parent, "release-manifest.json");
+  const receipt = { ...source.manifest, archive: { file: `hiq-editor-${platform}.tar.gz`, rootDirectory: source.rootName, sha256: "0".repeat(64), bytes: 1 } };
+  const request = { ...options, bundle: source.directory, agent: "none" as const, releaseReceipt };
+  await writeFile(releaseReceipt, JSON.stringify({ ...receipt, version: "9.9.9" }));
+  await assert.rejects(installBundle(request), { code: "INVALID_BUNDLE" });
+  assert.equal((await installationStatus(options)).managed, false);
+  // Matching version and payload are insufficient: provenance is also part of
+  // the authoritative receipt, and must not be replaced by detached metadata.
+  await writeFile(releaseReceipt, JSON.stringify({ ...receipt, source: { commit: "different-source" } }));
+  await assert.rejects(installBundle(request), { code: "INVALID_BUNDLE" });
+  assert.equal((await installationStatus(options)).managed, false);
+  await writeFile(releaseReceipt, JSON.stringify(receipt));
+  assert.equal((await installBundle(request)).version, source.manifest.version);
+});
+
 test("bundle checks reject missing or changed CLI/MCP/Skill/license and unknown user files without deleting them", async t => {
   const options = await isolated(t), source = await fixture(options.parent);
   assert.equal((await inspectBundle(source.directory)).version, source.manifest.version);
@@ -114,6 +131,14 @@ test("Skill copy is atomic and refuses changed or extra existing files", async t
   await assert.rejects(installSkill({ directory, bundle: source.directory }), { code: "REGISTRATION_CONFLICT" });
   assert.equal(await readFile(first.path, "utf8"), "custom instructions");
   await assert.rejects(installSkill({ directory: "", bundle: source.directory }), { code: "INVALID_DIRECTORY" });
+});
+
+test("Skill installation rejects damaged or missing complete bundle sources without writing host files", async t => {
+  const options = await isolated(t), source = await fixture(options.parent), directory = join(options.home, "another-host/skills");
+  await writeFile(join(source.directory, "app/assets/hiq-editor/SKILL.md"), "damaged physical Skill");
+  await assert.rejects(installSkill({ directory, bundle: source.directory }), { code: "INVALID_BUNDLE" });
+  await assert.rejects(installSkill({ directory, bundle: join(options.parent, "missing-bundle") }), { code: "INVALID_BUNDLE" });
+  await assert.rejects(lstat(directory), { code: "ENOENT" });
 });
 
 test("upgrade verifies whole archive, switches current and its Skill, removes only old owned version", { skip: platform === "win32-x64" }, async t => {

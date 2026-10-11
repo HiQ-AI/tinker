@@ -48,7 +48,7 @@ try {
     & tar.exe -xzf $archive -C $temporary
     if ($LASTEXITCODE -ne 0) { throw 'Could not unpack complete archive.' }
     $launcher = Join-Path $temporary "$rootName/bin/hiq-editor.cmd"
-    $arguments = @('install', '--directory', $Directory, '--install-root', $InstallRoot, '--agent', $Agent, '--json')
+    $arguments = @('install', '--directory', $Directory, '--install-root', $InstallRoot, '--agent', $Agent, '--release-receipt', $manifestPath, '--json')
     if ($Yes) { $arguments += '--yes' }
     & $launcher @arguments
     if ($LASTEXITCODE -ne 0) { throw 'CLI install failed; inspect its structured error above.' }

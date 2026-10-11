@@ -21,9 +21,9 @@ const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 test("POSIX bootstrap verifies mandatory receipts then passes only explicit installation parameters to the bundle", { skip: process.platform !== "linux" }, async t => {
   const parent = await temporary(t), platform = runtimePlatform(), version = "0.12.0-dev.1", payloadSha256 = "a".repeat(64);
   const rootName = `hiq-editor-${version}-${payloadSha256.slice(0, 12)}-${platform}`;
-  const directory = join(parent, "commands 用户"), installRoot = join(parent, "runtime 用户"), home = join(parent, "home"), invocation = join(parent, "invocation.txt");
+  const directory = join(parent, "commands 用户"), installRoot = join(parent, "runtime 用户"), home = join(parent, "home"), invocation = join(parent, "invocation.txt"), invokedReceipt = join(parent, "invoked-receipt.json");
   const launcher = join(parent, rootName, "bin/hiq-editor"); await mkdir(dirname(launcher), { recursive: true });
-  await writeFile(launcher, `#!/bin/sh\nprintf '%s\\n' "$@" > ${shellQuote(invocation)}\nprintf '%s\\n' '{"ok":true,"fixture":true}'\n`); await chmod(launcher, 0o755);
+  await writeFile(launcher, `#!/bin/sh\nprintf '%s\\n' "$@" > ${shellQuote(invocation)}\nwhile [ "$#" -gt 0 ]; do\n  if [ "$1" = '--release-receipt' ]; then cp "$2" ${shellQuote(invokedReceipt)}; break; fi\n  shift\ndone\nprintf '%s\\n' '{"ok":true,"fixture":true}'\n`); await chmod(launcher, 0o755);
   const archive = join(parent, "archive.tar.gz"); await run("tar", ["-czf", archive, "-C", parent, rootName]);
   const archiveBytes = await readFile(archive);
   const receipt = { schemaVersion: 1, name: "@hiq-ai/hiq-editor", version, platform, payloadSha256,
@@ -40,7 +40,10 @@ test("POSIX bootstrap verifies mandatory receipts then passes only explicit inst
   const source = `http://127.0.0.1:${address.port}/editor`;
   await mkdir(home); await writeFile(join(home, ".zshrc"), "original shell config");
   await run("sh", [join(repository, "scripts/install.sh"), "--source", source, "--directory", directory, "--install-root", installRoot, "--agent", "none", "--yes"], { env: { HOME: home, PATH: "/usr/bin:/bin" } });
-  assert.deepEqual((await readFile(invocation, "utf8")).trim().split("\n"), ["install", "--directory", directory, "--install-root", installRoot, "--agent", "none", "--json", "--yes"]);
+  const invoked = (await readFile(invocation, "utf8")).trim().split("\n");
+  const receiptPath = invoked[8]; assert(receiptPath?.endsWith("/release-manifest.json"));
+  assert.deepEqual(invoked, ["install", "--directory", directory, "--install-root", installRoot, "--agent", "none", "--release-receipt", receiptPath, "--json", "--yes"]);
+  assert.deepEqual(JSON.parse(await readFile(invokedReceipt, "utf8")), receipt);
   assert.equal(await readFile(join(home, ".zshrc"), "utf8"), "original shell config");
   // Archive corruption must not reach the extracted executable.
   await rm(invocation); responses.set(`/editor/releases/v${version}/hiq-editor-${platform}.tar.gz`, Buffer.from("corrupt"));
