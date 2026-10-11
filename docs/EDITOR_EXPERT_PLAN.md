@@ -350,10 +350,13 @@ tar -xzf /workspace/warehouse/editor-expert-review-delivery/hiq-editor-linux-x64
 以上文件均在交付目录的 `evidence/`；原生验收脚本也保留为 `editor-native-smoke.mjs`。
 Chromium运行的是实际工作区组件与合成IPC，主进程fixture运行真实子进程及Linux原生包。
 未运行完整Electron应用、真实Cowork SDK模型回合或宿主Skill自动发现，不能把这些测试叫线上端到端。
-未使用真实业务凭据/数据库、付费模型或用户电脑；SSO/ACL/部署版本均未集成验收。
-一次Desktop reviewer探针误漏localhost，使用synthetic token执行默认CLI入口，未保存最终退出码。
-发生窗口为2026-10-11 15:10:58–15:15:30 UTC；是否通过SSO或触达业务API无法证明。
-进程已结束，之后探针限定为offline或显式localhost；不能以合成token推断绝无副作用。
+上述正式fixture验收使用合成业务凭据和模拟服务，未做真实数据库、付费模型或用户电脑验收；
+SSO/ACL/部署版本均未集成验收。手工探针的原始环境未保留，其边界另述如下。
+一次Desktop reviewer手工探针误漏localhost，执行默认公开CLI入口，未保存最终退出码。
+作者记录称token为synthetic、API key为空，但原始exec环境/完整输出及网络trace未保留。
+2026-10-11 15:10:58–15:15:30 UTC为排查范围，不是已证实的请求起止时间。
+作者记录后续未见匹配进程，原始输出未保留；是否通过SSO、触达业务API或产生副作用无法证明。
+之后探针限定为offline或显式localhost，不重放原请求；不能以合成token或本地fixture推断绝无副作用。
 
 ### 9.4 明确阻断与后续验收
 
@@ -378,7 +381,7 @@ Mac/Windows完整包与当前账号切换。第5节源码权限缺口尚未修�
 执行环境只有Linux x86_64且无pwsh，未提供其他可用目标OS；不使用已停止的Mac mini。
 Mac需验证原生codesign/安装/账号切换，Windows需验证.exe/.cmd/PowerShell/junction及卸载清理；
 现有GitHub runner矩阵未运行，不把cross-compile设计或Linuxfixture等同目标OS实测。
-未推送、合并、上传CDN、发布npm/GitHub、迁移或改EPD0.1.6冻结源码；未使用生产凭据或运行模型。
+未推送、合并、上传CDN、发布npm/GitHub、迁移或改EPD0.1.6冻结源码；未运行模型。
 
 
 ### 9.5 独立复审结论与改动规模
@@ -394,3 +397,17 @@ Cowork使用可重建源bin、安装选择切换和JWT到期未撤销在途。
 三仓branch/head、实际包SHA与各项证据在交付目录delivery.json，不包含缓存、凭据或私有环境配置。
 最终再次只读ls-remote核验三仓main与初始baseline一致。15:43环境断开通知后，15:44:54 UTC
 四仓pwd/git status/rev-parse均成功，所有提交与未保存工作保留；未重建丢弃工作。
+
+## 10. 本地测试隔离与最新候选
+
+在原HTTP fixtures已绑定127.0.0.1的基础上，本轮去除CLI/MCP子进程的整个process.env继承，
+统一使用测试专用白名单环境和临时HOME；所有默认测试API/SSO/OAuth地址显式设为loopback。
+沿用Node test、真实localhost server和既有fetch注入，没有改产品认证/网络行为或增加兼容fallback。
+新增四项可重复离线断言；刻意污染父环境下60/60通过，TypeScript build通过。
+测试入口改为npm test的隔离启动器；直接绕过它执行单个文件不构成全套隔离验收。
+
+新Linux包从dc0ca6a6d7261035c7cbe6f442fb3621d765ae44 committed snapshot构建，
+完整包/源码输入/空PATH元数据、八组生命周期、六类原生导入异常及两安装反例均已复验。
+第9节旧候选及原始证据继续保留；最新制品对应、安装示例、已验/未验和未决事件边界见
+[EDITOR_EXPERT_CANDIDATE.md](EDITOR_EXPERT_CANDIDATE.md)，最新交付在
+`/workspace/warehouse/editor-expert-candidate-delivery`。线上事件继续等待现有只读日志入口。
