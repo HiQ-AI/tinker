@@ -418,8 +418,8 @@ export async function upgrade(options: ReleaseOptions = {}) {
     // rather than tar's argv; Windows tar can otherwise receive question marks.
     const tarOptions = { cwd: temporary, maxBuffer: 8 * 1024 * 1024 };
     const [listing, types] = await Promise.all([execute("tar", ["-tzf", archiveFile], tarOptions), execute("tar", ["-tvzf", archiveFile], tarOptions)]);
-    if (types.stdout.trim().split("\n").some(line => !["-", "d"].includes(line[0] ?? ""))) throw new InstallationError("INVALID_ARCHIVE", "Archive links or unsupported entries are not accepted");
-    for (const name of listing.stdout.trim().split("\n")) if (!(name === top || name === `${top}/` || name.startsWith(`${top}/`)) || !safeFile(name.replace(/\/$/, ""))) throw new InstallationError("INVALID_ARCHIVE", "Archive entries are outside their declared complete bundle");
+    if (types.stdout.trim().split(/\r?\n/u).some(line => !["-", "d"].includes(line[0] ?? ""))) throw new InstallationError("INVALID_ARCHIVE", "Archive links or unsupported entries are not accepted");
+    for (const name of listing.stdout.trim().split(/\r?\n/u)) if (!(name === top || name === `${top}/` || name.startsWith(`${top}/`)) || !safeFile(name.replace(/\/$/, ""))) throw new InstallationError("INVALID_ARCHIVE", `Archive entry is outside its declared complete bundle: ${JSON.stringify(name)}`);
     await execute("tar", ["-xzf", archiveFile], { cwd: temporary });
     const source = await inspectBundle(join(temporary, top));
     verifyReleaseBundle(source, target.manifest);

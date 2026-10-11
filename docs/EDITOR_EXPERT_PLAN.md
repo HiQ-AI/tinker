@@ -400,6 +400,10 @@ ae5e2e6 的 Windows 日志进一步定位到实际 bootstrap：128397ms 后显�
 最小修复在 PowerShell 中用明确 working directory 与已校验 ASCII 归档名，
 原生 upgrade 的同一 tar 边界也改用 cwd 与相对名；保留中文 HOME、原有 entry/type/receipt 校验及错误退出。
 本地60项与TypeScript已通过，该修复的真实Windows结果仍以新CI为准。
+119d92f 的四个Unix平台通过；Windows已通过bootstrap、安装后.cmd/stdio MCP及同payload检查，
+真实资源换包被archive entry检查拒绝。原实现只拆LF，会把原生CRLF中的回车当文件名字符拒绝。
+现按标准LF/CRLF拆分输出，仍保留完整路径/类型规则；既有完整upgrade测试以真实tar输出CRLF、
+中文TMPDIR验证通过，实际Windows最终结果仍需新CI证明。
 已推送 Editor draft PR #9；未合并、上传 CDN、发布 npm/GitHub、迁移或改 EPD0.1.6 冻结源码；未运行模型。
 
 预览发行使用 npm next 与 GitHub prerelease/latest=false，不更新 CDN latest/默认安装器。

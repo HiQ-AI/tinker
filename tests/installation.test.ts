@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { checkUpgrade, inspectBundle, installBundle, installSkill, installationStatus, runtimePlatform, uninstall, upgrade } from "../src/installation.js";
 
@@ -141,7 +141,7 @@ test("Skill installation rejects damaged or missing complete bundle sources with
   await assert.rejects(lstat(directory), { code: "ENOENT" });
 });
 
-test("upgrade verifies whole archive, switches current and its Skill, removes only old owned version", { skip: platform === "win32-x64" }, async t => {
+test("upgrade accepts native CRLF archive listings, switches current and its Skill, removes only old owned version", { skip: platform === "win32-x64" }, async t => {
   const options = await isolated(t), before = await fixture(options.parent), next = await fixture(options.parent, "0.12.0-dev.2");
   const userFiles = await stateFiles(options.home);
   await installBundle({ ...options, bundle: before.directory, agent: "codex" });
@@ -158,7 +158,24 @@ test("upgrade verifies whole archive, switches current and its Skill, removes on
   const request = { root: options.root, fetchImpl, source: "https://fixture.invalid/editor" };
   assert.equal((await checkUpgrade(request)).changeAvailable, true);
   await assert.rejects(upgrade(request), { code: "CONFIRMATION_REQUIRED" });
-  const upgraded = await upgrade({ ...request, yes: true }); assert.equal(upgraded.upgraded, true);
+  // Real tar still writes/extracts the archive; this fixture emits its textual
+  // listings with Windows CRLF and uses a Unicode temporary working directory.
+  const tools = join(options.parent, "native archive tools"); await mkdir(tools);
+  const tar = join(tools, "tar");
+  await writeFile(tar, `#!${process.execPath}\nconst {spawnSync}=require('node:child_process');\nconst result=spawnSync('/usr/bin/tar',process.argv.slice(2),{encoding:'utf8'});\nif(result.error)throw result.error;\nprocess.stdout.write(result.stdout.replace(/\\r?\\n/g,'\\r\\n'));\nprocess.stderr.write(result.stderr);\nprocess.exit(result.status??1);\n`);
+  await chmod(tar, 0o755);
+  const originalEnvironment = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR };
+  let upgraded;
+  try {
+    process.env.PATH = `${tools}${delimiter}${process.env.PATH ?? ""}`;
+    process.env.TMPDIR = options.home;
+    upgraded = await upgrade({ ...request, yes: true });
+  } finally {
+    for (const [key, value] of Object.entries(originalEnvironment)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+  assert.equal(upgraded.upgraded, true);
   assert.equal((await run(join(options.directory, "hiq-editor"), ["version"])).stdout.trim(), next.manifest.version);
   assert.equal(await realpath(join(options.home, ".agents/skills/hiq-editor")), join(options.root, "versions", next.rootName, "app/assets/hiq-editor"));
   assert.deepEqual(await readdir(join(options.root, "versions")), [next.rootName]);
