@@ -36,7 +36,7 @@ jobs:
           cache: npm
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: '1.4.2'
       - run: npm ci
       - run: npm run build:bin
       - name: Verify archives and native smoke
@@ -44,7 +44,10 @@ jobs:
           (cd dist-bin && shasum -a 256 -c checksums.txt)
           mkdir binary-smoke
           tar -xzf dist-bin/hiq-editor-darwin-arm64.tar.gz -C binary-smoke
-          codesign --verify --deep --strict binary-smoke/hiq-editor
-          binary-smoke/hiq-editor version
-          binary-smoke/hiq-editor --json list
-          binary-smoke/hiq-editor --json describe upr-import
+          editor_bundle=$(node -p 'require("./dist-bin/hiq-editor-darwin-arm64.manifest.json").archive.rootDirectory')
+          codesign --verify --deep --strict "binary-smoke/$editor_bundle/bin/hiq-editor"
+          codesign --verify --deep --strict "binary-smoke/$editor_bundle/bin/hiq-editor-mcp"
+          "binary-smoke/$editor_bundle/bin/hiq-editor" version
+          "binary-smoke/$editor_bundle/bin/hiq-editor" doctor --offline --json
+          "binary-smoke/$editor_bundle/bin/hiq-editor" --json list
+          "binary-smoke/$editor_bundle/bin/hiq-editor" --json describe upr-import
