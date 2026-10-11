@@ -11,7 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { createEditorClient, EditorClientError } from "../src/api.js";
 
-type Mode = "lost-response" | "missing-receipt" | "malformed-receipt" | "readback-failure" | "missing-item";
+type Mode = "lost-response" | "business-error" | "missing-receipt" | "malformed-receipt" | "readback-failure" | "missing-item";
 // Optional candidate reception runs these same HTTP failure fixtures against
 // the actual compiled entries. It never changes the localhost service target.
 const nativeBundle = process.env.HIQ_EDITOR_TEST_NATIVE_BUNDLE;
@@ -19,6 +19,7 @@ const codes: Record<Mode, string> = {
   "lost-response": "import_outcome_unknown", "missing-receipt": "import_result_missing",
   "readback-failure": "import_readback_pending", "missing-item": "data_item_readback_missing",
   "malformed-receipt": "import_contract_mismatch",
+  "business-error": "import_outcome_unknown",
 };
 
 for (const mode of Object.keys(codes) as Mode[]) {
@@ -28,7 +29,7 @@ for (const mode of Object.keys(codes) as Mode[]) {
     const directory = await mkdtemp(join(tmpdir(), "editor-outcome-"));
     const file = join(directory, "upr.xlsx");
     const workbook = new ExcelJS.Workbook();
-    workbook.addWorksheet("基本信息").addRows([["产品", "PP"], ["参考产品", "PP"]]);
+    workbook.addWorksheet("基本信息").addRows([["字段名", "示例"], ["产品", "PP"], ["参考产品", "PP"], ["LCI方法", "CUT_OFF"]]);
     workbook.addWorksheet("P-test").addRows([["数据项名称", "数据项分类", "单位名称"], ["PP", "产品", "kg"]]);
     await writeFile(file, Buffer.from(await workbook.xlsx.writeBuffer()));
     let imports = 0;
@@ -48,6 +49,10 @@ for (const mode of Object.keys(codes) as Mode[]) {
       if (url.pathname.includes("/excelImportUpr/")) {
         imports++;
         if (mode === "lost-response") return request.socket.destroy();
+        if (mode === "business-error") {
+          response.writeHead(200, { "content-type": "application/json" });
+          return response.end(JSON.stringify({ code: 500, msg: "Import failed after write", data: null }));
+        }
         return send(mode === "missing-receipt" ? null : { processId: "receipt-process", processName: "PP", created: mode === "malformed-receipt" ? "true" : true, hasSensitive: false, items: [] });
       }
       if (url.pathname.endsWith("/getNewDataDetails")) {
@@ -69,12 +74,17 @@ for (const mode of Object.keys(codes) as Mode[]) {
     const env = { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
       HIQ_EDITOR_TOKEN: "synthetic-token", HIQ_EDITOR_API_KEY: "", HIQ_EDITOR_API_URL: `${endpoint}/api/dataset`,
       HIQ_EDITOR_SSO_USER_INFO_URL: `${endpoint}/api/sso/user/info/current` };
-    function check(error: { code?: string | null; message: string; data?: Record<string, unknown> }) {
+    function check(error: { kind?: string; code?: string | null; message: string; data?: Record<string, unknown> }) {
       assert.equal(error.code, codes[mode]);
       assert.match(error.message, /Do not repeat upr_import/);
       const known = mode === "readback-failure" || mode === "missing-item" || mode === "malformed-receipt";
       assert.equal(error.data?.process_id, known ? "receipt-process" : null);
       if (known) assert.match(error.message, /receipt-process/);
+      if (mode === "business-error") {
+        assert.equal(error.kind, "upstream");
+        assert.equal(error.data?.upstream_kind, "validation");
+        assert.equal(error.data?.upstream_code, "500");
+      }
     }
     try {
       const api = createEditorClient({ token: "synthetic-token", apiUrl: env.HIQ_EDITOR_API_URL, ssoUserInfoUrl: env.HIQ_EDITOR_SSO_USER_INFO_URL });

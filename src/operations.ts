@@ -552,10 +552,17 @@ function buildOperations(api: BoundApi): CommandDef[] {
         { needDesensitize: input.need_desensitize },
       );
     } catch (error) {
-      if (error instanceof EditorClientError && (error.kind === "config" || error.kind === "validation")) throw error;
-      throw new EditorClientError(error instanceof EditorClientError ? error.kind : "transport",
+      if (error instanceof EditorClientError && error.kind === "config") throw error;
+      // A business error envelope may follow writes or an unconfirmed rollback.
+      // Its HTTP 200 status makes the transport classify it as validation; that
+      // classification is not proof that the import did not save a process.
+      const kind = error instanceof EditorClientError
+        ? error.kind === "validation" ? "upstream" : error.kind
+        : "transport";
+      throw new EditorClientError(kind,
         `UPR import outcome is unknown: ${error instanceof Error ? error.message : String(error)}. The server may have saved a process. Do not repeat upr_import; verify the backend outcome before another write.`,
-        "import_outcome_unknown", { process_id: null });
+        "import_outcome_unknown", { process_id: null,
+          ...(error instanceof EditorClientError ? { upstream_kind: error.kind, ...(error.code ? { upstream_code: error.code } : {}) } : {}) });
     }
     const importResult = object(response.data);
     const processId = typeof importResult?.processId === "string" ? importResult.processId.trim() : "";

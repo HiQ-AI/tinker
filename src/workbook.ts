@@ -74,7 +74,9 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
   if (!basic) throw new EditorClientError("validation", "UPR workbook is missing the basic-information sheet.");
 
   const values = new Map<string, string>();
-  basic.eachRow((row) => {
+  basic.eachRow((row, rowNumber) => {
+    // Dataset's analysisBasicInformation skips the template's first header row.
+    if (rowNumber === 1) return;
     const label = cellText(row.getCell(1));
     if (label) values.set(label, cellText(row.getCell(2)));
   });

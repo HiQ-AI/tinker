@@ -71,9 +71,11 @@ function existingDataItem(url: URL, init: RequestInit): Response | undefined {
 async function workbookBytes(extraRows: string[][] = []): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   const basic = workbook.addWorksheet("基本信息");
+  basic.addRow(["字段名", "示例"]);
   basic.addRow(["产品", "聚丙烯"]);
   basic.addRow(["技术路线/工艺路径", "悬浮法"]);
   basic.addRow(["参考产品", "聚丙烯"]);
+  basic.addRow(["LCI方法", "CUT_OFF"]);
   const process = workbook.addWorksheet("P-生产");
   process.addRow(["数据项名称", "数据项分类", "单位名称"]);
   process.addRow(["聚丙烯", "产品", "kg"]);
@@ -111,6 +113,23 @@ test("workbook inspection derives backend-compatible process identity", async ()
     referenceUnit: "kg",
     dataItemNames: ["聚丙烯"],
   });
+});
+
+test("UPR with product only in the skipped header row fails before any HTTP request", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "editor-headerless-"));
+  const path = join(directory, "headerless.xlsx");
+  const workbook = new ExcelJS.Workbook();
+  workbook.addWorksheet("基本信息").addRows([["产品", "PP"], ["参考产品", "PP"], ["LCI方法", "CUT_OFF"]]);
+  workbook.addWorksheet("P-test").addRows([["数据项名称", "数据项分类", "单位名称"], ["PP", "产品", "kg"]]);
+  await writeFile(path, Buffer.from(await workbook.xlsx.writeBuffer()));
+  testCredential();
+  let requests = 0;
+  const restore = installFetch(() => { requests++; throw new Error("No HTTP request is expected"); });
+  try {
+    await assert.rejects(() => executeCommand("upr_import", { file_path: path, datasource: "ds", product_category_code: "123" }),
+      /UPR process name must be a non-empty/);
+    assert.equal(requests, 0);
+  } finally { restore(); await rm(directory, { recursive: true, force: true }); }
 });
 
 test("datasources_list resolves SSO once and calls the native API with userId", async () => {
