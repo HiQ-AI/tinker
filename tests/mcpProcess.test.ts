@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { commandCatalog } from "../src/commands.js";
+import { fixtureEnvironment } from "./fixtureEnvironment.mjs";
 
 test("the actual stdio MCP adapter exposes the shared nine contracts and executes the native operation", async () => {
   const requests: string[] = [];
@@ -19,12 +23,11 @@ test("the actual stdio MCP adapter exposes the shared nine contracts and execute
   const address = fixture.address();
   assert.ok(address && typeof address === "object");
   const endpoint = `http://127.0.0.1:${address.port}`;
+  const home = await mkdtemp(join(tmpdir(), "hiq-editor-mcp-fixture-"));
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: ["--import", "tsx", fileURLToPath(new URL("../src/server.ts", import.meta.url))],
-    env: { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
-      HIQ_EDITOR_TOKEN: "synthetic-token", HIQ_EDITOR_API_KEY: "",
-      HIQ_EDITOR_API_URL: `${endpoint}/api/dataset`, HIQ_EDITOR_SSO_USER_INFO_URL: `${endpoint}/api/sso/user/info/current` },
+    env: fixtureEnvironment(endpoint, home),
     stderr: "pipe",
   });
   const client = new Client({ name: "editor-contract-fixture", version: "1" });
@@ -42,5 +45,6 @@ test("the actual stdio MCP adapter exposes the shared nine contracts and execute
   } finally {
     await client.close();
     await new Promise<void>((resolve, reject) => fixture.close((error) => error ? reject(error) : resolve()));
+    await rm(home, { recursive: true, force: true });
   }
 });

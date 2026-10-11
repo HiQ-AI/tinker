@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEditorClient, EditorClientError } from "../src/api.js";
+import { createEditorClient as createClient, EditorClientError, type EditorClientOptions } from "../src/api.js";
 import { executeCommand } from "../src/commands.js";
+import { fixtureEndpoints } from "./fixtureEnvironment.mjs";
+
+const endpoints = fixtureEndpoints("http://127.0.0.1:1");
+function createEditorClient(options: EditorClientOptions) {
+  return createClient({ ...endpoints, ...options });
+}
 
 type FetchHandler = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -49,8 +55,7 @@ test("api: reads no environment — a client built with an explicit token ignore
     const calls: string[] = [];
     const client = createEditorClient({
       token: "explicit-token",
-      apiUrl: "https://explicit.example/api/dataset",
-      ssoUserInfoUrl: "https://explicit.example/api/sso/user/info/current",
+      ...endpoints,
       fetch: (input, init) => {
         const url = new URL(String(input));
         calls.push(`${url.host}${url.pathname}:${new Headers(init?.headers).get("authorization") ?? ""}`);
@@ -59,7 +64,7 @@ test("api: reads no environment — a client built with an explicit token ignore
       },
     });
     await client.datasourcesList();
-    assert.ok(calls.every((call) => call.startsWith("explicit.example") && call.endsWith(":explicit-token")), calls.join("\n"));
+    assert.ok(calls.every((call) => call.startsWith("127.0.0.1:1/") && call.endsWith(":explicit-token")), calls.join("\n"));
   } finally {
     process.env = previous;
   }
@@ -140,6 +145,8 @@ test("cli default path still reads config and caches identity per credential (re
   const previous = { ...process.env };
   process.env.HIQ_EDITOR_TOKEN = "cli-token";
   process.env.HIQ_EDITOR_API_KEY = "";
+  process.env.HIQ_EDITOR_API_URL = endpoints.apiUrl;
+  process.env.HIQ_EDITOR_SSO_USER_INFO_URL = endpoints.ssoUserInfoUrl;
   const { resetIdentityCache } = await import("../src/commands.js");
   resetIdentityCache();
   const original = globalThis.fetch;

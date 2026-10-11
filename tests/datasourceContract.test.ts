@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEditorClient, EditorClientError } from "../src/api.js";
+import { fixtureEndpoints } from "./fixtureEnvironment.mjs";
 
 function client(data: unknown) {
-  return createEditorClient({ token: "synthetic-token", fetch: async (input) => new Response(JSON.stringify(
+  return createEditorClient({ ...fixtureEndpoints("http://127.0.0.1:1"), token: "synthetic-token", fetch: async (input) => new Response(JSON.stringify(
     String(input).includes("/sso/")
       ? { code: 200, data: { user: { id: "synthetic-user", currentTenant: { id: "synthetic-tenant" } } } }
       : { success: true, code: 200, data },

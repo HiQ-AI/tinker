@@ -34,7 +34,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/server.ts",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node tests/run-offline.mjs",
     "prepublishOnly": "npm run build",
     "prebuild": "node scripts/stamp-version.mjs",
     "build:bin": "./scripts/build-binaries.sh"

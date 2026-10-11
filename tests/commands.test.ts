@@ -9,6 +9,7 @@ import { commandCatalog, executeCommand, resetIdentityCache } from "../src/comma
 import { loadConfig } from "../src/config.js";
 import { ensureDataItems } from "../src/dataItems.js";
 import { inspectUprWorkbook } from "../src/workbook.js";
+import { fixtureEndpoints } from "./fixtureEnvironment.mjs";
 
 type FetchHandler = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -40,8 +41,11 @@ function sso(): Response {
 }
 
 function testCredential(kind: "access-token" | "api-key" = "access-token"): void {
+  const endpoints = fixtureEndpoints("http://127.0.0.1:1");
   process.env.HIQ_EDITOR_TOKEN = kind === "access-token" ? "opaque-credential" : "";
   process.env.HIQ_EDITOR_API_KEY = kind === "api-key" ? "opaque-credential" : "";
+  process.env.HIQ_EDITOR_API_URL = endpoints.apiUrl;
+  process.env.HIQ_EDITOR_SSO_USER_INFO_URL = endpoints.ssoUserInfoUrl;
   resetIdentityCache();
 }
 

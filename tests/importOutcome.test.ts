@@ -10,6 +10,7 @@ import ExcelJS from "exceljs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { createEditorClient, EditorClientError } from "../src/api.js";
+import { fixtureEnvironment } from "./fixtureEnvironment.mjs";
 
 type Mode = "lost-response" | "business-error" | "missing-receipt" | "malformed-receipt" | "readback-failure" | "missing-item";
 // Optional candidate reception runs these same HTTP failure fixtures against
@@ -71,9 +72,7 @@ for (const mode of Object.keys(codes) as Mode[]) {
     assert.ok(address && typeof address === "object");
     const endpoint = `http://127.0.0.1:${address.port}`;
     const input = { file_path: file, datasource: "ds", product_category_code: "123" };
-    const env = { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
-      HIQ_EDITOR_TOKEN: "synthetic-token", HIQ_EDITOR_API_KEY: "", HIQ_EDITOR_API_URL: `${endpoint}/api/dataset`,
-      HIQ_EDITOR_SSO_USER_INFO_URL: `${endpoint}/api/sso/user/info/current` };
+    const env = fixtureEnvironment(endpoint, directory);
     function check(error: { kind?: string; code?: string | null; message: string; data?: Record<string, unknown> }) {
       assert.equal(error.code, codes[mode]);
       assert.match(error.message, /Do not repeat upr_import/);

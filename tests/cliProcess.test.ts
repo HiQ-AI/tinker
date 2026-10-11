@@ -1,23 +1,29 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { fixtureEnvironment } from "./fixtureEnvironment.mjs";
 
 const entry = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
-async function run(args: string[], endpoint: string, overrides: Record<string, string> = {}) {
-  const child = spawn(process.execPath, ["--import", "tsx", entry, ...args], {
-    env: { ...process.env, HIQ_EDITOR_TOKEN: "synthetic-token", HIQ_EDITOR_API_KEY: "",
-      HIQ_EDITOR_API_URL: `${endpoint}/api/dataset`, HIQ_EDITOR_SSO_USER_INFO_URL: `${endpoint}/api/sso/user/info/current`, ...overrides },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let stdout = "", stderr = "";
-  child.stdout.on("data", (data) => { stdout += data; });
-  child.stderr.on("data", (data) => { stderr += data; });
-  const code = await new Promise<number | null>((resolve, reject) => {
-    child.once("error", reject); child.once("close", resolve);
-  });
-  return { code, stdout: stdout.trim(), stderr: stderr.trim() };
+async function run(args: string[], endpoint: string, apiKey = "") {
+  const home = await mkdtemp(join(tmpdir(), "hiq-editor-cli-fixture-"));
+  try {
+    const child = spawn(process.execPath, ["--import", "tsx", entry, ...args], {
+      env: { ...fixtureEnvironment(endpoint, home), HIQ_EDITOR_API_KEY: apiKey },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (data) => { stdout += data; });
+    child.stderr.on("data", (data) => { stderr += data; });
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once("error", reject); child.once("close", resolve);
+    });
+    return { code, stdout: stdout.trim(), stderr: stderr.trim() };
+  } finally { await rm(home, { recursive: true, force: true }); }
 }
 async function fixture(handler: (request: IncomingMessage, response: ServerResponse) => void,
   work: (endpoint: string) => Promise<void>) {
@@ -67,7 +73,7 @@ test("doctor transport failure is exit 5; a valid empty datasource list is succe
 test("credential conflicts produce a structured error before any request; metadata is independent of credentials", async () => {
   let requests = 0;
   await fixture((_request, response) => { requests++; json(response, {}, 500); }, async (endpoint) => {
-    const conflict = { HIQ_EDITOR_API_KEY: "synthetic-key" };
+    const conflict = "synthetic-key";
     const result = await run(["datasources-list", "--json"], endpoint, conflict);
     assert.equal(result.code, 2); assert.equal(result.stdout, "");
     assert.equal(JSON.parse(result.stderr).kind, "config");
@@ -81,7 +87,7 @@ test("credential conflicts produce a structured error before any request; metada
 test("offline doctor refuses a source checkout as a complete bundle and never requests authentication", async () => {
   let requests = 0;
   await fixture((_request, response) => { requests++; json(response, {}, 500); }, async (endpoint) => {
-    const result = await run(["doctor", "--offline", "--json"], endpoint, { HIQ_EDITOR_API_KEY: "synthetic-key" });
+    const result = await run(["doctor", "--offline", "--json"], endpoint, "synthetic-key");
     assert.equal(result.code, 2);
     assert.equal(result.stdout, "");
     assert.equal(JSON.parse(result.stderr).code, "INVALID_BUNDLE");
