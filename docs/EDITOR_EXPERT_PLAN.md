@@ -408,6 +408,10 @@ Cowork使用可重建源bin、安装选择切换和JWT到期未撤销在途。
 
 新Linux包从dc0ca6a6d7261035c7cbe6f442fb3621d765ae44 committed snapshot构建，
 完整包/源码输入/空PATH元数据、八组生命周期、六类原生导入异常及两安装反例均已复验。
+后续已在独立Desktop worktree按现有test:editor-expert入口对新包重跑34项测试，0跳过；
+实际离线doctor/catalog/Skill及完整Cowork会话副本验证通过，未改Desktop源码。
+新测试receipt精确绑定Desktop 551c6bae、Editor构建dc0ca6a6和新包archive 3d2aed4f/payload 0cca6fce；
+其他Desktop检查仍保留前轮日志及原始制品对应，不混算为本次重跑。
 第9节旧候选及原始证据继续保留；最新制品对应、安装示例、已验/未验和未决事件边界见
 [EDITOR_EXPERT_CANDIDATE.md](EDITOR_EXPERT_CANDIDATE.md)，最新交付在
 `/workspace/warehouse/editor-expert-candidate-delivery`。线上事件继续等待现有只读日志入口。

@@ -61,6 +61,7 @@ env -i HOME="$candidate_scratch" PATH=/usr/bin:/bin "$candidate_bundle/bin/hiq-e
 | 新包八组安装生命周期验收 | 通过；`editor-isolation-native-acceptance.log` |
 | 新包损坏 Skill、外部/内部 receipt 错配 | 两反例均明确拒绝；`editor-isolation-native-install-counterexamples.log` |
 | 新包 archive、完整 inventory、内部 receipt、当前源码输入及空 PATH 元数据 | 通过；`editor-isolation-artifact-verification.json` |
+| 新包 Desktop 领域/选包及完整 Cowork 会话快照 | 34/34，0跳过；`desktop-current/cortex-editor-desktop-0cca-tests.log` |
 
 以上 evidence 均在最新交付的 `evidence/`。测试入口为仓库的 `npm test`；
 `tests/run-offline.mjs` 清理环境并设置临时 HOME、合成 token、显式空 API key 和 localhost API/SSO/OAuth。
@@ -72,7 +73,12 @@ HTTP server 明确绑定 `127.0.0.1`；CLI/MCP 子进程复用同一测试环境
 
 前轮 Dataset 65项、Desktop领域/整包快照34项、parser63项、parser+gate77项（有重叠）、
 Chromium UI 5项、query16项、session18项已通过，保留原始日志及其旧制品对应关系。
-本轮没有改 Dataset/Desktop 源码，也未重新运行旧 Desktop worktree 对新包的整包快照测试。
+本轮没有改 Dataset/Desktop 源码；已在独立 worktree 使用现有 `npm run test:editor-expert`
+重跑34项套件，实际选择并复制新包。`desktop-current/candidate-receipt.json` 绑定 Desktop commit
+`551c6bae…`、新包 source commit `dc0ca6a6…`、archive SHA `3d2aed4f…` 和 payload SHA `0cca6fce…`。
+宿主保留的 API shim 为公开0.11.0，测试核对它的目录与新包原生目录一致；真实入口为新包0.12.0-dev.1。
+测试采用临时 HOME、清理后的白名单环境及localhost地址；实际原生进程只运行离线 doctor/catalog，
+业务操作由本地stub接收。parser、UI、query/session、typecheck/lint仍引用前轮证据，不将重复的34项累加。
 
 仍需另行授权的隔离集成验收：实际部署版本/SSO/API-key 链、服务器租户/数据源/工作区/试算/提交 ACL、
 真实数据库与 AOP 事务、官方 UPR 模板/业务质量、完整 Electron/Cowork SDK 与三宿主 Skill 发现、
