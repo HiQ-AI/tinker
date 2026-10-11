@@ -37,16 +37,21 @@ try {
     $archive = Join-Path $temporary $manifest.archive.file
     Download "$location/$($manifest.archive.file)" $archive
     if ((Get-Item -LiteralPath $archive).Length -ne $manifest.archive.bytes -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $manifest.archive.sha256) { throw 'Archive bytes or SHA-256 differ from release receipt.' }
-    $entries = & tar.exe -tzf $archive
-    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect verified archive.' }
-    foreach ($entry in $entries) {
-        if (($entry -cne $rootName -and -not $entry.StartsWith("$rootName/")) -or ($entry -split '/') -contains '..' -or $entry.Contains('\')) { throw 'Archive entry is outside its complete bundle.' }
-    }
-    $types = & tar.exe -tvzf $archive
-    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect archive entry types.' }
-    foreach ($entry in $types) { if (-not ($entry.StartsWith('-') -or $entry.StartsWith('d'))) { throw 'Archive links and special entries are not accepted.' } }
-    & tar.exe -xzf $archive -C $temporary
-    if ($LASTEXITCODE -ne 0) { throw 'Could not unpack complete archive.' }
+    # Native tar can lose Unicode argv paths under Windows PowerShell. Use its
+    # working directory and the already verified ASCII archive name instead.
+    Push-Location -LiteralPath $temporary
+    try {
+        $entries = & tar.exe -tzf $manifest.archive.file
+        if ($LASTEXITCODE -ne 0) { throw 'Could not inspect verified archive.' }
+        foreach ($entry in $entries) {
+            if (($entry -cne $rootName -and -not $entry.StartsWith("$rootName/")) -or ($entry -split '/') -contains '..' -or $entry.Contains('\')) { throw 'Archive entry is outside its complete bundle.' }
+        }
+        $types = & tar.exe -tvzf $manifest.archive.file
+        if ($LASTEXITCODE -ne 0) { throw 'Could not inspect archive entry types.' }
+        foreach ($entry in $types) { if (-not ($entry.StartsWith('-') -or $entry.StartsWith('d'))) { throw 'Archive links and special entries are not accepted.' } }
+        & tar.exe -xzf $manifest.archive.file
+        if ($LASTEXITCODE -ne 0) { throw 'Could not unpack complete archive.' }
+    } finally { Pop-Location }
     $launcher = Join-Path $temporary "$rootName/bin/hiq-editor.cmd"
     $arguments = @('install', '--directory', $Directory, '--install-root', $InstallRoot, '--agent', $Agent, '--release-receipt', $manifestPath, '--json')
     if ($Yes) { $arguments += '--yes' }

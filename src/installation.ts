@@ -411,12 +411,16 @@ export async function upgrade(options: ReleaseOptions = {}) {
     if (!response.ok) throw new InstallationError("DOWNLOAD_FAILED", `Archive download returned HTTP ${response.status}`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.length !== target.manifest.archive.bytes || sha256(bytes) !== target.manifest.archive.sha256) throw new InstallationError("ARCHIVE_INTEGRITY", "Downloaded archive length or SHA-256 differs from the release receipt");
-    const archive = join(temporary, "archive.tar.gz"); await writeFile(archive, bytes);
+    const archiveFile = "archive.tar.gz";
+    const archive = join(temporary, archiveFile); await writeFile(archive, bytes);
     const top = target.manifest.archive.rootDirectory;
-    const [listing, types] = await Promise.all([execute("tar", ["-tzf", archive], { maxBuffer: 8 * 1024 * 1024 }), execute("tar", ["-tvzf", archive], { maxBuffer: 8 * 1024 * 1024 })]);
+    // Keep Unicode temporary paths in the native working-directory parameter,
+    // rather than tar's argv; Windows tar can otherwise receive question marks.
+    const tarOptions = { cwd: temporary, maxBuffer: 8 * 1024 * 1024 };
+    const [listing, types] = await Promise.all([execute("tar", ["-tzf", archiveFile], tarOptions), execute("tar", ["-tvzf", archiveFile], tarOptions)]);
     if (types.stdout.trim().split("\n").some(line => !["-", "d"].includes(line[0] ?? ""))) throw new InstallationError("INVALID_ARCHIVE", "Archive links or unsupported entries are not accepted");
     for (const name of listing.stdout.trim().split("\n")) if (!(name === top || name === `${top}/` || name.startsWith(`${top}/`)) || !safeFile(name.replace(/\/$/, ""))) throw new InstallationError("INVALID_ARCHIVE", "Archive entries are outside their declared complete bundle");
-    await execute("tar", ["-xzf", archive, "-C", temporary]);
+    await execute("tar", ["-xzf", archiveFile], { cwd: temporary });
     const source = await inspectBundle(join(temporary, top));
     verifyReleaseBundle(source, target.manifest);
     await verifyVersion(source);

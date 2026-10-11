@@ -395,6 +395,11 @@ Mac需验证原生codesign/安装/账号切换，Windows需验证.exe/.cmd/Power
 Windows先复现白名单漏转发系统架构变量（已修），再在60秒外层deadline后被终止；
 为定位具体命令，验收错误增加command/signal/耗时，仅bootstrap外层延至360秒，其余仍60秒。
 Windows仍未通过，不以超时调整或Unix结果代替实际成功。
+ae5e2e6 的 Windows 日志进一步定位到实际 bootstrap：128397ms 后显式失败，
+归档 SHA/长度已通过，但 tar.exe 的中文临时路径变成「??」而打不开文件。
+最小修复在 PowerShell 中用明确 working directory 与已校验 ASCII 归档名，
+原生 upgrade 的同一 tar 边界也改用 cwd 与相对名；保留中文 HOME、原有 entry/type/receipt 校验及错误退出。
+本地60项与TypeScript已通过，该修复的真实Windows结果仍以新CI为准。
 已推送 Editor draft PR #9；未合并、上传 CDN、发布 npm/GitHub、迁移或改 EPD0.1.6 冻结源码；未运行模型。
 
 预览发行使用 npm next 与 GitHub prerelease/latest=false，不更新 CDN latest/默认安装器。
