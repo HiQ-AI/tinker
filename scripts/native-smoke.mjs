@@ -62,16 +62,18 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `http://127.0.0.1:${server.address().port}`;
 const env = fixtureEnvironment(endpoint, home);
-const run = (file, args, selectedEnv = env) => new Promise((resolve, reject) => {
+const run = (file, args, selectedEnv = env, timeout = 60_000) => new Promise((resolve, reject) => {
   // Reuse the SDK's mature Windows .cmd spawning dependency rather than quote
   // a command string ourselves. This also executes the actual installed shim.
-  const child = spawn(file, args, { env: selectedEnv, timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
+  const started = Date.now();
+  const child = spawn(file, args, { env: selectedEnv, timeout, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
   child.stdout.on('data', data => { stdout += data; });
   child.stderr.on('data', data => { stderr += data; });
   child.once('error', reject);
-  child.once('close', code => code === 0 ? resolve({ stdout, stderr })
-    : reject(Object.assign(new Error('Native reception command failed'), { code, stdout, stderr })));
+  child.once('close', (code, signal) => code === 0 ? resolve({ stdout, stderr })
+    : reject(Object.assign(new Error('Native reception command failed'),
+      { command: file, args, code, signal, elapsedMs: Date.now() - started, stdout, stderr })));
 });
 const json = async (file, args, selectedEnv = env) => JSON.parse((await run(file, args, selectedEnv)).stdout);
 const evidence = [];
@@ -89,13 +91,15 @@ try {
   const bootstrapCommands = join(bootstrapHome, 'commands with spaces');
   const bootstrapRuntime = join(bootstrapHome, 'managed runtime');
   const scripts = dirname(fileURLToPath(import.meta.url));
+  // Bootstrap includes a download with its own 300-second limit, archive
+  // verification and installation; its outer deadline must cover that work.
   if (process.platform === 'win32') {
     await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(scripts, 'install.ps1'),
       '-Source', endpoint, '-Version', receipt.version, '-Directory', bootstrapCommands,
-      '-InstallRoot', bootstrapRuntime, '-Agent', 'all'], bootstrapEnv);
+      '-InstallRoot', bootstrapRuntime, '-Agent', 'all'], bootstrapEnv, 360_000);
   } else {
     await run('/bin/sh', [join(scripts, 'install.sh'), '--source', endpoint, '--version', receipt.version,
-      '--directory', bootstrapCommands, '--install-root', bootstrapRuntime, '--agent', 'all'], bootstrapEnv);
+      '--directory', bootstrapCommands, '--install-root', bootstrapRuntime, '--agent', 'all'], bootstrapEnv, 360_000);
   }
   const bootstrapped = join(bootstrapCommands, process.platform === 'win32' ? 'hiq-editor.cmd' : 'hiq-editor');
   assert.equal((await json(bootstrapped, ['doctor', '--offline', '--json'], bootstrapEnv)).bundle.payloadSha256, receipt.payloadSha256);

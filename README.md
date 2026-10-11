@@ -33,11 +33,13 @@ readback. CLI, API and MCP share one catalog and implementation.
 
 ## Install
 
-This branch is the **0.12.0-dev.1 local candidate**, with no published native
-release. The public installers below currently serve the previously released
+This branch targets the **0.12.0-dev.1 preview**. Publication status and complete
+archives are recorded in [GitHub Releases](https://github.com/HiQ-AI/hiq-editor/releases).
+The public stable installers below serve the previously released
 0.11.0 single CLI; they do not yet deliver this branch's complete expert bundle.
 See [INSTALL.md](INSTALL.md) for building, installing and inspecting the local
-candidate and its exact package contents.
+preview package and its exact contents. Preview releases use npm `next` and
+GitHub prerelease; they do not update the stable CDN's default installer.
 
 ```bash
 curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh

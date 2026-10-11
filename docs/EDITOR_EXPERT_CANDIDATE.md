@@ -1,5 +1,8 @@
 # Editor 独立专家本地候选交付
 
+本文件保留22:49 UTC扩大授权前的本地验收快照；当前PR/发行范围与状态见
+[EDITOR_EXPERT_PLAN.md](EDITOR_EXPERT_PLAN.md)。以下制品及未推送记录均属于该历史阶段。
+
 这是一份可审查、可在隔离目录安装的 **0.12.0-dev.1 Linux x64 候选**，尚未发布。
 真实实现位于 `HiQ-AI/hiq-editor`；公开 main 基线为 0.11.0。
 候选保留九项 Editor 领域操作，复用现有认证、CLI/API/MCP 契约、物理 Skill 和完整原生包机制。

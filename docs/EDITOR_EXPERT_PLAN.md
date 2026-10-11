@@ -3,7 +3,9 @@
 调查及验收日期：2026-10-11。状态：本地候选已完成，Editor draft PR #9 已推送；跨平台候选验收进行中，尚未合并或发行。
 独立审查后已修复许可证运行依赖根因、导入不确定结果与安装核验；新 Linux 候选 notice 完整。
 22:49 UTC 起已授权自主推进候选 PR、门禁通过后的合并及预览发行。真实 PostgreSQL 验收发现基线事务缺陷，
-后端上线受阻；线上权限、Electron/SDK 及五平台新完整安装矩阵尚未完成。
+后端上线受阻；线上权限、Electron/SDK 及 Windows 新完整安装矩阵尚未完成。
+Editor PR #9、Dataset draft PR #384 与 Cortex Desktop composition draft PR #1999 已推送；
+Desktop版本字段0.12.52、API shim ^0.11.0，原生选择0.12.0-dev.1，最终Desktop tag由父线程整合。
 
 ## 1. 已证实的目标与工程规则
 
@@ -388,7 +390,11 @@ Mac/Windows完整包与当前账号切换。第5节源码权限缺口尚未修�
 Mac需验证原生codesign/安装/账号切换，Windows需验证.exe/.cmd/PowerShell/junction及卸载清理；
 首轮 PR CI 的五平台 cross-compile 与 Darwin ARM64 旧离线烟测通过；源码 Mac 测试发现
 临时路径 /var 与 /private/var 别名差异，已统一 fixture realpath；生产依赖 audit 发现六项漏洞，
-已按允许 semver 更新并保留 audit 闸。完整五平台安装矩阵尚待最新提交实测，不能以 cross-compile 代替。
+已按允许 semver 更新并保留 audit 闸。后续54c6937 CI三个源码OS和五平台构建通过，
+四个Unix平台实际bootstrap/CLI/MCP/整包升级卸载及原生导入异常通过。
+Windows先复现白名单漏转发系统架构变量（已修），再在60秒外层deadline后被终止；
+为定位具体命令，验收错误增加command/signal/耗时，仅bootstrap外层延至360秒，其余仍60秒。
+Windows仍未通过，不以超时调整或Unix结果代替实际成功。
 已推送 Editor draft PR #9；未合并、上传 CDN、发布 npm/GitHub、迁移或改 EPD0.1.6 冻结源码；未运行模型。
 
 预览发行使用 npm next 与 GitHub prerelease/latest=false，不更新 CDN latest/默认安装器。

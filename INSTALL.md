@@ -1,14 +1,18 @@
 # Install the HiQ Editor expert
 
 The standalone distribution is a **complete native package**, not a resource-free
-single file. The current `0.12.0-dev.1` work is a local candidate; it has not been
-published. The public CDN's existing `0.11.0` installer/package is the former
+single file. The current work targets the `0.12.0-dev.1` preview; check
+[GitHub Releases](https://github.com/HiQ-AI/hiq-editor/releases) for publication
+status and complete archives. The public CDN's existing `0.11.0` installer/package is the former
 single CLI binary and does not contain this candidate's Skill or native MCP.
-The commands below describe the candidate's release contract, for use only after
-the complete release and its receipts are uploaded through the normal release
-process. macOS and Windows reception remain release gates.
+The CDN commands below describe the stable release contract, for use only after
+the complete release and its receipts are uploaded there. Preview publication
+uses npm `next` and GitHub prerelease, and leaves that stable CDN unchanged.
+For a preview, download the complete archive and its receipt, verify them, then
+use the extracted-package installation command below. Actual five-platform
+reception is a publication gate; installation does not clear backend integration.
 
-After a complete candidate has been published, macOS/Linux installation uses:
+After a complete stable package has been published to the CDN, macOS/Linux installation uses:
 
 ```sh
 curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh -s -- --agent codex
