@@ -45,6 +45,19 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: ./scripts/build-binaries.sh
+      - name: Require complete dependency notices before publication
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, readdirSync } from 'node:fs';
+          const receipts = readdirSync('dist-bin').filter(name => /^hiq-editor-.+\.manifest\.json$/.test(name));
+          if (receipts.length !== 5) throw new Error('The complete five-platform release receipts are required.');
+          for (const name of receipts) {
+            const receipt = JSON.parse(readFileSync(`dist-bin/${name}`, 'utf8'));
+            if (receipt.dependencyNotices?.complete !== true) {
+              throw new Error(`${name}: dependency notices incomplete: ${JSON.stringify(receipt.dependencyNotices?.missing ?? [])}`);
+            }
+          }
+          JS
       - uses: actions/upload-artifact@v4
         with:
           name: binaries
