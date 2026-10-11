@@ -16,6 +16,7 @@ type Mode = "lost-response" | "business-error" | "missing-receipt" | "malformed-
 // Optional candidate reception runs these same HTTP failure fixtures against
 // the actual compiled entries. It never changes the localhost service target.
 const nativeBundle = process.env.HIQ_EDITOR_TEST_NATIVE_BUNDLE;
+const nativeExtension = process.platform === "win32" ? ".exe" : "";
 const codes: Record<Mode, string> = {
   "lost-response": "import_outcome_unknown", "missing-receipt": "import_result_missing",
   "readback-failure": "import_readback_pending", "missing-item": "data_item_readback_missing",
@@ -92,7 +93,7 @@ for (const mode of Object.keys(codes) as Mode[]) {
         check(error as EditorClientError & { data?: Record<string, unknown> });
         return true;
       });
-      const child = spawn(nativeBundle ? join(nativeBundle, "bin/hiq-editor") : process.execPath,
+      const child = spawn(nativeBundle ? join(nativeBundle, `bin/hiq-editor${nativeExtension}`) : process.execPath,
         [...(nativeBundle ? [] : ["--import", "tsx", fileURLToPath(new URL("../src/cli.ts", import.meta.url))]),
         "call", "upr_import", "--args", JSON.stringify(input), "--json"], { env, stdio: ["ignore", "pipe", "pipe"] });
       let stderr = "", stdout = "";
@@ -100,7 +101,7 @@ for (const mode of Object.keys(codes) as Mode[]) {
       assert.notEqual(await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); }), 0);
       assert.equal(stdout, "");
       check(JSON.parse(stderr));
-      const transport = new StdioClientTransport({ command: nativeBundle ? join(nativeBundle, "bin/hiq-editor-mcp") : process.execPath,
+      const transport = new StdioClientTransport({ command: nativeBundle ? join(nativeBundle, `bin/hiq-editor-mcp${nativeExtension}`) : process.execPath,
         args: nativeBundle ? [] : ["--import", "tsx", fileURLToPath(new URL("../src/server.ts", import.meta.url))], env, stderr: "pipe" });
       const mcp = new Client({ name: "import-outcome-fixture", version: "1" });
       try {

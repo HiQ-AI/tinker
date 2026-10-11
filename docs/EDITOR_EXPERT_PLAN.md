@@ -1,8 +1,9 @@
 # Editor CLI 独立专家：定位、最小改造与验收
 
-调查及验收日期：2026-10-11。状态：已完成授权范围内的本地候选实现与隔离验收；未推送、合并或发行。
+调查及验收日期：2026-10-11。状态：本地候选已完成，Editor draft PR #9 已推送；跨平台候选验收进行中，尚未合并或发行。
 独立审查后已修复许可证运行依赖根因、导入不确定结果与安装核验；新 Linux 候选 notice 完整。
-正式发布仍未授权；线上权限、真实数据库事务、Electron/SDK 及 macOS/Windows 实机验收尚未完成。
+22:49 UTC 起已授权自主推进候选 PR、门禁通过后的合并及预览发行。真实 PostgreSQL 验收发现基线事务缺陷，
+后端上线受阻；线上权限、Electron/SDK 及五平台新完整安装矩阵尚未完成。
 
 ## 1. 已证实的目标与工程规则
 
@@ -13,8 +14,9 @@
 
 本轮按 Cortex `AGENTS.md`、`.agents/skills/cortex-engineering/SKILL.md`、架构审查 reference、
 `EXPERT_DEVELOPMENT_GUIDE.md` 和兄弟仓规则调查。hiq-editor 未发现自己的 AGENTS.md/.agents。
-工程规则不扩大用户授权：不动生产数据、不迁移、不创凭据、不跑收费模型、不推送/合并/发版；
-不使用用户电脑。EPD 0.1.6 正在真实试测，冻结代码保持不动。
+初始阶段只授权本地改造；22:49 UTC 新授权允许候选分支推送、PR、独立审查与 CI 通过后的合并及预览发行。
+仍不动生产数据、不迁移、不创真实凭据、不跑收费模型、不使用用户电脑。
+EPD 0.1.6 正在真实试测，冻结代码保持不动；Desktop 发版由父线程整合其他并行工作后统一执行。
 
 | 核实对象 | revision / 发行状态 | 作用 |
 |---|---|---|
@@ -206,7 +208,9 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 - [ ] 真实 Electron/Cowork SDK 会话中的 Skill 发现、完整模型回合和后台业务闭环。
 - 本轮无需新身份/头像/权益与 host session；中立 HiQ Editor 入口不覆盖 EPD/cloud dataset-build。
 - [ ] macOS/Linux/Windows按真实目标OS分开留证；单平台成功不宣称全平台支持。
-- [x] EPD0.1.6冻结保持；未做迁移/凭据创建/收费模型测试/推送/合并/发布。默认endpoint探针事故及未确认副作用见9.3。
+- [x] EPD0.1.6冻结保持；未做迁移/真实凭据创建/收费模型测试或使用用户电脑。默认endpoint探针事故及未确认副作用见9.3。
+- [ ] 五平台 GitHub hosted runner 接收同批完整包，执行原生 bootstrap、CLI/MCP、安装、真实资源升级及卸载；跨编译不替代此项。
+- [ ] 后端权威回执需先修复实际事务及权限门并验证部署，再启用新版导入；预览版不替代生产业务验收。
 
 ## 8. 初始调查证据
 
@@ -270,8 +274,10 @@ bootstrap还由原生install绑定完整外部release receipt与包内manifest�
 `processId/processName/created/hasSensitive/items`。processId直接来自保存实体，绝不从列表猜。
 save(false)与扫描异常抛错，进入已有@DSTransactional异常路径；现有UI脱敏字段保持。
 独立后端review未发现此提交新增事务缺陷；直接JUnit mock未验证真实数据库/AOP事务回滚。
-钉版dynamic-datasource 3.5.0的实际代理吞底层commit/rollback SQLException，并在Error时提交后抛出；
-真实依赖加fake JDBC已复现。这是基线既有风险，成功DTO不证明持久提交，不以新回执字段掩盖。
+钉版dynamic-datasource 3.5.0的实际代理吞底层commit/rollback SQLException，并在Error时提交后抛出。
+后续真实 PostgreSQL + Spring AOP + 独立 JDBC 读回确认：DEFERRABLE 约束在 commit 失败时仍返回回执、
+持久化0行且有连接未关闭；Error 后反而持久化1行。现有 Spring 原生事务对照均显式失败/回滚、0行。
+这不是实际 UPR Mapper/schema 或 ACL 的完整集成证明；后端门未通过，成功 DTO 不证明持久提交。
 前置创建data item/reference flow仍是其他请求，
 不宣称整个CLI import为跨请求原子事务。
 
@@ -373,15 +379,22 @@ binary公开元数据声明MIT；buffers原作者2012年MIT/X11声明可核实�
 reference-product单位/匹配行预检中也明确失败，不能将synthetic XLSX等同所有真实模板兼容。
 模板格式兼容/业务质量须独立验收；本轮修复首行差异不宣称补齐所有UPR模板语义。
 
-后续另行授权的隔离集成验收应确认：部署dataset/SSO版本、API key全链、导入权威回执真实读回、
+后续隔离集成验收应确认：部署dataset/SSO版本、API key全链、导入权威回执真实读回、
 租户数据源/工作区/试算/提交服务器ACL负例、真实数据库事务行为、Electron/SDK与三宿主Skill发现、
 Mac/Windows完整包与当前账号切换。第5节源码权限缺口尚未修正，也未被本地UX gate掩盖。
-尤其需先在授权隔离数据库验证现有事务库的提交失败/回滚失败及扫描Exception/Error路径，再决定
-最小事务修法；本轮不通过未验证的全局库升级或复制事务平台绕过此风险。
+真实 PostgreSQL 事务探针已复现上述提交失败及 Error 问题，普通提交/RuntimeException 回滚通过；
+仍需核实 UPR 的实际数据源/连接范围，再决定最小修法，不通过全局库升级或复制事务平台绕过。
 执行环境只有Linux x86_64且无pwsh，未提供其他可用目标OS；不使用已停止的Mac mini。
 Mac需验证原生codesign/安装/账号切换，Windows需验证.exe/.cmd/PowerShell/junction及卸载清理；
-现有GitHub runner矩阵未运行，不把cross-compile设计或Linuxfixture等同目标OS实测。
-未推送、合并、上传CDN、发布npm/GitHub、迁移或改EPD0.1.6冻结源码；未运行模型。
+首轮 PR CI 的五平台 cross-compile 与 Darwin ARM64 旧离线烟测通过；源码 Mac 测试发现
+临时路径 /var 与 /private/var 别名差异，已统一 fixture realpath；生产依赖 audit 发现六项漏洞，
+已按允许 semver 更新并保留 audit 闸。完整五平台安装矩阵尚待最新提交实测，不能以 cross-compile 代替。
+已推送 Editor draft PR #9；未合并、上传 CDN、发布 npm/GitHub、迁移或改 EPD0.1.6 冻结源码；未运行模型。
+
+预览发行使用 npm next 与 GitHub prerelease/latest=false，不更新 CDN latest/默认安装器。
+发布前必须接收同批五平台制品；所有 release notes 固定为「系统更新：稳定性与体验优化。」。
+新版 import 对旧后端缺回执会显式失败且可能已写入，因此不能拿生产写入探测兼容，
+必须后端先部署核实后再开放导入。后端候选新增字段兼容现有 Web 消费者，扫描失败语义改变仍受事务门约束。
 
 
 ### 9.5 独立复审结论与改动规模

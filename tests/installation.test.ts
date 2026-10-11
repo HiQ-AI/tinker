@@ -41,7 +41,7 @@ async function fixture(parent: string, version = "0.12.0-dev.1") {
   return { directory, manifest, rootName: `hiq-editor-${version}-${manifest.payloadSha256.slice(0, 12)}-${platform}` };
 }
 async function isolated(t: { after(fn: () => Promise<void>): void }) {
-  const parent = await mkdtemp(join(tmpdir(), "editor-install-test-"));
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "editor-install-test-")));
   t.after(() => rm(parent, { recursive: true, force: true }));
   return { parent, home: join(parent, "home 用户"), root: join(parent, "managed root"), directory: join(parent, "commands 用户") };
 }

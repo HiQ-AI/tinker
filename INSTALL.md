@@ -115,9 +115,12 @@ still unverified. Installation/MCP enumeration tests prove package readiness,
 not real import/calculation/review permissions or success. Do not use production
 writes to test this candidate. A separately authorized nonproduction environment
 must establish backend version, receipt and account/organization ACL behavior
-before release. The repository's `docs/EDITOR_EXPERT_PLAN.md` contains the
+before enabling business imports. Preview installation is separate from that
+integration gate. The repository's `docs/EDITOR_EXPERT_PLAN.md` contains the
 engineering investigation and acceptance plan; it is not a bundled runtime file.
-The existing backend transaction dependency has unverified commit/rollback
-failure behavior: a success DTO alone is not proof of durable database commit.
+An isolated PostgreSQL test reproduced incorrect commit-failure and `Error`
+behavior in the existing backend transaction dependency. Its backend fix and
+actual UPR integration remain pending; a success DTO alone does not prove a
+durable database commit.
 If an import response or readback is incomplete, retain its known process ID
 and investigate with `process-show`; never automatically repeat the import.

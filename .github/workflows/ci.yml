@@ -51,3 +51,32 @@ jobs:
           "binary-smoke/$editor_bundle/bin/hiq-editor" doctor --offline --json
           "binary-smoke/$editor_bundle/bin/hiq-editor" --json list
           "binary-smoke/$editor_bundle/bin/hiq-editor" --json describe upr-import
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-native-packages
+          path: dist-bin/*
+          retention-days: 2
+
+  native-reception:
+    needs: standalone-binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: candidate-native-packages, path: dist-bin }
+      - name: Receive the exact candidate native packages
+        run: node scripts/native-smoke.mjs
+      - name: Exercise import outcomes through the actual native entries
+        shell: bash
+        run: |
+          mkdir native-import-fixture
+          tar -xzf "dist-bin/hiq-editor-$(node -p 'process.platform + "-" + process.arch').tar.gz" -C native-import-fixture
+          export HIQ_EDITOR_TEST_NATIVE_BUNDLE=$(node -p 'require("node:path").resolve("native-import-fixture", require("./dist-bin/hiq-editor-" + process.platform + "-" + process.arch + ".manifest.json").archive.rootDirectory)')
+          npm test
