@@ -5,13 +5,14 @@
  *   HIQ_EDITOR_API_URL     — Editor native API through APISIX
  *                            (default https://x.hiqlcd.com/api/dataset).
  *   HIQ_EDITOR_TOKEN       — the caller's SSO token (raw SSO accessToken or a
- *                            Cortex desktop JWT wrapping one). Forwarded verbatim
- *                            to SSO and then as the native API's raw
- *                            `Authorization` value; the server resolves the
- *                            user/tenant from it. Like jimu-lca's
+ *                            Cortex desktop JWT wrapping one). The transport
+ *                            unwraps its sso_token claim and sends the result
+ *                            in Authorization and existing SSO cookies; the
+ *                            server resolves the user/tenant. Like jimu-lca's
  *                            memberKey, it is provided by the host env.
- *   HIQ_EDITOR_API_KEY     — a HiQ-issued API key. Sent only as X-API-Key;
- *                            mutually exclusive with HIQ_EDITOR_TOKEN.
+ *   HIQ_EDITOR_API_KEY     — a HiQ-issued API key. The existing transport adds
+ *                            X-API-Key to the same auth headers. End-to-end
+ *                            key support is unverified; exclusive with token.
  */
 
 const DEFAULT_API_URL = "https://x.hiqlcd.com/api/dataset";
