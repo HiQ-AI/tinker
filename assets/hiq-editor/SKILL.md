@@ -49,7 +49,7 @@ damaged configuration and malformed backend data are failures to resolve.
 | `flows-search` | `flows_search` | Search verified flow IDs, types and units |
 | `product-categories-search` | `product_categories_search` | Search tenant CPC category codes |
 | `upr-preflight` | `upr_preflight` | Inspect a local UPR workbook and resolve references, without creating resources |
-| `upr-import` | `upr_import` | Upload/import, then read back the backend committed process ID |
+| `upr-import` | `upr_import` | Upload/import, then read back the backend-issued process ID |
 | `process-trial-calculate` | `process_trial_calculate` | Write trial calculation results and confirm them |
 | `process-submit-review` | `process_submit_review` | Write review submission and confirm workflow state |
 
@@ -71,7 +71,7 @@ environment variables to bypass schema validation.
    missing data items/reference flows may be created. Confirm the intended
    file and target with the user when the current request does not already
    authorize that import. Import is a series of writes, not one atomic
-   cross-request transaction. Use only the committed ID in the authority's
+   cross-request transaction. Use only the process ID in the authority's
    response and inspect the actual readback.
 4. Trial calculation also writes. Use the user's authorization for the
    intended process, run `process-trial-calculate`, and explain actual results
@@ -93,6 +93,9 @@ and what remains uncertain. Do not retry imports automatically, guess
 `processId` from names/timestamps/list differences, switch endpoints, accept
 multiple guessed DTO fields or treat a malformed response as no data.
 Retain the original workbook and known receipt for authorized investigation.
+An incomplete readback error retains `data.process_id` when the backend returned
+one; use `process-show` for that ID. A success DTO alone does not establish
+durable database commit, and a missing ID must never be reconstructed by guessing.
 The candidate's backend DTO/import-receipt deployment is not yet verified;
 native installation success cannot clear that integration gate.
 

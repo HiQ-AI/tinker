@@ -15,7 +15,7 @@ let jsonMode = process.argv.slice(2).includes("--json");
 function emitError(error: unknown): never {
   const code = exitCodeFor(error);
   const normalized = error instanceof EditorClientError
-    ? { kind: error.kind, code: error.code ?? null, message: error.message }
+    ? { kind: error.kind, code: error.code ?? null, message: error.message, ...(error.data ? { data: error.data } : {}) }
     : { kind: "unknown", code: null, message: error instanceof Error ? error.message : String(error) };
   process.stderr.write(jsonMode
     ? `${JSON.stringify({ ok: false, ...normalized })}\n`
@@ -162,11 +162,12 @@ async function main(): Promise<void> {
     .command("install", "Install this complete native bundle and selected host Skills.", (value) => value
       .option("install-root", { type: "string", describe: "Managed runtime directory." })
       .option("directory", { type: "string", describe: "Command registration directory; no shell or PATH changes." })
+      .option("release-receipt", { type: "string", describe: "Bind installation to the exact downloaded release receipt." })
       .option("agent", { type: "string", choices: ["auto", "codex", "claude-code", "workbuddy", "both", "all", "none"], default: "auto" })
       .option("yes", { type: "boolean", default: false, describe: "Explicitly replace a verified 0.11.0 program if present." }), async (argv) => {
       try {
         const { installBundle, installationAgent } = await import("./installation.js");
-        emitLifecycle(await installBundle({ root: argv.installRoot, directory: argv.directory, agent: installationAgent.parse(argv.agent), yes: argv.yes }));
+        emitLifecycle(await installBundle({ root: argv.installRoot, directory: argv.directory, releaseReceipt: argv.releaseReceipt, agent: installationAgent.parse(argv.agent), yes: argv.yes }));
       } catch (error) { emitError(error); }
     })
     .command("install-skill", "Copy the expert Skill to another host's Skill directory.", (value) => value

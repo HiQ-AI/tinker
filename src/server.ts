@@ -43,7 +43,10 @@ async function main(): Promise<void> {
     } catch (error) {
       const message = errorText(error);
       process.stderr.write(`command ${name} failed: ${message}\n`);
-      return { content: [{ type: "text" as const, text: `Error: ${message}` }], isError: true };
+      return { content: [{ type: "text" as const, text: `Error: ${message}` }], isError: true,
+        structuredContent: error instanceof EditorClientError
+          ? { ok: false, kind: error.kind, code: error.code ?? null, message: error.message, ...(error.data ? { data: error.data } : {}) }
+          : { ok: false, kind: "unknown", code: null, message } };
     }
   });
   const transport = new StdioServerTransport();

@@ -71,7 +71,6 @@ try {
   }
   const dependencyInfo = [], notices = path.join(scratch, 'notices');
   const supplemental = JSON.parse(await readFile(path.join(root, 'scripts/licenses/provenance.json'), 'utf8'));
-  const missing = [];
   for (const [directory, name] of [...dependencies].sort(([a], [b]) => a.localeCompare(b, 'en'))) {
     const info = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
     const lockPath = path.relative(root, directory).split(path.sep).join('/');
@@ -92,15 +91,7 @@ try {
       }
     }
     if (!count) {
-      // Exact pre-existing omissions, disclosed only in unpublished candidates.
-      // A new omission fails the build; release/mirror reject incomplete notices.
-      const reasons = { 'binary@0.3.0': 'Published npm metadata/README state MIT but contain no full license notice; deleted upstream repository.',
-        'buffers@0.1.1': 'Published npm package has no license declaration or license notice; deleted upstream repository. Permission is unverified.' };
-      const reason = reasons[`${name}@${info.version}`];
-      if (!reason) throw new Error(`Compiled dependency has no license notice: ${name}@${info.version}`);
-      missing.push({ name, version: info.version, reason });
-      await mkdir(destination, { recursive: true });
-      for (const file of ['package.json', 'README.markdown']) await copyFile(path.join(directory, file), path.join(destination, file));
+      throw new Error(`Compiled dependency has no license notice: ${name}@${info.version}`);
     }
     dependencyInfo.push({ name, version: info.version, license: info.license ?? null, lockPath, notices: `licenses/${lockPath}`, ...(noticeSource ? { noticeSource } : {}) });
   }
@@ -137,7 +128,7 @@ try {
     await cp(notices, path.join(bundle, 'licenses'), { recursive: true });
     await mkdir(path.join(bundle, 'licenses/bun'), { recursive: true }); await writeFile(path.join(bundle, 'licenses/bun/LICENSE.md'), bunLicense);
     const licenses = (await inventory(bundle)).filter(item => item.file.startsWith('licenses/') || ['LICENSE', 'NOTICE'].includes(item.file));
-    const dependencyNotices = { complete: missing.length === 0, missing };
+    const dependencyNotices = { complete: true, missing: [] };
     await writeFile(path.join(bundle, 'LICENSES.json'), `${JSON.stringify({ schemaVersion: 1, dependencyNotices, files: licenses, dependencies: dependencyInfo }, null, 2)}\n`);
     const files = await inventory(bundle), payloadSha256 = fingerprint(files), rootName = `hiq-editor-${metadata.version}-${payloadSha256.slice(0, 12)}-${platform}`;
     const manifest = { schemaVersion: 1, name: metadata.name, version: metadata.version, platform, payloadSha256,

@@ -9,6 +9,8 @@ export class EditorClientError extends Error {
     message: string,
     /** Server-supplied error code, when kind === "upstream". */
     public readonly code?: string,
+    /** Known operation facts retained when a write's response/readback is incomplete. */
+    public readonly data?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "EditorClientError";

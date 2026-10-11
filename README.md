@@ -120,7 +120,7 @@ The stable domain surface is:
 | `flows-search` | Normalize native flow results into stable id/type/unit fields. |
 | `product-categories-search` | Search CPC rows and read each category back to verify its code. |
 | `upr-preflight` | Read-only workbook/datasource/identity preflight; reports resources that `upr-import` will create and never writes any Editor resource. |
-| `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its committed `processId`, and read that process back. |
+| `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its backend-issued `processId`, and read that process back. |
 | `process-trial-calculate` | Validate current process, run check + calculation, and poll readback until calculated. |
 | `process-submit-review` | Require calculated state, submit review, and confirm workflow state. |
 
@@ -141,7 +141,7 @@ workspace diff, so concurrent same-name imports cannot be confused.
 The candidate consumes exactly the native `DatasourceInfoVo` wire fields
 `datasourceId`, `datasourceName`, `datasourceCode`; a malformed or older DTO is an
 explicit upstream contract error, not an empty list. The inspected dataset
-backend at `643d970` lacks the committed import receipt on its ordinary success
+backend at `643d970` lacks the authoritative import receipt on its ordinary success
 path. A separate local backend fix supplies `data.processId`, `processName`,
 `created`, `hasSensitive` and `items` for every successful import. Its deployment
 version is unknown: do not run real imports until that exact contract and server

@@ -98,23 +98,26 @@ The native package needs no system Node/Bun/npm, Java, Chromium or internal
 model credential. It contains no Editor backend, SSO server, customer database,
 credential or user workbook.
 
-The current candidate's compiled `binary@0.3.0` and `buffers@0.1.1` dependencies
-omit full license notices; `buffers` also omits a license declaration. Their
-published metadata/README are preserved without inventing a permission grant.
-`LICENSES.json` and the manifest explicitly record
-`dependencyNotices.complete=false` and the exact missing notices. This blocks
-public release and CDN mirroring. A complete resource inventory is not proof
-of complete redistribution permission. Resolve these omissions before release;
-local component/installation tests do not clear this gate.
+UPR inspection uses ExcelJS 4.4.0's ordinary Workbook through its official bare
+entry. Unused streaming readers/writers and their `unzipper`, `binary` and
+`buffers` dependencies are excluded from the actual native compilation graph.
+The npm installation tree still includes those upstream dependencies. Native
+notice assembly follows the exact compiler inputs and fails if any compiled
+dependency lacks its notice; release/CDN checks also require a complete receipt.
+A complete resource inventory alone is not proof of redistribution permission.
 
 After component verification, use `hiq-editor login` and `hiq-editor doctor`.
 Business calls still require the external SSO and native Editor API plus
 existing account/organization/data permissions. The login yields a full SSO
 login; `scope=editor` is purpose disclosure, not technical token confinement.
-The backend datasource DTO and committed import-ID receipt deployment are
+The backend datasource DTO and authoritative import-ID receipt deployment are
 still unverified. Installation/MCP enumeration tests prove package readiness,
 not real import/calculation/review permissions or success. Do not use production
 writes to test this candidate. A separately authorized nonproduction environment
 must establish backend version, receipt and account/organization ACL behavior
 before release. The repository's `docs/EDITOR_EXPERT_PLAN.md` contains the
 engineering investigation and acceptance plan; it is not a bundled runtime file.
+The existing backend transaction dependency has unverified commit/rollback
+failure behavior: a success DTO alone is not proof of durable database commit.
+If an import response or readback is incomplete, retain its known process ID
+and investigate with `process-show`; never automatically repeat the import.
