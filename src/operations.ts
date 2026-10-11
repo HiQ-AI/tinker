@@ -95,7 +95,17 @@ function bindApi(transport: EditorTransport, options: RequestOptions | undefined
 function buildOperations(api: BoundApi): CommandDef[] {
   async function datasourceRows(): Promise<JsonObject[]> {
     const response = await api.get<unknown>("/datasourceInfo/getTenantDatasource");
-    return array(response.data);
+    // Dataset's DatasourceInfoVo is the native wire contract. Do not treat an
+    // old/different DTO or malformed row as an account with no access.
+    const parsed = z.array(z.object({
+      datasourceId: z.string().trim().min(1),
+      datasourceName: z.string().trim().min(1),
+      datasourceCode: z.string().nullable().optional(),
+    })).safeParse(response.data);
+    if (!parsed.success) {
+      throw new EditorClientError("upstream", "Editor datasource response does not match DatasourceInfoVo (datasourceId/datasourceName/datasourceCode). Verify the deployed backend contract.", "datasource_contract_mismatch");
+    }
+    return parsed.data.map((row) => ({ id: row.datasourceId, name: row.datasourceName, code: row.datasourceCode ?? null }));
   }
 
   async function resolveDatasource(value: string): Promise<{ id: string; name: string; raw: JsonObject }> {

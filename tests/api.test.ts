@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createEditorClient, EditorClientError } from "../src/api.js";
 import { executeCommand } from "../src/commands.js";
-import { config } from "../src/config.js";
 
 type FetchHandler = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -26,7 +25,7 @@ test("api: two clients with different tokens resolve different identities and ne
       return sso(`user-of-${token}`, `tenant-of-${token}`);
     }
     if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") {
-      return ok([{ id: `ds-${headers.get("userId")}`, name: "HiQ" }]);
+      return ok([{ datasourceId: `ds-${headers.get("userId")}`, datasourceName: "HiQ" }]);
     }
     throw new Error(`unexpected ${url}`);
   };
@@ -138,7 +137,9 @@ test("api: credential rules — token/apiKey exclusive, missing credential is a 
 });
 
 test("cli default path still reads config and caches identity per credential (regression guard for executeCommand)", async () => {
-  config.credential = { kind: "access-token", value: "cli-token", source: "env" };
+  const previous = { ...process.env };
+  process.env.HIQ_EDITOR_TOKEN = "cli-token";
+  process.env.HIQ_EDITOR_API_KEY = "";
   const { resetIdentityCache } = await import("../src/commands.js");
   resetIdentityCache();
   const original = globalThis.fetch;
@@ -154,5 +155,6 @@ test("cli default path still reads config and caches identity per credential (re
     assert.equal(ssoCalls, 1);
   } finally {
     globalThis.fetch = original;
+    process.env = previous;
   }
 });

@@ -1,7 +1,7 @@
 /**
  * `hiq-editor login` — self-serve QR sign-in for environments where no host
  * injects HIQ_EDITOR_TOKEN (Claude Code, WorkBuddy, any third-party agent
- * runtime). Runs the deck OAuth device flow (RFC 8628, scope `lca_data`):
+ * runtime). Runs the deck OAuth device flow (RFC 8628, scope `editor`):
  * prints a QR + authorize link, the user approves on cortex.hiq.earth, and the
  * flow returns the user's SSO accessToken — the exact credential the editor
  * server authenticates (config.ts falls back to the stored file when the env
@@ -23,13 +23,22 @@ export function credentialsPath(): string {
 }
 
 /** Token from a previous `hiq-editor login`, or "" — config.ts's fallback. */
-export function readStoredToken(): string {
+export function readStoredToken(path = credentialsPath()): string {
+  let contents: string;
   try {
-    const j = JSON.parse(readFileSync(credentialsPath(), "utf-8")) as { token?: unknown };
-    return typeof j.token === "string" ? j.token : "";
-  } catch {
-    return "";
+    contents = readFileSync(path, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw new EditorClientError("config", "Cannot read stored Editor credentials. Preserve the file and check its permissions.");
   }
+  let stored: unknown;
+  try { stored = JSON.parse(contents); }
+  catch { throw new EditorClientError("config", "Stored Editor credentials are not valid JSON. Preserve the file and repair it explicitly."); }
+  if (!stored || typeof stored !== "object" || typeof (stored as { token?: unknown }).token !== "string"
+    || !(stored as { token: string }).token.trim()) {
+    throw new EditorClientError("config", "Stored Editor credentials have no valid token. Preserve the file and repair it explicitly.");
+  }
+  return (stored as { token: string }).token.trim();
 }
 
 interface DeviceAuthz {

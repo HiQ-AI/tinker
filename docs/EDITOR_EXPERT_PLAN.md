@@ -1,6 +1,6 @@
 # Editor CLI 独立专家：定位、最小改造与验收
 
-调查日期：2026-10-11。状态：只读定位及方案；产品目标待父线程确认，未实施产品代码。
+调查日期：2026-10-11。状态：首轮范围已确认，正在隔离本地分支实施候选；未推送、合并或发行。
 
 ## 1. 已证实的目标与工程规则
 
@@ -151,16 +151,16 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 `src/login.ts:29-37` 静默吞掉已存凭据读取/JSON错误，容易把损坏配置误报未登录。
 在实际配置边界统一显错；不要借重装、覆盖配置或切换凭据来掩盖失败。
 
-## 6. 建议确认的产品范围与实施顺序
+## 6. 已确认的产品范围与实施顺序
 
-建议目标：**从原 hiq-editor 升级为可独立安装的 HiQ Editor 专家，首轮保持九命令边界；
+已确认目标：**从原 hiq-editor 升级为可独立安装的 HiQ Editor 专家，首轮保持九命令边界；
 人和宿主 Agent完成 UPR预检→明确目标账号/组织/数据源→导入读回→试算→用户确认提交复核。**
 
 先不新增自主从原始材料生成数据集的能力；那与既有 cloud dataset-build 产品不同，
 不能只因都用 Editor 就冒用其身份/头像/权益或取代其执行流程。
 内部模型不是完成当前九命令的前提，不引入 durable workflow、DBOS、通用专家平台或语言迁移。
 
-目标确认后按以下边界实施；每阶段重新核对最新远端：
+按以下已授权边界实施；线上部署 revision 仍单独列为未验证边界：
 
 1. **权威契约与现有错误修复**：确认真正部署API版本，定下单一DTO/import receipt，修客户端错误分类。
    后端若需要改，用独立 dataset 范围；当前不会调用生产接口或迁移。
@@ -176,8 +176,8 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 4. **隔离候选验收**：先契约/错误/安装 fixture，再对应OS和真实Desktop操作。
    真实backend写入仅在另行明确的非生产fixture环境验收；当前轮不进行。
 
-父线程待确认的是上述首轮产品范围、独立显示身份/头像以及是否要求新的Editor host session。
-这是产品语义/跨仓消费者决定，不是重复索取常规实现权限。
+父线程已确认九命令、宿主Agent+CLI/Skill、完整包生命周期及Desktop最薄入口。
+当前候选采用中立 HiQ Editor 名称，不新设人物头像/权益，不加入 host session。
 额外专家权益、原始材料自动编制、逐行编辑API、审批后发布均不默认加入。
 
 ## 7. 验收清单
@@ -200,9 +200,9 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 - [ ] macOS/Linux/Windows按真实目标OS分开留证；单平台成功不宣称全平台支持。
 - [ ] EPD0.1.6冻结保持；不新增生产写入/迁移/凭据/收费模型测试/推送/合并/发布。
 
-## 8. 本轮实际验证与限制
+## 8. 初始调查证据
 
-已经执行：
+以下是修复前的定位证据，版本与行为均属于原0.11.0，不是候选验收：
 
 - hiq-editor 在原锁文件上 npm ci --ignore-scripts（cache位于/tmp）、npm test **25/25通过**、npm run build通过；
   源码和锁文件无diff。测试均fixture，不访问真实业务后端或模型。
@@ -218,5 +218,22 @@ mcp__editor__upr_import 均 classify=null；旧 import-upr-from-file 能识别�
 专业业务质量、host session接入或发行。既有release workflow成功只能作为历史产物来源，
 不能替代本轮验收。没有修改产品源码、EPD、云端专家或生产资源。
 
-唯一下一步：父线程确认第6节首轮范围后，先对齐真实API契约，再在该独立repo的隔离feature分支实施。
-本轮没有为未确认的语义抢先实现产品代码。
+## 9. 已授权本地实施记录
+
+- hiq-editor：`feat/editor-expert-standalone`，候选版本 `0.12.0-dev.1`。
+  datasource 仅接受 DatasourceInfoVo，旧/坏 DTO 明报 upstream；doctor 按实际错误种类退出；
+  配置推迟到执行边界，显式空/冲突凭据及损坏存储明确报 config，原文件保留。
+  CLI/API/MCP 仍共享唯一九命令；实际 stdio MCP 与本地 HTTP fixture 联调通过。
+  包装测试补齐前的客户端检查 **35/35** 与 TypeScript build 通过。
+- dataset：`fix/upr-import-authoritative-receipt`，本地 commit
+  `365ae4a3bc73784d39e6d0b01fbfbeac6a7f5eea`。UPR 成功回执统一
+  `processId/processName/created/hasSensitive/items`，ID 直接取已保存的 processes；
+  save(false) 与扫描失败显式抛错。新11项在原main失败8项；候选相关6类共65项通过。
+  JUnit mock 持久化不证明真实多数据库事务或线上部署。
+- Cortex Desktop：`fix/editor-expert-desktop`。首阶段本地 commit `282bea8f3`
+  消费真实 commandCatalog/readOnly 判写，覆盖 alias/native call/MCP；
+  删除无其他消费者的旧0.9 readback hook。14项定向测试及Desktop node/web typecheck通过。
+  Hook 是宿主 UX gate，权威服务端ACL仍需独立验收。
+
+完整包、生命周期及Desktop薄UI的最终证据将在实施完成后写入本节。
+所有验证使用合成凭据、localhost或mock；未调用生产业务写入、模型或用户电脑。

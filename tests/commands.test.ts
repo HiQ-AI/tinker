@@ -6,7 +6,7 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { createEditorTransport, unwrapSsoToken } from "../src/apiClient.js";
 import { commandCatalog, executeCommand, resetIdentityCache } from "../src/commands.js";
-import { config } from "../src/config.js";
+import { loadConfig } from "../src/config.js";
 import { ensureDataItems } from "../src/dataItems.js";
 import { inspectUprWorkbook } from "../src/workbook.js";
 
@@ -40,12 +40,14 @@ function sso(): Response {
 }
 
 function testCredential(kind: "access-token" | "api-key" = "access-token"): void {
-  config.credential = { kind, value: "opaque-credential", source: "env" };
+  process.env.HIQ_EDITOR_TOKEN = kind === "access-token" ? "opaque-credential" : "";
+  process.env.HIQ_EDITOR_API_KEY = kind === "api-key" ? "opaque-credential" : "";
   resetIdentityCache();
 }
 
 /** dataItems 现在按 transport 调;测试用与 CLI 同配置的一份。 */
 function testTransport() {
+  const config = loadConfig();
   return createEditorTransport({ apiUrl: config.apiUrl, ssoUserInfoUrl: config.ssoUserInfoUrl, credential: { kind: "access-token", value: "opaque-credential" } });
 }
 
@@ -118,13 +120,13 @@ test("datasources_list resolves SSO once and calls the native API with userId", 
     calls.push({ url: url.href, headers: new Headers(init.headers) });
     if (url.pathname === "/api/sso/user/info/current") return sso();
     if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") {
-      return ok([{ id: "ds-1", name: "HiQ", description: "Primary" }]);
+      return ok([{ datasourceId: "ds-1", datasourceName: "HiQ", datasourceCode: "HIQ" }]);
     }
     throw new Error(`unexpected ${url}`);
   });
   try {
     const result = await executeCommand("datasources_list", {});
-    assert.deepEqual(result.data.datasources, [{ id: "ds-1", name: "HiQ", description: "Primary", code: null }]);
+    assert.deepEqual(result.data.datasources, [{ id: "ds-1", name: "HiQ", description: null, code: "HIQ" }]);
     assert.equal(calls[1]!.headers.get("userId"), "user-1");
     assert.equal(calls[1]!.headers.get("Authorization"), "opaque-credential");
     assert.equal(calls[1]!.headers.get("X-API-Key"), "opaque-credential");
@@ -138,7 +140,7 @@ test("datasource id remains unambiguous when the account has duplicate display n
   const restore = installFetch(async (url) => {
     if (url.pathname === "/api/sso/user/info/current") return sso();
     if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") {
-      return ok([{ id: "ds-1", name: "HiQ" }, { id: "ds-2", name: "HiQ" }]);
+      return ok([{ datasourceId: "ds-1", datasourceName: "HiQ" }, { datasourceId: "ds-2", datasourceName: "HiQ" }]);
     }
     if (url.pathname === "/api/dataset/dataWorkspace/getWorkspacePage") {
       return ok([], { total: 0, page: 1, size: 20, totalPageNum: 0 });
@@ -193,7 +195,7 @@ test("upr_import uses the committed process identity returned by the native API"
     if (url.pathname === "/api/sso/user/info/current") return sso();
     const item = existingDataItem(url, init);
     if (item) return item;
-    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ id: "ds-1", name: "HiQ" }]);
+    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ datasourceId: "ds-1", datasourceName: "HiQ" }]);
     if (url.pathname === "/api/dataset/basicInfo/flow/choose/list") {
       return ok([{ id: "flow-1", name: "聚丙烯", flowType: "PRODUCT_FLOW", categoryId: "category-1", unitId: "unit-1", unitName: "kg" }], { total: 1 });
     }
@@ -255,7 +257,7 @@ test("upr_preflight resolves every import prerequisite without creating a datase
     if (url.pathname === "/api/sso/user/info/current") return sso();
     const item = existingDataItem(url, init);
     if (item) return item;
-    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ id: "ds-1", name: "HiQ" }]);
+    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ datasourceId: "ds-1", datasourceName: "HiQ" }]);
     if (url.pathname === "/api/dataset/basicInfo/flow/choose/list") {
       return ok([{ id: "flow-1", name: "聚丙烯", flowType: "PRODUCT_FLOW", categoryId: "category-1", unitId: "unit-1", unitName: "kg" }], { total: 1 });
     }
@@ -290,7 +292,7 @@ test("upr_preflight reports missing identities without creating them", async () 
     calls.push(url.pathname);
     if (url.pathname === "/api/sso/user/info/current") return sso();
     if (url.pathname === "/api/dataset/mElement/getPageElementBykeyword") return ok([], { total: 0 });
-    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ id: "ds-1", name: "HiQ" }]);
+    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ datasourceId: "ds-1", datasourceName: "HiQ" }]);
     if (url.pathname === "/api/dataset/basicInfo/flow/choose/list") return ok([], { total: 0 });
     if (url.pathname === "/api/dataset/categories/getCategoryByCode") return ok([{ id: "category-1", name: "Plastic" }]);
     if (url.pathname === "/api/dataset/categories/detail/category-1") {
@@ -398,7 +400,7 @@ test("upr_import creates and confirms a missing reference-product flow", async (
     if (url.pathname === "/api/sso/user/info/current") return sso();
     const item = existingDataItem(url, init);
     if (item) return item;
-    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ id: "ds-1", name: "HiQ" }]);
+    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ datasourceId: "ds-1", datasourceName: "HiQ" }]);
     if (url.pathname === "/api/dataset/basicInfo/flow/choose/list") {
       flowReads += 1;
       return flowReads === 1
@@ -459,7 +461,7 @@ test("upr_import fails closed when the native API omits the committed process id
     const item = existingDataItem(url, init);
     if (item) return item;
     if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") {
-      return ok([{ id: "ds-1", name: "HiQ" }]);
+      return ok([{ datasourceId: "ds-1", datasourceName: "HiQ" }]);
     }
     if (url.pathname === "/api/dataset/basicInfo/flow/choose/list") {
       return ok([{ id: "flow-1", name: "聚丙烯", flowType: "PRODUCT_FLOW", unitName: "kg" }], { total: 1 });
@@ -492,7 +494,7 @@ test("upr_import rejects a same-name reference flow with an incompatible referen
     if (url.pathname === "/api/sso/user/info/current") return sso();
     const item = existingDataItem(url, init);
     if (item) return item;
-    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ id: "ds-1", name: "HiQ" }]);
+    if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") return ok([{ datasourceId: "ds-1", datasourceName: "HiQ" }]);
     if (url.pathname === "/api/dataset/basicInfo/flow/choose/list") {
       return ok([{ id: "flow-1", name: "聚丙烯", flowType: "PRODUCT_FLOW", unitName: "kg" }], { total: 1 });
     }

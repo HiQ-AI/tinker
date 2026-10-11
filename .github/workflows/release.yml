@@ -1,8 +1,9 @@
 # Publish a release on a version tag.
 #
 # Delivery is anonymous for consumers (no token to install):
-#   1. Native binaries — single-file executables for macOS / Linux / Windows,
-#             cross-compiled by `bun build --compile`. No runtime on the machine;
+#   1. Complete native bundles — CLI, stdio MCP executable, physical expert Skill,
+#             package/lock metadata and licenses with a verified inventory;
+#             cross-compiled by `bun build --compile`. No Node/Bun installation;
 #             `scripts/install.sh` / `.ps1` are the one-line installers, served
 #             from download.hiq.earth (github.com is blocked in mainland China).
 #   2. npm  — `npm publish` via **Trusted Publishing (OIDC)**, so hosts can
@@ -14,8 +15,8 @@
 #             in the package's npmjs.com settings.
 #   3. GitHub Release — carries the binaries, checksums and the npm tarball.
 #
-# This package has no out-of-band data asset. The CLI calls the Editor native
-# API through APISIX, so a release is just {code (npm + binaries)}.
+# The native bundle's manifest is authoritative for all installed resources.
+# Actual Editor operations still require the existing SSO and native API.
 name: release
 
 on:
@@ -34,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: latest }
+        with: { bun-version: '1.4.2' }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       # npm, not `bun install`: the binaries and the npm package then resolve
@@ -113,6 +114,7 @@ jobs:
         run: |
           curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
           "$HOME/.local/bin/hiq-editor" version
+          "$HOME/.local/bin/hiq-editor" doctor --offline --json
           "$HOME/.local/bin/hiq-editor" --json list
           "$HOME/.local/bin/hiq-editor" --json describe upr-import
       - name: install.ps1 (CDN)
@@ -120,6 +122,11 @@ jobs:
         shell: pwsh
         run: |
           irm https://download.hiq.earth/cli/hiq-editor/install.ps1 | iex
-          & "$env:LOCALAPPDATA\Programs\hiq-editor\hiq-editor.exe" version
-          & "$env:LOCALAPPDATA\Programs\hiq-editor\hiq-editor.exe" --json list
-          & "$env:LOCALAPPDATA\Programs\hiq-editor\hiq-editor.exe" --json describe upr-import
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" version
+          if ($LASTEXITCODE -ne 0) { throw 'version failed' }
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" doctor --offline --json
+          if ($LASTEXITCODE -ne 0) { throw 'bundle verification failed' }
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" --json list
+          if ($LASTEXITCODE -ne 0) { throw 'catalog failed' }
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" --json describe upr-import
+          if ($LASTEXITCODE -ne 0) { throw 'command description failed' }

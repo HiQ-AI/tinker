@@ -1,7 +1,7 @@
 {
   "name": "@hiq-ai/hiq-editor",
-  "version": "0.11.0",
-  "description": "HiQ LCA dataset editor client — an agent-oriented CLI over the native Editor API, with an optional stdio MCP adapter.",
+  "version": "0.12.0-dev.1",
+  "description": "HiQ LCA dataset editing expert — host Agent Skill, native CLI, shared API and stdio MCP adapter.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -27,7 +27,9 @@
     "dist",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "assets/hiq-editor",
+    "INSTALL.md"
   ],
   "scripts": {
     "build": "tsc",

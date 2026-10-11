@@ -5,8 +5,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { commandCatalog, executeCommand } from "./commands.js";
-import { config } from "./config.js";
-import { EditorClientError } from "./types.js";
+import { loadConfig } from "./config.js";
+import { EditorClientError, exitCodeFor } from "./types.js";
 import { VERSION } from "./version.js";
 
 function errorText(error: unknown): string {
@@ -16,6 +16,7 @@ function errorText(error: unknown): string {
 }
 
 async function main(): Promise<void> {
+  const config = loadConfig();
   process.stderr.write(
     `hiq-editor-mcp ${VERSION} starting (native_api=${config.apiUrl}, commands=${commandCatalog().length}, credential=${config.credential?.kind ?? "MISSING"})\n`,
   );
@@ -57,5 +58,5 @@ async function main(): Promise<void> {
 
 main().catch((error) => {
   process.stderr.write(`[fatal] ${errorText(error)}\n`);
-  process.exit(error instanceof EditorClientError && error.kind === "config" ? 2 : 1);
+  process.exit(exitCodeFor(error));
 });
