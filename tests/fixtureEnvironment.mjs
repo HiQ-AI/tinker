@@ -18,7 +18,7 @@ export function fixtureEnvironment(origin, home, parent = process.env) {
   const endpoints = fixtureEndpoints(origin);
   if (!isAbsolute(home)) throw new Error("A fixture requires an absolute disposable home");
   const env = {};
-  for (const name of ["PATH", "SystemRoot", "WINDIR", "PATHEXT", "COMSPEC"]) {
+  for (const name of ["PATH", "SystemRoot", "WINDIR", "PATHEXT", "COMSPEC", "PROCESSOR_ARCHITECTURE"]) {
     if (typeof parent[name] === "string") env[name] = parent[name];
   }
   return {

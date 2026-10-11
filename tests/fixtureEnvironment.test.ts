@@ -12,6 +12,7 @@ import { fixtureEndpoints, fixtureEnvironment } from "./fixtureEnvironment.mjs";
 const execute = promisify(execFile);
 const poison = {
   PATH: "/usr/bin:/bin",
+  PROCESSOR_ARCHITECTURE: "AMD64",
   HOME: "/parent-home-must-not-be-read",
   USERPROFILE: "/parent-home-must-not-be-read",
   XDG_CONFIG_HOME: "/parent-config-must-not-be-read",
@@ -45,6 +46,7 @@ test("fixture child discards ambient endpoints, credentials, proxies, injection 
   try {
     const before = { ...poison };
     const env = fixtureEnvironment("http://127.0.0.1:1", home, poison);
+    assert.equal(env.PROCESSOR_ARCHITECTURE, poison.PROCESSOR_ARCHITECTURE);
     assert.deepEqual(poison, before);
     const result = await execute(process.execPath, ["--input-type=module", "-e", `
       import assert from "node:assert/strict";
