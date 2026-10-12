@@ -1,6 +1,7 @@
 /** Deterministic inspection of the official UPR workbook before any remote write. */
 
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
+import ExcelJSBare from "exceljs/lib/exceljs.bare.js";
 import { EditorClientError } from "./types.js";
 
 const MAX_WORKBOOK_BYTES = 200 * 1024 * 1024;
@@ -60,7 +61,7 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
       `UPR workbook must be between 100 bytes and ${MAX_WORKBOOK_BYTES} bytes.`,
     );
   }
-  const workbook = new ExcelJS.Workbook();
+  const workbook = new ExcelJSBare.Workbook();
   try {
     await workbook.xlsx.load(Uint8Array.from(bytes).buffer);
   } catch (error) {
@@ -73,7 +74,9 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
   if (!basic) throw new EditorClientError("validation", "UPR workbook is missing the basic-information sheet.");
 
   const values = new Map<string, string>();
-  basic.eachRow((row) => {
+  basic.eachRow((row, rowNumber) => {
+    // Dataset's analysisBasicInformation skips the template's first header row.
+    if (rowNumber === 1) return;
     const label = cellText(row.getCell(1));
     if (label) values.set(label, cellText(row.getCell(2)));
   });

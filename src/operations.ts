@@ -95,7 +95,17 @@ function bindApi(transport: EditorTransport, options: RequestOptions | undefined
 function buildOperations(api: BoundApi): CommandDef[] {
   async function datasourceRows(): Promise<JsonObject[]> {
     const response = await api.get<unknown>("/datasourceInfo/getTenantDatasource");
-    return array(response.data);
+    // Dataset's DatasourceInfoVo is the native wire contract. Do not treat an
+    // old/different DTO or malformed row as an account with no access.
+    const parsed = z.array(z.object({
+      datasourceId: z.string().trim().min(1),
+      datasourceName: z.string().trim().min(1),
+      datasourceCode: z.string().nullable().optional(),
+    })).safeParse(response.data);
+    if (!parsed.success) {
+      throw new EditorClientError("upstream", "Editor datasource response does not match DatasourceInfoVo (datasourceId/datasourceName/datasourceCode). Verify the deployed backend contract.", "datasource_contract_mismatch");
+    }
+    return parsed.data.map((row) => ({ id: row.datasourceId, name: row.datasourceName, code: row.datasourceCode ?? null }));
   }
 
   async function resolveDatasource(value: string): Promise<{ id: string; name: string; raw: JsonObject }> {
@@ -534,21 +544,55 @@ function buildOperations(api: BoundApi): CommandDef[] {
     form.set("file", new File([new Uint8Array(bytes)], basename(input.file_path), {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }));
-    const response = await api.postMultipart<Record<string, unknown>>(
-      `/process/excelImportUpr/${encodeURIComponent(datasource.id)}/0`,
-      form,
-      { needDesensitize: input.need_desensitize },
-    );
+    let response: NativeEnvelope<Record<string, unknown>>;
+    try {
+      response = await api.postMultipart<Record<string, unknown>>(
+        `/process/excelImportUpr/${encodeURIComponent(datasource.id)}/0`,
+        form,
+        { needDesensitize: input.need_desensitize },
+      );
+    } catch (error) {
+      if (error instanceof EditorClientError && error.kind === "config") throw error;
+      // A business error envelope may follow writes or an unconfirmed rollback.
+      // Its HTTP 200 status makes the transport classify it as validation; that
+      // classification is not proof that the import did not save a process.
+      const kind = error instanceof EditorClientError
+        ? error.kind === "validation" ? "upstream" : error.kind
+        : "transport";
+      throw new EditorClientError(kind,
+        `UPR import outcome is unknown: ${error instanceof Error ? error.message : String(error)}. The server may have saved a process. Do not repeat upr_import; verify the backend outcome before another write.`,
+        "import_outcome_unknown", { process_id: null,
+          ...(error instanceof EditorClientError ? { upstream_kind: error.kind, ...(error.code ? { upstream_code: error.code } : {}) } : {}) });
+    }
     const importResult = object(response.data);
-    const processId = string(importResult?.processId);
+    const processId = typeof importResult?.processId === "string" ? importResult.processId.trim() : "";
     if (!processId) {
       throw new EditorClientError(
         "upstream",
-        "UPR import succeeded without returning data.processId; the native Editor API contract is incomplete.",
+        "UPR import returned success without returning data.processId as a valid string; its outcome cannot be verified. Do not repeat upr_import; verify the backend outcome before another write.",
         "import_result_missing",
+        { process_id: null },
       );
     }
-    const detail = await showProcess(processId);
+    // This is Dataset's UprImportResult, not a best-effort collection of aliases
+    // or defaults that can turn unknown metadata into created=false/no sensitivity.
+    const receipt = z.object({
+      processId: z.string().trim().min(1), processName: z.string().trim().min(1),
+      created: z.boolean(), hasSensitive: z.boolean(),
+      items: z.array(z.object({ fieldName: z.string(), original: z.string(), desensitized: z.string(), strategy: z.string() })),
+    }).safeParse(importResult);
+    if (!receipt.success) {
+      throw new EditorClientError("upstream",
+        `UPR import returned processId '${processId}' with an invalid UprImportResult. Do not repeat upr_import; use process_show for this ID and verify the deployed backend contract.`,
+        "import_contract_mismatch", { process_id: processId });
+    }
+    let detail: CommandResult;
+    try { detail = await showProcess(processId); }
+    catch (error) {
+      throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
+        `UPR import returned processId '${processId}', but readback failed: ${error instanceof Error ? error.message : String(error)}. Do not repeat upr_import; use process_show for this ID to verify its current state.`,
+        "import_readback_pending", { process_id: processId });
+    }
     const readbackItems = array(detail.data.items);
     const unresolved = workbook.dataItemNames.filter((name) => !readbackItems.some((item) =>
       string(item.elementName ?? item.name) === name && string(item.elementId),
@@ -556,8 +600,9 @@ function buildOperations(api: BoundApi): CommandDef[] {
     if (unresolved.length) {
       throw new EditorClientError(
         "upstream",
-        `UPR import readback is missing data-item identity for: ${unresolved.join(", ")}.`,
+        `UPR import readback is missing data-item identity for process '${processId}': ${unresolved.join(", ")}. Do not repeat upr_import; use process_show for this ID to investigate.`,
         "data_item_readback_missing",
+        { process_id: processId },
       );
     }
     const dataItemsCreated = dataItems.filter((item) => item.created).length;
@@ -574,10 +619,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
       ].join("\n"),
       data: {
         process_id: processId,
-        process_name: string(importResult?.processName) || workbook.processName,
-        created: importResult?.created === true,
-        has_sensitive: importResult?.hasSensitive === true,
-        sensitive_items: array(importResult?.items),
+        process_name: receipt.data.processName,
+        created: receipt.data.created,
+        has_sensitive: receipt.data.hasSensitive,
+        sensitive_items: receipt.data.items,
         datasource: { id: datasource.id, name: datasource.name },
         reference_product: workbook.referenceProduct,
         reference_flow_id: referenceFlow.flowId,

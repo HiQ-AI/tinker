@@ -5,27 +5,17 @@ import { readFileSync } from "node:fs";
 import yargs from "yargs";
 import type { ArgumentsCamelCase } from "yargs";
 import { commandCatalog, executeCommand } from "./commands.js";
-import { config } from "./config.js";
+import { loadConfig } from "./config.js";
 import { registerDomainCommands, commandAlias, type CatalogCommand } from "./commandOptions.js";
-import { EditorClientError } from "./types.js";
+import { EditorClientError, exitCodeFor } from "./types.js";
 import { VERSION } from "./version.js";
 
-let jsonMode = false;
-
-function exitCodeFor(error: unknown): number {
-  if (!(error instanceof EditorClientError)) return 1;
-  switch (error.kind) {
-    case "config": return 2;
-    case "validation": return 3;
-    case "upstream": return 4;
-    case "transport": return 5;
-  }
-}
+let jsonMode = process.argv.slice(2).includes("--json");
 
 function emitError(error: unknown): never {
   const code = exitCodeFor(error);
   const normalized = error instanceof EditorClientError
-    ? { kind: error.kind, code: error.code ?? null, message: error.message }
+    ? { kind: error.kind, code: error.code ?? null, message: error.message, ...(error.data ? { data: error.data } : {}) }
     : { kind: "unknown", code: null, message: error instanceof Error ? error.message : String(error) };
   process.stderr.write(jsonMode
     ? `${JSON.stringify({ ok: false, ...normalized })}\n`
@@ -78,17 +68,30 @@ async function runCall(name: string, argsJson: string, fromStdin: boolean): Prom
   await invoke(name, args as Record<string, unknown>);
 }
 
-async function runDoctor(): Promise<void> {
+async function runDoctor(offline = false): Promise<void> {
+  if (offline) {
+    const { inspectBundle } = await import("./installation.js");
+    const bundle = await inspectBundle();
+    const report = { ok: true, version: VERSION, offline: true,
+      bundle: { valid: true, name: bundle.receipt.name, version: bundle.version,
+        platform: bundle.platform, payloadSha256: bundle.receipt.payloadSha256 } };
+    process.stdout.write(jsonMode ? `${JSON.stringify(report)}\n`
+      : `hiq-editor ${VERSION}\nComplete native bundle verified (${bundle.platform}).\n`);
+    return;
+  }
+  const config = loadConfig();
   const started = Date.now();
   let identity: Record<string, unknown> | null = null;
   let datasources = 0;
   let error: string | null = null;
+  let cause: unknown;
   try {
     const result = await executeCommand("datasources_list", {});
     identity = result.data.account as Record<string, unknown>;
     datasources = Array.isArray(result.data.datasources) ? result.data.datasources.length : 0;
-  } catch (cause) {
-    error = cause instanceof Error ? cause.message : String(cause);
+  } catch (failure) {
+    cause = failure;
+    error = failure instanceof Error ? failure.message : String(failure);
   }
   const report = {
     ok: error === null,
@@ -100,6 +103,8 @@ async function runDoctor(): Promise<void> {
     datasources,
     latency_ms: Date.now() - started,
     error,
+    kind: cause instanceof EditorClientError ? cause.kind : error === null ? null : "unknown",
+    code: cause instanceof EditorClientError ? cause.code ?? null : null,
   };
   process.stdout.write(jsonMode
     ? `${JSON.stringify(report)}\n`
@@ -109,10 +114,14 @@ async function runDoctor(): Promise<void> {
       `credential:   ${report.credential_kind ?? "MISSING"}`,
       `connectivity: ${report.ok ? `ok (${datasources} datasources, ${report.latency_ms}ms)` : `FAILED — ${error}`}`,
     ].join("\n") + "\n");
-  if (!report.ok) process.exit(config.credential ? 5 : 2);
+  if (!report.ok) process.exit(exitCodeFor(cause));
 }
 
-const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "login", "logout", "version"]);
+function emitLifecycle(result: unknown): void {
+  process.stdout.write(`${JSON.stringify(result, null, jsonMode ? undefined : 2)}\n`);
+}
+
+const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "login", "logout", "version", "install", "install-skill", "installation", "upgrade", "uninstall"]);
 
 async function main(): Promise<void> {
   const rawArgs = process.argv.slice(2);
@@ -146,8 +155,48 @@ async function main(): Promise<void> {
     )
     .demandCommand(1, "")
     .command("list", "List stable Editor domain commands.", (value) => value, (argv) => runList(Boolean(argv.json)))
-    .command("doctor", "Verify SSO identity and native Editor API access.", (value) => value, async () => {
-      try { await runDoctor(); } catch (error) { emitError(error); }
+    .command("doctor", "Verify native bundle or actual SSO and Editor API access.", (value) => value
+      .option("offline", { type: "boolean", default: false, describe: "Verify the complete native distribution without opening credentials or making API requests." }), async (argv) => {
+      try { await runDoctor(Boolean(argv.offline)); } catch (error) { emitError(error); }
+    })
+    .command("install", "Install this complete native bundle and selected host Skills.", (value) => value
+      .option("install-root", { type: "string", describe: "Managed runtime directory." })
+      .option("directory", { type: "string", describe: "Command registration directory; no shell or PATH changes." })
+      .option("release-receipt", { type: "string", describe: "Bind installation to the exact downloaded release receipt." })
+      .option("agent", { type: "string", choices: ["auto", "codex", "claude-code", "workbuddy", "both", "all", "none"], default: "auto" })
+      .option("yes", { type: "boolean", default: false, describe: "Explicitly replace a verified 0.11.0 program if present." }), async (argv) => {
+      try {
+        const { installBundle, installationAgent } = await import("./installation.js");
+        emitLifecycle(await installBundle({ root: argv.installRoot, directory: argv.directory, releaseReceipt: argv.releaseReceipt, agent: installationAgent.parse(argv.agent), yes: argv.yes }));
+      } catch (error) { emitError(error); }
+    })
+    .command("install-skill", "Copy the expert Skill to another host's Skill directory.", (value) => value
+      .option("directory", { type: "string", demandOption: true, describe: "Host Skills directory; customized Skill content is preserved." }), async (argv) => {
+      try { const { installSkill } = await import("./installation.js"); emitLifecycle(await installSkill({ directory: String(argv.directory) })); }
+      catch (error) { emitError(error); }
+    })
+    .command("installation", "Inspect owned runtime and registrations without Editor API calls.", (value) => value
+      .option("install-root", { type: "string" }).option("directory", { type: "string" }), async (argv) => {
+      try { const { installationStatus } = await import("./installation.js"); emitLifecycle(await installationStatus({ root: argv.installRoot, directory: argv.directory })); }
+      catch (error) { emitError(error); }
+    })
+    .command("upgrade", "Inspect or install a complete native release.", (value) => value
+      .option("check", { type: "boolean", default: false })
+      .option("install-root", { type: "string" })
+      .option("source", { type: "string", describe: "Explicit release metadata base URL." })
+      .option("target-version", { type: "string", describe: "Exact version; otherwise uses latest release metadata." })
+      .option("yes", { type: "boolean", default: false }), async (argv) => {
+      try {
+        const { checkUpgrade, upgrade } = await import("./installation.js");
+        const options = { root: argv.installRoot, source: argv.source, version: argv.targetVersion, yes: argv.yes };
+        emitLifecycle(await (argv.check ? checkUpgrade(options) : upgrade(options)));
+      } catch (error) { emitError(error); }
+    })
+    .command("uninstall", "Remove owned programs and Skills; preserve credentials and user files.", (value) => value
+      .option("install-root", { type: "string" }).option("directory", { type: "string" })
+      .option("yes", { type: "boolean", default: false }), async (argv) => {
+      try { const { uninstall } = await import("./installation.js"); emitLifecycle(await uninstall({ root: argv.installRoot, directory: argv.directory, yes: argv.yes })); }
+      catch (error) { emitError(error); }
     })
     .command("login", "Sign in through the existing HiQ device flow.", (value) => value, async () => {
       try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode); } catch (error) { emitError(error); }

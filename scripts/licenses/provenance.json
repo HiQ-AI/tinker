@@ -1,0 +1,23 @@
+[
+  {
+    "name": "saxes",
+    "version": "5.0.1",
+    "file": "saxes-5.0.1.LICENSE",
+    "source": "https://raw.githubusercontent.com/lddubeau/saxes/v5.0.1/LICENSE",
+    "sha256": "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e"
+  },
+  {
+    "name": "chainsaw",
+    "version": "0.1.0",
+    "file": "chainsaw-0.1.0.LICENSE",
+    "source": "https://github.com/actions/upload-artifact/blob/b5b1a918401ee270935b6b1d857ae66c85f3be6f/.licenses/npm/chainsaw.dep.yml",
+    "sha256": "508b87c25db73e74f337497bedaac0d121e9b262676b914d92eba6305ff264ca"
+  },
+  {
+    "name": "isarray",
+    "version": "1.0.0",
+    "file": "isarray-1.0.0.LICENSE",
+    "source": "npm package isarray@1.0.0 README.md, License section",
+    "sha256": "a1bd5deadb6a06dd74efa852c1b8b23f63b67f2214fbe9c8bd591da51da69268"
+  }
+]

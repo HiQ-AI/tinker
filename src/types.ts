@@ -9,8 +9,20 @@ export class EditorClientError extends Error {
     message: string,
     /** Server-supplied error code, when kind === "upstream". */
     public readonly code?: string,
+    /** Known operation facts retained when a write's response/readback is incomplete. */
+    public readonly data?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "EditorClientError";
+  }
+}
+
+export function exitCodeFor(error: unknown): number {
+  if (!(error instanceof EditorClientError)) return 1;
+  switch (error.kind) {
+    case "config": return 2;
+    case "validation": return 3;
+    case "upstream": return 4;
+    case "transport": return 5;
   }
 }

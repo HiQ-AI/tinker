@@ -5,8 +5,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { commandCatalog, executeCommand } from "./commands.js";
-import { config } from "./config.js";
-import { EditorClientError } from "./types.js";
+import { loadConfig } from "./config.js";
+import { EditorClientError, exitCodeFor } from "./types.js";
 import { VERSION } from "./version.js";
 
 function errorText(error: unknown): string {
@@ -16,6 +16,7 @@ function errorText(error: unknown): string {
 }
 
 async function main(): Promise<void> {
+  const config = loadConfig();
   process.stderr.write(
     `hiq-editor-mcp ${VERSION} starting (native_api=${config.apiUrl}, commands=${commandCatalog().length}, credential=${config.credential?.kind ?? "MISSING"})\n`,
   );
@@ -42,7 +43,10 @@ async function main(): Promise<void> {
     } catch (error) {
       const message = errorText(error);
       process.stderr.write(`command ${name} failed: ${message}\n`);
-      return { content: [{ type: "text" as const, text: `Error: ${message}` }], isError: true };
+      return { content: [{ type: "text" as const, text: `Error: ${message}` }], isError: true,
+        structuredContent: error instanceof EditorClientError
+          ? { ok: false, kind: error.kind, code: error.code ?? null, message: error.message, ...(error.data ? { data: error.data } : {}) }
+          : { ok: false, kind: "unknown", code: null, message } };
     }
   });
   const transport = new StdioServerTransport();
@@ -57,5 +61,5 @@ async function main(): Promise<void> {
 
 main().catch((error) => {
   process.stderr.write(`[fatal] ${errorText(error)}\n`);
-  process.exit(error instanceof EditorClientError && error.kind === "config" ? 2 : 1);
+  process.exit(exitCodeFor(error));
 });

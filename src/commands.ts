@@ -6,7 +6,7 @@
  */
 
 import { createEditorTransport, type EditorTransport } from "./apiClient.js";
-import { config } from "./config.js";
+import { loadConfig } from "./config.js";
 import { createEditorOperations, type CommandResult, type EditorOperations } from "./operations.js";
 import { EditorClientError } from "./types.js";
 
@@ -15,6 +15,7 @@ export { commandCatalog, COMMAND_NAMES, type CommandContract, type CommandResult
 let cached: { key: string; transport: EditorTransport; operations: EditorOperations } | undefined;
 
 function defaultOperations(): EditorOperations {
+  const config = loadConfig();
   if (!config.credential) throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `hiq-editor login`.");
   const key = `${config.credential.kind}:${config.credential.value}:${config.apiUrl}:${config.ssoUserInfoUrl}`;
   if (!cached || cached.key !== key) {

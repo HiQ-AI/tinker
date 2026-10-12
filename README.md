@@ -1,6 +1,7 @@
 # @hiq-ai/hiq-editor
 
-Agent-oriented CLI for the HiQ LCA Dataset Editor. The CLI calls the Editor's
+HiQ Editor expert for a person or a host Agent working with the HiQ LCA Dataset Editor.
+Its physical Skill guides the existing nine operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
 its transport. An optional stdio MCP adapter exposes the same stable domain
 commands to third-party MCP hosts.
@@ -26,12 +27,19 @@ x.hiqlcd.com/api/dataset/*  (APISIX)
 Editor native application API
 ```
 
-The CLI is an anti-corruption layer, not a generated REST proxy. Its command
-surface is deliberately smaller and more stable than the Editor's endpoint
-surface. DBOS or another control plane owns cross-command workflow state;
-`hiq-editor` owns one operation's validation, native API sequence, and readback.
+The host Agent owns the conversation and decides when to invoke each operation.
+`hiq-editor` owns input validation, its native API sequence and authoritative
+readback. CLI, API and MCP share one catalog and implementation.
 
 ## Install
+
+This branch targets the **0.12.0-dev.1 preview**. Publication status and complete
+archives are recorded in [GitHub Releases](https://github.com/HiQ-AI/hiq-editor/releases).
+The public stable installers below serve the previously released
+0.11.0 single CLI; they do not yet deliver this branch's complete expert bundle.
+See [INSTALL.md](INSTALL.md) for building, installing and inspecting the local
+preview package and its exact contents. Preview releases use npm `next` and
+GitHub prerelease; they do not update the stable CDN's default installer.
 
 ```bash
 curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
@@ -58,6 +66,15 @@ Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
 The CLI first calls `/api/sso/user/info/current` with that credential to resolve
 the authenticated `userId`, then sends the same credential plus `userId` to the
 native Editor API. It does not mint, persist, or validate a second identity.
+Device login uses the existing `editor` disclosure scope and returns a full SSO
+login token. That scope does not restrict backend data permissions. API-key
+support exists in the client; its end-to-end gateway/SSO behavior remains untested
+in this candidate.
+
+Only an entirely unset environment credential falls back to stored login.
+Explicitly blank or conflicting credentials and a damaged credential file fail
+with a configuration error. Metadata and installation commands do not read that
+file. Installation, upgrades and uninstallation preserve login and user files.
 
 Optional endpoint configuration:
 
@@ -69,6 +86,7 @@ Optional endpoint configuration:
 
 ```bash
 hiq-editor doctor
+hiq-editor doctor --offline --json
 hiq-editor list
 hiq-editor describe upr-import
 
@@ -104,7 +122,7 @@ The stable domain surface is:
 | `flows-search` | Normalize native flow results into stable id/type/unit fields. |
 | `product-categories-search` | Search CPC rows and read each category back to verify its code. |
 | `upr-preflight` | Read-only workbook/datasource/identity preflight; reports resources that `upr-import` will create and never writes any Editor resource. |
-| `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its committed `processId`, and read that process back. |
+| `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its backend-issued `processId`, and read that process back. |
 | `process-trial-calculate` | Validate current process, run check + calculation, and poll readback until calculated. |
 | `process-submit-review` | Require calculated state, submit review, and confirm workflow state. |
 
@@ -121,6 +139,15 @@ behind the fixed command instead of exposing them as an agent-controlled primiti
 `upr-import` fails closed unless the native import response contains
 `data.processId`. It never infers a new dataset from names, timestamps, or a
 workspace diff, so concurrent same-name imports cannot be confused.
+
+The candidate consumes exactly the native `DatasourceInfoVo` wire fields
+`datasourceId`, `datasourceName`, `datasourceCode`; a malformed or older DTO is an
+explicit upstream contract error, not an empty list. The inspected dataset
+backend at `643d970` lacks the authoritative import receipt on its ordinary success
+path. A separate local backend fix supplies `data.processId`, `processName`,
+`created`, `hasSensitive` and `items` for every successful import. Its deployment
+version is unknown: do not run real imports until that exact contract and server
+permissions have been verified in an authorized integration environment.
 
 ## Machine contract
 
@@ -143,8 +170,9 @@ Exit codes: `0` success, `2` configuration/authentication, `3` validation,
 
 For hosts that run many users' work inside one long-lived process (Cortex's
 cloud expert worker), spawning the CLI per call is the wrong shape: the CLI
-reads its credential from the environment once and caches one identity per
-process. The library entry gives each caller its own client instead.
+loads its credential from the environment at the command boundary and caches
+identity for that credential and endpoints. The library entry gives each caller
+its own client instead.
 
 ```ts
 import { createEditorClient, EditorClientError } from "@hiq-ai/hiq-editor/api";
@@ -160,7 +188,7 @@ const imported = await editor.uprImport({ file_path, datasource: "GBA", product_
 await editor.processTrialCalculate(imported.data.process_id as string);
 ```
 
-Guarantees, in contrast to the CLI:
+API guarantees:
 
 - **No environment, no login store.** The credential is the argument. `HIQ_EDITOR_*` variables are ignored.
 - **One client = one identity.** SSO identity is resolved lazily once per client and never shared across clients, so a
@@ -184,13 +212,18 @@ remote `/mcp/editor` endpoint and cannot expose arbitrary server tools.
 {
   "mcpServers": {
     "editor": {
-      "command": "npx",
-      "args": ["-y", "-p", "@hiq-ai/hiq-editor", "hiq-editor-mcp"],
-      "env": { "HIQ_EDITOR_API_KEY": "<HiQ-issued key>" }
+      "command": "/absolute/path/to/hiq-editor-mcp",
+      "env": { "HIQ_EDITOR_TOKEN": "<existing SSO token>" }
     }
   }
 }
 ```
+
+Use the complete native candidate's installed MCP entry for a host without
+Node.js. On Windows this is `hiq-editor-mcp.cmd`. The npm entry continues to
+require Node >=20. No external Agent, MCP settings, browser, JVM or backend is
+bundled or silently configured; copy the Skill to another host with
+`hiq-editor install-skill --directory /path/to/skills`.
 
 ## Development
 

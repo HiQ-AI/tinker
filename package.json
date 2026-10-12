@@ -1,7 +1,7 @@
 {
   "name": "@hiq-ai/hiq-editor",
-  "version": "0.11.0",
-  "description": "HiQ LCA dataset editor client — an agent-oriented CLI over the native Editor API, with an optional stdio MCP adapter.",
+  "version": "0.12.0-dev.1",
+  "description": "HiQ LCA dataset editing expert — host Agent Skill, native CLI, shared API and stdio MCP adapter.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -27,18 +27,20 @@
     "dist",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "assets/hiq-editor",
+    "INSTALL.md"
   ],
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/server.ts",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node tests/run-offline.mjs",
     "prepublishOnly": "npm run build",
     "prebuild": "node scripts/stamp-version.mjs",
     "build:bin": "./scripts/build-binaries.sh"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.31.0",
     "exceljs": "^4.4.0",
     "qrcode-terminal": "^0.12.0",
     "yargs": "^18.0.0",
@@ -46,6 +48,7 @@
     "zod-to-json-schema": "^3.25.1"
   },
   "devDependencies": {
+    "cross-spawn": "7.0.6",
     "@types/node": "^22.0.0",
     "@types/qrcode-terminal": "^0.12.2",
     "@types/yargs": "^17.0.32",

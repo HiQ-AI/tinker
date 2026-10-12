@@ -1,8 +1,9 @@
 # Publish a release on a version tag.
 #
 # Delivery is anonymous for consumers (no token to install):
-#   1. Native binaries — single-file executables for macOS / Linux / Windows,
-#             cross-compiled by `bun build --compile`. No runtime on the machine;
+#   1. Complete native bundles — CLI, stdio MCP executable, physical expert Skill,
+#             package/lock metadata and licenses with a verified inventory;
+#             cross-compiled by `bun build --compile`. No Node/Bun installation;
 #             `scripts/install.sh` / `.ps1` are the one-line installers, served
 #             from download.hiq.earth (github.com is blocked in mainland China).
 #   2. npm  — `npm publish` via **Trusted Publishing (OIDC)**, so hosts can
@@ -14,8 +15,8 @@
 #             in the package's npmjs.com settings.
 #   3. GitHub Release — carries the binaries, checksums and the npm tarball.
 #
-# This package has no out-of-band data asset. The CLI calls the Editor native
-# API through APISIX, so a release is just {code (npm + binaries)}.
+# The native bundle's manifest is authoritative for all installed resources.
+# Actual Editor operations still require the existing SSO and native API.
 name: release
 
 on:
@@ -34,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: latest }
+        with: { bun-version: '1.4.2' }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       # npm, not `bun install`: the binaries and the npm package then resolve
@@ -44,15 +45,47 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: ./scripts/build-binaries.sh
+      - name: Require complete dependency notices before publication
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, readdirSync } from 'node:fs';
+          const receipts = readdirSync('dist-bin').filter(name => /^hiq-editor-.+\.manifest\.json$/.test(name));
+          if (receipts.length !== 5) throw new Error('The complete five-platform release receipts are required.');
+          for (const name of receipts) {
+            const receipt = JSON.parse(readFileSync(`dist-bin/${name}`, 'utf8'));
+            if (receipt.dependencyNotices?.complete !== true) {
+              throw new Error(`${name}: dependency notices incomplete: ${JSON.stringify(receipt.dependencyNotices?.missing ?? [])}`);
+            }
+          }
+          JS
       - uses: actions/upload-artifact@v4
         with:
           name: binaries
           path: dist-bin/*
           retention-days: 1
 
-  release:
+  native-reception:
     needs: binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: binaries, path: dist-bin }
+      - name: Receive the exact cross-compiled publication artifacts
+        run: node scripts/native-smoke.mjs
+
+  release:
+    needs: [binaries, native-reception]
     runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.metadata.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,8 +96,18 @@ jobs:
       - run: npm install -g npm@latest
       - run: npm ci
       - run: npm run build
+      - name: Bind tag and publication channel to the package version
+        id: metadata
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+          if (`v${version}` !== process.env.GITHUB_REF_NAME) throw new Error('Tag and package version differ');
+          const prerelease = version.includes('-');
+          appendFileSync(process.env.GITHUB_OUTPUT, `prerelease=${prerelease}\nnpm_tag=${prerelease ? 'next' : 'latest'}\n`);
+          JS
       - name: Publish to npm (Trusted Publishing — no token)
-        run: npm publish --access public --provenance
+        run: npm publish --access public --provenance --tag "${{ steps.metadata.outputs.npm_tag }}"
       - name: Pack tarball for the GitHub Release
         id: pack
         run: echo "tgz=$(npm pack --silent)" >> "$GITHUB_OUTPUT"
@@ -75,14 +118,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           assets=(dist-bin/* "${{ steps.pack.outputs.tgz }}")
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
-            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag \
-          || gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+          release_args=("$GITHUB_REF_NAME" "${assets[@]}" --title "$GITHUB_REF_NAME" --notes '系统更新：稳定性与体验优化。' --verify-tag)
+          if [ "${{ steps.metadata.outputs.prerelease }}" = true ]; then release_args+=(--prerelease --latest=false); fi
+          gh release create "${release_args[@]}"
 
   # 国内直连 GitHub 不通,CDN 才是用户实际走的下载源 —— 跟着发布一起推,
   # 不能等人想起来手动跑,否则 install.sh 会一直装到旧版本。
   mirror-cdn:
     needs: release
+    if: needs.release.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.DOWNLOAD_AWS_ACCESS_KEY_ID }}
@@ -113,6 +157,7 @@ jobs:
         run: |
           curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
           "$HOME/.local/bin/hiq-editor" version
+          "$HOME/.local/bin/hiq-editor" doctor --offline --json
           "$HOME/.local/bin/hiq-editor" --json list
           "$HOME/.local/bin/hiq-editor" --json describe upr-import
       - name: install.ps1 (CDN)
@@ -120,6 +165,11 @@ jobs:
         shell: pwsh
         run: |
           irm https://download.hiq.earth/cli/hiq-editor/install.ps1 | iex
-          & "$env:LOCALAPPDATA\Programs\hiq-editor\hiq-editor.exe" version
-          & "$env:LOCALAPPDATA\Programs\hiq-editor\hiq-editor.exe" --json list
-          & "$env:LOCALAPPDATA\Programs\hiq-editor\hiq-editor.exe" --json describe upr-import
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" version
+          if ($LASTEXITCODE -ne 0) { throw 'version failed' }
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" doctor --offline --json
+          if ($LASTEXITCODE -ne 0) { throw 'bundle verification failed' }
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" --json list
+          if ($LASTEXITCODE -ne 0) { throw 'catalog failed' }
+          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" --json describe upr-import
+          if ($LASTEXITCODE -ne 0) { throw 'command description failed' }
