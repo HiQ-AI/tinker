@@ -76,10 +76,11 @@ jobs:
         run: node scripts/release-storage.mjs upload
 
   native-reception:
-    # Receivers use the existing private-repository token; actual draft reception
-    # is a mandatory live transfer gate rather than an assumed permission guarantee.
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    # Draft ACL requires push access even in a private repository. Credentials
+    # are injected only into reception, never into the native fixture environment.
     permissions:
-      contents: read
+      contents: write
     needs: binaries
     strategy:
       fail-fast: false

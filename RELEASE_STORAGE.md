@@ -11,11 +11,12 @@ archives before npm or the public Release can be published. Transfer uses a uniq
 `native-transfer-RUN_ID-ATTEMPT` draft in the existing `HiQ-AI/hiq-editor` repository.
 The source repository is private. Every upload/download first verifies that the
 API still identifies this exact repository as private; a visibility change fails
-closed before transfer. Receiver jobs use only `contents: read`; the
-[GitHub release API](https://docs.github.com/en/rest/releases/releases) documents
-read permission for reception, and actual draft access must pass the live gate.
-Their checkout does not persist credentials, and `GH_TOKEN` is injected only into
-the transfer step. Only uploading and formal publishing jobs retain write access.
+closed before transfer. Draft ACL requires push access even in a private repository,
+per the [GitHub release API](https://docs.github.com/en/rest/releases/releases).
+Trusted tag/main-only receiver jobs therefore retain `contents: write`; their
+checkout does not persist credentials, and `GH_TOKEN` is injected only into the
+transfer step. Native fixture processes receive an explicit environment whitelist
+that drops GitHub authentication. PR CI remains read-only and cannot use storage.
 No new account, external credential, S3 permission or public CDN prefix is used.
 
 The transfer is never published, marked latest, overwritten or deleted. It contains

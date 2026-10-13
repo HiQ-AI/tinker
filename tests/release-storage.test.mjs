@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { win32 } from 'node:path';
+import { fixtureEnvironment } from './fixtureEnvironment.mjs';
 import { nativeGraphInput, nativeArchiveTool } from '../scripts/native-build-paths.mjs';
 import { context, transferTag, validateTransferTag, filenames, hashBytes, validateReceipt, validateRelease, validateRepository, inventory } from '../scripts/release-storage.mjs';
 
@@ -29,6 +30,11 @@ test('Windows archive creation uses the system bsdtar while POSIX retains tar', 
   assert.equal(nativeArchiveTool('darwin'), 'tar');
 });
 
+test('native fixture subprocesses cannot inherit repository write credentials', () => {
+  const isolated = fixtureEnvironment('http://127.0.0.1:1234', join(tmpdir(), 'fixture-private-home'), { PATH: '/fixture/path', GH_TOKEN: 'fixture-gh-write', GITHUB_TOKEN: 'fixture-github-write', NODE_AUTH_TOKEN: 'fixture-npm-secret', AWS_SECRET_ACCESS_KEY: 'fixture-aws-secret' });
+  for (const key of ['GH_TOKEN', 'GITHUB_TOKEN', 'NODE_AUTH_TOKEN', 'AWS_SECRET_ACCESS_KEY']) assert.equal(isolated[key], undefined);
+  assert.equal(isolated.PATH, '/fixture/path');
+});
 test('candidate transfer refuses a public or foreign repository before storage writes', () => {
   validateRepository({ full_name: 'HiQ-AI/hiq-editor', private: true });
   assert.throws(() => validateRepository({ full_name: 'HiQ-AI/hiq-editor', private: false }));
