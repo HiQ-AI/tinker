@@ -3,12 +3,23 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { win32 } from 'node:path';
+import { nativeGraphInput } from '../scripts/native-build-paths.mjs';
 import { context, transferTag, validateTransferTag, filenames, hashBytes, validateReceipt, validateRelease, validateRepository, inventory } from '../scripts/release-storage.mjs';
 
 const env = { GITHUB_REPOSITORY: 'HiQ-AI/hiq-editor', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v0.12.0', GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2' };
 const info = context(env);
 const receipt = { schemaVersion: 1, repository: env.GITHUB_REPOSITORY, ...info, tag: transferTag(info), files: filenames(info.version).map(file => ({ file, sha256: 'b'.repeat(64), bytes: 3 })) };
 const release = { draft: true, tag_name: receipt.tag, target_commitish: info.sourceCommit, assets: [...receipt.files.map(f => ({ name: f.file, size: f.bytes, digest: `sha256:${f.sha256}` })), { name: 'transfer-receipt.json' }] };
+
+test('actual Bun graph input preserves its Windows drive and leaves POSIX/relative inputs intact', () => {
+  const graphInput = '/D:/a/hiq-editor/hiq-editor/node_modules/@fast-csv/format/package.json';
+  assert.equal(win32.resolve('C:\\Users\\runneradmin\\AppData\\Local\\Temp\\build', nativeGraphInput(graphInput, 'win32')), 'D:\\a\\hiq-editor\\hiq-editor\\node_modules\\@fast-csv\\format\\package.json');
+  assert.equal(nativeGraphInput('D:/a/hiq-editor/package.json', 'win32'), 'D:/a/hiq-editor/package.json');
+  assert.equal(nativeGraphInput('../node_modules/pkg', 'win32'), '../node_modules/pkg');
+  assert.equal(nativeGraphInput(graphInput, 'linux'), graphInput);
+  assert.equal(nativeGraphInput('/Users/builder/node_modules/pkg', 'darwin'), '/Users/builder/node_modules/pkg');
+});
 
 test('candidate transfer refuses a public or foreign repository before storage writes', () => {
   validateRepository({ full_name: 'HiQ-AI/hiq-editor', private: true });
@@ -71,8 +82,8 @@ test('actual tampered bytes, an extra credential file and aliases are refused be
   }
 });
 test('workflows never use Actions artifact storage and preserve exact release reception', async () => {
-  const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const releaseWorkflow = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const ci = (await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+  const releaseWorkflow = (await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   assert(!/actions\/(?:upload|download)-artifact@/.test(ci + releaseWorkflow));
   assert(ci.includes('target-local reception'));
   assert(!ci.includes('GH_TOKEN') && !ci.includes('contents: write'));

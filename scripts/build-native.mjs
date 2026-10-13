@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { nativeGraphInput } from './native-build-paths.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const bunVersion = '1.4.2';
@@ -65,7 +66,7 @@ try {
   }
   const dependencies = new Map();
   for (const graph of graphs) for (const input of Object.keys(graph.inputs)) {
-    const absolute = path.resolve(scratch, input).replaceAll('\\', '/');
+    const absolute = path.resolve(scratch, nativeGraphInput(input)).replaceAll('\\', '/');
     const match = absolute.match(/^(.*\/node_modules\/((?:@[^/]+\/)?[^/]+))(?:\/|$)/);
     if (match) dependencies.set(match[1], match[2]);
   }
