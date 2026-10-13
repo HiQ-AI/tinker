@@ -125,8 +125,8 @@ The stable domain surface is:
 | `product-categories-search` | Search CPC rows and read each category back to verify its code. |
 | `upr-preflight` | Read-only workbook/datasource/identity preflight; reports resources that `upr-import` will create and never writes any Editor resource. |
 | `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its backend-issued `processId`, and read that process back. |
-| `process-update` | Merge five descriptive-field patches into the authoritative draft DTO and verify readback. |
-| `process-item-update` | Merge quantity/description patches into an existing draft item DTO, preserving its references, and verify readback. |
+| `process-update` | Atomically patch five descriptive fields under the server lock and verify readback. |
+| `process-item-update` | Atomically patch an existing draft item quantity/description under the server lock, preserving its references, and verify readback. |
 | `process-trial-calculate` | Validate current process, run check + calculation, and poll readback until calculated. |
 | `process-submit-review` | Require calculated state, submit review, and confirm workflow state. |
 

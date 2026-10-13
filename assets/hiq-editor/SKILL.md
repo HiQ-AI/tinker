@@ -113,8 +113,9 @@ only for descriptionGeneral, productProcessDescription, activityDescription,
 descriptionTechnology or descriptionLocation. Use `process-item-update` only
 for an existing item's val and description. Pass structured patch inputs with
 `call COMMAND --stdin --json`; never construct IDs or alter flow, unit, core,
-background, reference-product or ownership fields. The commands preserve the
-full native DTO and verify the actual readback. They do not create a replacement
+background, reference-product or ownership fields. The server applies only the requested fields atomically under its process lock,
+preserves unrelated fields and invalidates current calculation state. The commands
+verify the actual readback. They do not create a replacement
 process or submit review. Failed/uncertain readback must not be retried blindly.
 
 These commands require the native backend's process/item ACL and transaction

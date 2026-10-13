@@ -634,39 +634,30 @@ function buildOperations(api: BoundApi): CommandDef[] {
     };
   }
 
-  // These native endpoints replace full DTOs. Read the authoritative DTO first;
-  // model input is restricted to the documented patch, never identity/link fields.
+  // The server owns the process lock, account ACL and finite atomic patch.
+  // This read is presentation/preflight only; no prior DTO is sent back.
   async function updateProcess(processId: string, patch: JsonObject, itemId?: string): Promise<CommandResult> {
     const before = await showProcess(processId);
     const base = object(before.data.base_info)!;
     if (string(base.id) !== processId || string(base.statusCode) !== "process01") {
       throw new EditorClientError("validation", "Only an identified draft process may be edited.");
     }
-    let dto: JsonObject;
-    let endpoint: string;
-    if (itemId) {
-      const matches = array(before.data.items).filter((item) => string(item.id) === itemId);
-      if (matches.length !== 1) throw new EditorClientError("validation", "The item must belong to the requested process.");
-      dto = matches[0]!;
-      if (string(dto.process) !== processId || !array(before.data.cores).some((core) => string(core.id) === string(dto.core))) {
-        throw new EditorClientError("upstream", "Item readback has inconsistent process/core identity.");
-      }
-      endpoint = "/processData/addOrUp";
-    } else {
-      dto = base;
-      if (!string(dto.processDocId) || !string(dto.dataAttribution)) {
-        throw new EditorClientError("upstream", "Process readback is missing its native document/datasource DTO.");
-      }
-      endpoint = "/processMap/addOrUp";
+    const previousItem = itemId ? array(before.data.items).find((item) => string(item.id) === itemId) : undefined;
+    if (itemId && (!previousItem || string(previousItem.process) !== processId || !array(before.data.cores).some((core) => string(core.id) === string(previousItem.core)))) {
+      throw new EditorClientError("validation", "The item must belong to the requested process and core.");
     }
-    const body = { ...dto, ...patch };
-    delete body.group;
-    try { await api.post<unknown>(endpoint, body); }
-    catch (error) {
+    const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
+    let response: NativeEnvelope<unknown>;
+    try {
+      response = await api.post<unknown>(itemId ? "/processEdit/itemPatch" : "/processEdit/patch", { ...known, patch });
+    } catch (error) {
       if (error instanceof EditorClientError && error.kind === "upstream" && error.code === "403") throw error;
       throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
-        "Update failed or its outcome is uncertain. Inspect the known process before repeating it.", "update_outcome_unknown",
-        { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
+        "Update failed or its outcome is uncertain. Inspect the known process before repeating it.", "update_outcome_unknown", known);
+    }
+    const receipt = object(response.data);
+    if (!receipt || receipt.process_id !== processId || receipt.updated !== true || receipt.calculated !== false || (itemId && receipt.item_id !== itemId)) {
+      throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", known);
     }
     let after: CommandResult;
     try { after = await showProcess(processId); }
@@ -676,7 +667,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
     const matches = updated && Object.entries(patch).every(([key, value]) => key === "val"
       ? Number(updated[key]) === Number(value) : updated[key] === value);
-    if (!matches || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(dto.core)))) {
+    if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
       throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
     }
     return { text: `Updated and read back process '${processId}'${itemId ? ` item '${itemId}'` : ""}.`,
@@ -817,7 +808,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_update",
-      description: "Modify existing draft process descriptive fields using its full native DTO, then verify readback. Backend ACL remains authoritative.",
+      description: "Modify existing draft process descriptive fields through the server atomic patch endpoint, then verify readback. Backend ACL remains authoritative.",
       schema: { process_id: z.string().trim().min(1).max(200), patch: z.object({
         descriptionGeneral: z.string().max(100_000).optional(),
         productProcessDescription: z.string().max(100_000).optional(),
