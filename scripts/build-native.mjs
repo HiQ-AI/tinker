@@ -67,6 +67,8 @@ try {
   const dependencies = new Map();
   for (const graph of graphs) for (const input of Object.keys(graph.inputs)) {
     const absolute = path.resolve(scratch, nativeGraphInput(input)).replaceAll('\\', '/');
+    if (process.platform === 'win32' && (absolute.match(/[A-Za-z]:/g)?.length ?? 0) > 1)
+      throw new Error(`Invalid Bun metafile input ${JSON.stringify(input)} resolved to ${absolute}`);
     const match = absolute.match(/^(.*\/node_modules\/((?:@[^/]+\/)?[^/]+))(?:\/|$)/);
     if (match) dependencies.set(match[1], match[2]);
   }
