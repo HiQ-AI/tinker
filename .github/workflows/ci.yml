@@ -17,11 +17,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: node --test tests/release-storage.test.mjs
       - run: npm test
       - run: npm run build
       - run: npm audit --omit=dev
@@ -30,6 +32,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -51,14 +54,8 @@ jobs:
           "binary-smoke/$editor_bundle/bin/hiq-editor" doctor --offline --json
           "binary-smoke/$editor_bundle/bin/hiq-editor" --json list
           "binary-smoke/$editor_bundle/bin/hiq-editor" --json describe upr-import
-      - uses: actions/upload-artifact@v4
-        with:
-          name: candidate-native-packages
-          path: dist-bin/*
-          retention-days: 2
 
   native-reception:
-    needs: standalone-binaries
     strategy:
       fail-fast: false
       matrix:
@@ -66,12 +63,26 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+        # Compile the pinned Git bytes; CRLF conversion changes license digests.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { name: candidate-native-packages, path: dist-bin }
-      - name: Receive the exact candidate native packages
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: '1.4.2' }
+      # PR/fork jobs build on each actual target without write credentials or storage.
+      # This is target-local reception; exact cross-compiled reception remains a release gate.
+      - name: Build the current native target locally
+        shell: bash
+        run: |
+          BUN_PATH="$(command -v bun)"
+          if [ "$RUNNER_OS" = Windows ]; then BUN_PATH="$(cygpath -w "$BUN_PATH")"; fi
+          node scripts/build-native.mjs --bun "$BUN_PATH" --platform "$(node -p 'process.platform + "-" + process.arch')"
+      - name: Receive the target-local candidate package
         run: node scripts/native-smoke.mjs
       - name: Exercise import outcomes through the actual native entries
         shell: bash
