@@ -33,13 +33,15 @@ readback. CLI, API and MCP share one catalog and implementation.
 
 ## Install
 
-This branch prepares the **0.12.0 stable release** of the complete expert bundle.
-Check [GitHub Releases](https://github.com/HiQ-AI/hiq-editor/releases) for the
-published version and complete archives. The stable CDN installer switches only
-after all five native platforms pass release reception and the verified packages
-are mirrored. Until then, its existing default remains 0.11.0.
-See [INSTALL.md](INSTALL.md) for installing and inspecting an exact complete
-package. The separate 0.12.0-dev.1 preview remains available through npm `next`.
+The **0.12.0 stable release** is available through HiQ Downloads. The
+[installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
+describes native installation and mandatory release receipts.
+The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
+selects the default installation and upgrade version. No GitHub account or
+repository access is required to download or upgrade.
+See [INSTALL.md](INSTALL.md) for host registration, exact-version downloads and
+isolated installation. npm `latest` is 0.12.0; `next` remains the separate
+0.12.0-dev.1 preview.
 
 ```bash
 curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
@@ -140,14 +142,13 @@ behind the fixed command instead of exposing them as an agent-controlled primiti
 `data.processId`. It never infers a new dataset from names, timestamps, or a
 workspace diff, so concurrent same-name imports cannot be confused.
 
-The candidate consumes exactly the native `DatasourceInfoVo` wire fields
-`datasourceId`, `datasourceName`, `datasourceCode`; a malformed or older DTO is an
-explicit upstream contract error, not an empty list. The inspected dataset
-backend at `643d970` lacks the authoritative import receipt on its ordinary success
-path. A separate local backend fix supplies `data.processId`, `processName`,
-`created`, `hasSensitive` and `items` for every successful import. Its deployment
-version is unknown: do not run real imports until that exact contract and server
-permissions have been verified in an authorized integration environment.
+The CLI consumes the native `DatasourceInfoVo` wire fields
+`datasourceId`, `datasourceName`, `datasourceCode`. A malformed or unsupported
+server response is an explicit upstream contract error. The server must supply
+an authoritative `data.processId` before import readback can proceed.
+End-to-end SSO/API-key authentication, account/organization ACLs and business
+integration remain unverified. Verify the server contract and permissions in a
+separately authorized environment before enabling business imports.
 
 ## Machine contract
 

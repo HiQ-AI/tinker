@@ -1,17 +1,13 @@
 # Install the HiQ Editor expert
 
 The standalone distribution is a **complete native package**, not a resource-free
-single file. This branch prepares the `0.12.0` stable release; check
-[GitHub Releases](https://github.com/HiQ-AI/hiq-editor/releases) for publication
-status and complete archives. The stable CDN switches only after successful
-five-platform reception and verified mirroring. Until that finishes, its default
-remains the former `0.11.0` single CLI. The separate `0.12.0-dev.1` preview uses
-npm `next` and GitHub prerelease.
-Download an exact complete archive and its receipt, verify them, then use the
-extracted-package installation command below. Actual five-platform reception is
-a publication gate; installation does not clear backend integration.
+single file. The `0.12.0` stable release is available through
+[HiQ Downloads](https://download.hiq.earth/cli/hiq-editor/latest/latest.json).
+Install and upgrade use this public download service by default; neither
+requires access to the private source repository. npm `latest` is `0.12.0`;
+`next` remains the separate `0.12.0-dev.1` preview.
 
-After a complete stable package has been published to the CDN, macOS/Linux installation uses:
+macOS/Linux installation uses:
 
 ```sh
 curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh -s -- --agent codex
@@ -20,7 +16,6 @@ curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh -s -- --age
 For Claude Code or WorkBuddy, select `--agent claude-code` or `--agent workbuddy`.
 `both` selects Codex and Claude Code; `all` selects all three; `none` installs
 only commands. `auto` detects host directories and otherwise selects Codex.
-These are this Editor candidate's options, not claims about EPD 0.1.6.
 Installers never modify your shell configuration or persistent PATH.
 Add the displayed command directory to your PATH yourself if needed.
 
@@ -37,6 +32,22 @@ The installer requires native bootstrap tools: `curl`, `tar` and a JSON reader
 `tar.exe`. These tools download and verify the archive, and are not bundled
 models or backend services. Each archive's version, platform, byte length and
 SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
+
+## Exact-version downloads
+
+Use the archive and matching platform receipt below for `0.12.0`, or pass
+`--version 0.12.0` to the shell installer (`-Version 0.12.0` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/checksums.txt)
+cover the release assets. Preserve the receipt alongside the archive and verify
+its SHA-256 and byte length before extracting.
+
+| Platform | Complete archive | Release receipt |
+| --- | --- | --- |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.12.0/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
@@ -113,17 +124,13 @@ After component verification, use `hiq-editor login` and `hiq-editor doctor`.
 Business calls still require the external SSO and native Editor API plus
 existing account/organization/data permissions. The login yields a full SSO
 login; `scope=editor` is purpose disclosure, not technical token confinement.
-The backend datasource DTO and authoritative import-ID receipt deployment are
-still unverified. Installation/MCP enumeration tests prove package readiness,
-not real import/calculation/review permissions or success. Do not use production
-writes to test this candidate. A separately authorized nonproduction environment
-must establish backend version, receipt and account/organization ACL behavior
-before enabling business imports. Preview installation is separate from that
-integration gate. The repository's `docs/EDITOR_EXPERT_PLAN.md` contains the
-engineering investigation and acceptance plan; it is not a bundled runtime file.
-An isolated PostgreSQL test reproduced incorrect commit-failure and `Error`
-behavior in the existing backend transaction dependency. Its backend fix and
-actual UPR integration remain pending; a success DTO alone does not prove a
-durable database commit.
+The server must return an authoritative `data.processId` for import readback;
+a missing ID or unsupported datasource response causes an explicit upstream
+contract error. End-to-end SSO/API-key authentication, account/organization ACLs
+and business integration remain unverified. Installation and MCP enumeration
+establish package readiness only. Verify the server contract, readback and
+permissions in a separately authorized environment before enabling business
+imports; do not use production writes for this validation.
+
 If an import response or readback is incomplete, retain its known process ID
 and investigate with `process-show`; never automatically repeat the import.
