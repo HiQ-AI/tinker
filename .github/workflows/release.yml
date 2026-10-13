@@ -22,18 +22,29 @@ name: release
 on:
   push:
     tags: ['v*']
+  # Main-only storage rehearsal. The flag is fixed by the event, not caller input.
+  workflow_dispatch:
+
+env:
+  TRANSFER_ONLY: ${{ github.event_name == 'workflow_dispatch' }}
 
 permissions:
-  contents: write   # create the GitHub Release
-  id-token: write   # npm Trusted Publishing (OIDC) + provenance
+  contents: read
 
 jobs:
   # Runs on macOS because only a Mac can codesign the Darwin binaries; Bun
   # cross-compiles the Linux and Windows targets from here just as well.
   binaries:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    permissions:
+      contents: write # private draft transfer; trusted tag/main-only workflow
+    outputs:
+      transfer_tag: ${{ steps.transfer.outputs.tag }}
+      transfer_receipt_sha256: ${{ steps.transfer.outputs.receipt_sha256 }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: '1.4.2' }
       - uses: actions/setup-node@v4
@@ -58,13 +69,17 @@ jobs:
             }
           }
           JS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: binaries
-          path: dist-bin/*
-          retention-days: 1
+      - name: Store the exact five-platform build in a private draft
+        id: transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-storage.mjs upload
 
   native-reception:
+    # Receivers use the existing private-repository token; actual draft reception
+    # is a mandatory live transfer gate rather than an assumed permission guarantee.
+    permissions:
+      contents: read
     needs: binaries
     strategy:
       fail-fast: false
@@ -73,21 +88,31 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { name: binaries, path: dist-bin }
+      - name: Retrieve and verify the same immutable transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRANSFER_TAG: ${{ needs.binaries.outputs.transfer_tag }}
+          TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 }}
+        run: node scripts/release-storage.mjs download
       - name: Receive the exact cross-compiled publication artifacts
         run: node scripts/native-smoke.mjs
 
   release:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+      id-token: write # existing npm Trusted Publishing
     needs: [binaries, native-reception]
     runs-on: ubuntu-latest
     outputs:
       prerelease: ${{ steps.metadata.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with:
           node-version: '22'   # ≥ 22.14, required by trusted publishing
@@ -111,8 +136,12 @@ jobs:
       - name: Pack tarball for the GitHub Release
         id: pack
         run: echo "tgz=$(npm pack --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        with: { name: binaries, path: dist-bin }
+      - name: Retrieve and verify the same immutable transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRANSFER_TAG: ${{ needs.binaries.outputs.transfer_tag }}
+          TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 }}
+        run: node scripts/release-storage.mjs download
       - name: Create / update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,6 +166,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - run: ./scripts/mirror-to-cdn.sh "$GITHUB_REF_NAME"
 
   # The installers are the path most users take, so they get exercised against
