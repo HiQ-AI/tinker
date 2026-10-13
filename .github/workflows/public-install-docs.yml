@@ -1,0 +1,36 @@
+name: Refresh public installation documentation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hiq-editor-public-install-docs
+  cancel-in-progress: false
+jobs:
+  refresh-install-docs:
+    if: github.ref == 'refs/heads/main' && github.repository == 'HiQ-AI/hiq-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Refresh only the public installation guide
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DOWNLOAD_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DOWNLOAD_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          DOWNLOAD_S3_BUCKET: ${{ secrets.DOWNLOAD_S3_BUCKET }}
+          DOWNLOAD_CF_DIST_ID: ${{ secrets.DOWNLOAD_CF_DIST_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$AWS_ACCESS_KEY_ID"
+          test -n "$AWS_SECRET_ACCESS_KEY"
+          test -n "$DOWNLOAD_S3_BUCKET"
+          test -n "$DOWNLOAD_CF_DIST_ID"
+          test -f INSTALL.md
+          aws s3 cp INSTALL.md "s3://$DOWNLOAD_S3_BUCKET/cli/hiq-editor/install.md" \
+            --content-type 'text/markdown' --cache-control 'public,max-age=300' --only-show-errors
+          aws cloudfront create-invalidation --distribution-id "$DOWNLOAD_CF_DIST_ID" \
+            --paths '/cli/hiq-editor/install.md' --query 'Invalidation.Id' --output text
