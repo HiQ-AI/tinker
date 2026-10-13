@@ -15,6 +15,9 @@ const release = { draft: true, tag_name: receipt.tag, target_commitish: info.sou
 test('actual Bun graph input preserves its Windows drive and leaves POSIX/relative inputs intact', () => {
   const graphInput = '/D:/a/hiq-editor/hiq-editor/node_modules/@fast-csv/format/package.json';
   assert.equal(win32.resolve('C:\\Users\\runneradmin\\AppData\\Local\\Temp\\build', nativeGraphInput(graphInput, 'win32')), 'D:\\a\\hiq-editor\\hiq-editor\\node_modules\\@fast-csv\\format\\package.json');
+  const observed = '../../../../../../../D:/a/hiq-editor/hiq-editor/src/cli.ts';
+  assert.equal(win32.resolve('C:\\Users\\runneradmin\\AppData\\Local\\Temp\\build', nativeGraphInput(observed, 'win32')), 'D:\\a\\hiq-editor\\hiq-editor\\src\\cli.ts');
+  assert.equal(nativeGraphInput(observed, 'linux'), observed);
   assert.equal(nativeGraphInput('D:/a/hiq-editor/package.json', 'win32'), 'D:/a/hiq-editor/package.json');
   assert.equal(nativeGraphInput('../node_modules/pkg', 'win32'), '../node_modules/pkg');
   assert.equal(nativeGraphInput(graphInput, 'linux'), graphInput);

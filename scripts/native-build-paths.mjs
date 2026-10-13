@@ -1,5 +1,7 @@
-// Bun's Windows metafile can emit /D:/... instead of D:/.... Keep the drive
-// before Node resolves the graph entry against the compiler scratch directory.
+// Bun's cross-drive metafile entries can be ../../.../D:/... or /D:/....
+// Those prefixes describe a drive-absolute input, not a path on scratch's drive.
 export function nativeGraphInput(input, platform = process.platform) {
-  return platform === 'win32' && /^\/[A-Za-z]:[\\/]/.test(input) ? input.slice(1) : input;
+  if (platform !== 'win32') return input;
+  const driveInput = /^(?:[\\/]|(?:\.\.[\\/])+)([A-Za-z]:[\\/].*)$/.exec(input);
+  return driveInput ? driveInput[1] : input;
 }
