@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { win32 } from 'node:path';
-import { nativeGraphInput } from '../scripts/native-build-paths.mjs';
+import { nativeGraphInput, nativeArchiveTool } from '../scripts/native-build-paths.mjs';
 import { context, transferTag, validateTransferTag, filenames, hashBytes, validateReceipt, validateRelease, validateRepository, inventory } from '../scripts/release-storage.mjs';
 
 const env = { GITHUB_REPOSITORY: 'HiQ-AI/hiq-editor', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v0.12.0', GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2' };
@@ -22,6 +22,11 @@ test('actual Bun graph input preserves its Windows drive and leaves POSIX/relati
   assert.equal(nativeGraphInput('../node_modules/pkg', 'win32'), '../node_modules/pkg');
   assert.equal(nativeGraphInput(graphInput, 'linux'), graphInput);
   assert.equal(nativeGraphInput('/Users/builder/node_modules/pkg', 'darwin'), '/Users/builder/node_modules/pkg');
+});
+test('Windows archive creation uses the system bsdtar while POSIX retains tar', () => {
+  assert.equal(nativeArchiveTool('win32', 'C:\\Windows'), 'C:\\Windows\\System32\\tar.exe');
+  assert.equal(nativeArchiveTool('linux'), 'tar');
+  assert.equal(nativeArchiveTool('darwin'), 'tar');
 });
 
 test('candidate transfer refuses a public or foreign repository before storage writes', () => {

@@ -5,3 +5,9 @@ export function nativeGraphInput(input, platform = process.platform) {
   const driveInput = /^(?:[\\/]|(?:\.\.[\\/])+)([A-Za-z]:[\\/].*)$/.exec(input);
   return driveInput ? driveInput[1] : input;
 }
+import { win32 } from 'node:path';
+
+
+export function nativeArchiveTool(platform = process.platform, systemRoot = process.env.SystemRoot) {
+  return platform === 'win32' ? win32.join(systemRoot, 'System32', 'tar.exe') : 'tar';
+}

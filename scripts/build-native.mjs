@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { nativeGraphInput } from './native-build-paths.mjs';
+import { nativeGraphInput, nativeArchiveTool } from './native-build-paths.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const bunVersion = '1.4.2';
@@ -143,11 +143,11 @@ try {
     const namedBundle = path.join(scratch, rootName); await rename(bundle, namedBundle);
     const archive = path.join(output, `hiq-editor-${platform}.tar.gz`);
     // Git Bash's GNU tar interprets D: as a remote archive host. Use Windows' native bsdtar.
-    const archiveTool = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    const archiveTool = nativeArchiveTool();
     execFileSync(archiveTool, ['-czf', archive, '-C', scratch, rootName], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
     const receipt = { ...manifest, archive: { file: path.basename(archive), rootDirectory: rootName, sha256: await sha256(archive), bytes: (await stat(archive)).size } };
     await writeFile(path.join(output, `hiq-editor-${platform}.manifest.json`), `${JSON.stringify(receipt, null, 2)}\n`);
-    console.log(JSON.stringify({ platform, version: metadata.version, archive: receipt.archive, inventoryFiles: files.length, dependencyNotices }));
+    console.log(JSON.stringify({ platform, version: metadata.version, archive: receipt.archive, archiveTool, inventoryFiles: files.length, dependencyNotices }));
   }
   const inputs = [];
   for (const application of applications) {
