@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { win32 } from 'node:path';
 import { fixtureEnvironment } from './fixtureEnvironment.mjs';
 import { nativeGraphInput, nativeArchiveTool } from '../scripts/native-build-paths.mjs';
-import { context, transferTag, validateTransferTag, filenames, hashBytes, validateReceipt, validateRelease, validateRepository, releaseId, retainedInfo, RETAINED_TRANSFER, inventory, main } from '../scripts/release-storage.mjs';
+import { context, transferTag, validateTransferTag, filenames, hashBytes, validateReceipt, validateRelease, validateRepository, releaseId, retainedInfo, RETAINED_TRANSFER, recoveryInfo, PUBLICATION_RECOVERY, validateRecoveryProducer, inventory, main } from '../scripts/release-storage.mjs';
 
 const env = { GITHUB_REPOSITORY: 'HiQ-AI/hiq-editor', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v0.12.0', GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2' };
 const info = context(env);
@@ -178,12 +178,66 @@ test('workflows never use Actions artifact storage and preserve exact release re
   assert(!/actions\/(?:upload|download)-artifact@/.test(ci + releaseWorkflow));
   assert(ci.includes('target-local reception'));
   assert(!ci.includes('GH_TOKEN') && !ci.includes('contents: write'));
-  assert(releaseWorkflow.includes('needs: [binaries, native-reception]'));
-  assert(releaseWorkflow.includes('TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 }}'));
+  assert(releaseWorkflow.includes('needs: [binaries, native-reception, retained-input, publication-recovery]'));
+  assert(releaseWorkflow.includes('TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 || needs.publication-recovery.outputs.transfer_receipt_sha256 }}'));
   assert(releaseWorkflow.includes('Receive the exact cross-compiled publication artifacts'));
-  assert(releaseWorkflow.includes("TRANSFER_ONLY: ${{ github.event_name == 'workflow_dispatch' }}"));
-  assert(releaseWorkflow.includes("  release:\n    if: github.event_name == 'push'"));
+  assert(releaseWorkflow.includes("TRANSFER_ONLY: ${{ github.event_name == 'workflow_dispatch' && !inputs.resume_release_0121 }}"));
+  assert(releaseWorkflow.includes("!cancelled() && needs.native-reception.result == 'success'"));
+  assert(releaseWorkflow.includes("github.event_name == 'push' && needs.binaries.result == 'success'"));
+  assert(releaseWorkflow.includes("github.event_name == 'workflow_dispatch' && needs.publication-recovery.result == 'success'"));
   assert(releaseWorkflow.includes("github.ref == 'refs/heads/main' && !inputs.resume_first_transfer"));
   assert(releaseWorkflow.includes("needs.binaries.result == 'skipped' && needs.retained-input.result == 'success'"));
-  assert(releaseWorkflow.includes('TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id || needs.retained-input.outputs.transfer_release_id }}'));
+  assert(releaseWorkflow.includes('TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id || needs.retained-input.outputs.transfer_release_id || needs.publication-recovery.outputs.transfer_release_id }}'));
+});
+
+const recoveryEnv = { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main',
+  GITHUB_WORKFLOW_SHA: env.GITHUB_SHA, GITHUB_WORKFLOW_REF: 'HiQ-AI/hiq-editor/.github/workflows/release.yml@refs/heads/main',
+  TRANSFER_ONLY: 'false', PUBLISH_RECOVERY: 'true', TRANSFER_TAG: PUBLICATION_RECOVERY.tag,
+  TRANSFER_RELEASE_ID: PUBLICATION_RECOVERY.releaseId, TRANSFER_RECEIPT_SHA256: PUBLICATION_RECOVERY.receiptSha256 };
+const producer = { id: Number(PUBLICATION_RECOVERY.runId), run_attempt: 1, head_sha: PUBLICATION_RECOVERY.sourceCommit,
+  head_branch: PUBLICATION_RECOVERY.publicationTag, event: 'push', status: 'completed', conclusion: 'success' };
+const producerJobs = ['binaries', ...['ubuntu-latest','macos-latest','macos-15-intel','windows-latest','ubuntu-24.04-arm'].map(os => `native-reception (${os})`)]
+  .map(name => ({ name, status: 'completed', conclusion: 'success' }));
+const publicationReference = { ref: 'refs/tags/v0.12.1', object: { type: 'commit', sha: PUBLICATION_RECOVERY.sourceCommit } };
+
+test('publication recovery is main-only and pinned to the fixed source/receipt tuple', () => {
+  assert.equal(recoveryInfo(recoveryEnv).sourceCommit, PUBLICATION_RECOVERY.sourceCommit);
+  for (const change of [{ GITHUB_EVENT_NAME:'push' }, { GITHUB_REF:'refs/heads/topic' }, { GITHUB_WORKFLOW_SHA:'c'.repeat(40) },
+    { TRANSFER_RECEIPT_SHA256:'c'.repeat(64) }, { TRANSFER_TAG:RETAINED_TRANSFER.tag }, { TRANSFER_RETAINED:'true' }, { PUBLISH_RECOVERY:'false' }]) {
+    assert.throws(() => recoveryInfo({ ...recoveryEnv, ...change }));
+  }
+  assert.throws(() => context(recoveryEnv, '0.12.2'));
+});
+
+test('overall producer success never replaces each actual native gate', () => {
+  validateRecoveryProducer(producer, producerJobs, publicationReference);
+  for (let index=0; index<producerJobs.length; index++) {
+    const failed=producerJobs.map((job,i) => i===index ? { ...job, conclusion:'skipped' } : job);
+    assert.throws(() => validateRecoveryProducer(producer, failed, publicationReference));
+    assert.throws(() => validateRecoveryProducer(producer, producerJobs.filter((_,i) => i!==index), publicationReference));
+  }
+  assert.throws(() => validateRecoveryProducer(producer, [...producerJobs, producerJobs[0]], publicationReference));
+});
+
+test('a moved tag, different attempt, commit or workflow event blocks recovery', () => {
+  for (const changed of [{run_attempt:2},{head_sha:'c'.repeat(40)},{head_branch:'v0.12.2'},{event:'workflow_dispatch'},{conclusion:'failure'}]) {
+    assert.throws(() => validateRecoveryProducer({ ...producer,...changed }, producerJobs, publicationReference));
+  }
+  assert.throws(() => validateRecoveryProducer(producer, producerJobs, { ...publicationReference, object:{type:'commit',sha:'c'.repeat(40)} }));
+});
+
+test('the recovery cannot use storage upload or an untrusted producer', async () => {
+  const dir=await mkdtemp(join(tmpdir(),'publication-recovery-test-'));
+  const previous=process.cwd();
+  try {
+    process.chdir(dir); await writeFile('package.json',JSON.stringify({version:'0.12.1'}));
+    let mutations=0;
+    const invoke=(args) => {
+      if (args.includes('POST') || args.includes('upload')) mutations++;
+      if (args[1]===`repos/${env.GITHUB_REPOSITORY}`) return JSON.stringify({full_name:env.GITHUB_REPOSITORY,private:true});
+      throw new Error('unexpected command');
+    };
+    await assert.rejects(main('upload',{...recoveryEnv,GH_TOKEN:'synthetic'},invoke));
+    assert.equal(mutations,0);
+  } finally { process.chdir(previous); await rm(dir,{recursive:true,force:true}); }
 });
