@@ -1,16 +1,15 @@
 # Install the HiQ Editor expert
 
 The standalone distribution is a **complete native package**, not a resource-free
-single file. The current work targets the `0.12.0-dev.1` preview; check
+single file. This branch prepares the `0.12.0` stable release; check
 [GitHub Releases](https://github.com/HiQ-AI/hiq-editor/releases) for publication
-status and complete archives. The public CDN's existing `0.11.0` installer/package is the former
-single CLI binary and does not contain this candidate's Skill or native MCP.
-The CDN commands below describe the stable release contract, for use only after
-the complete release and its receipts are uploaded there. Preview publication
-uses npm `next` and GitHub prerelease, and leaves that stable CDN unchanged.
-For a preview, download the complete archive and its receipt, verify them, then
-use the extracted-package installation command below. Actual five-platform
-reception is a publication gate; installation does not clear backend integration.
+status and complete archives. The stable CDN switches only after successful
+five-platform reception and verified mirroring. Until that finishes, its default
+remains the former `0.11.0` single CLI. The separate `0.12.0-dev.1` preview uses
+npm `next` and GitHub prerelease.
+Download an exact complete archive and its receipt, verify them, then use the
+extracted-package installation command below. Actual five-platform reception is
+a publication gate; installation does not clear backend integration.
 
 After a complete stable package has been published to the CDN, macOS/Linux installation uses:
 
