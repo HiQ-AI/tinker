@@ -1,7 +1,7 @@
 # @hiq-ai/hiq-editor
 
 HiQ Editor expert for a person or a host Agent working with the HiQ LCA Dataset Editor.
-Its physical Skill guides the existing nine operations. The CLI calls the Editor's
+Its physical Skill guides the existing eleven operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
 its transport. An optional stdio MCP adapter exposes the same stable domain
 commands to third-party MCP hosts.
@@ -125,11 +125,13 @@ The stable domain surface is:
 | `product-categories-search` | Search CPC rows and read each category back to verify its code. |
 | `upr-preflight` | Read-only workbook/datasource/identity preflight; reports resources that `upr-import` will create and never writes any Editor resource. |
 | `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its backend-issued `processId`, and read that process back. |
+| `process-update` | Merge five descriptive-field patches into the authoritative draft DTO and verify readback. |
+| `process-item-update` | Merge quantity/description patches into an existing draft item DTO, preserving its references, and verify readback. |
 | `process-trial-calculate` | Validate current process, run check + calculation, and poll readback until calculated. |
 | `process-submit-review` | Require calculated state, submit review, and confirm workflow state. |
 
 `call <command> --stdin` is available for trusted subprocess hosts that already
-have a typed wrapper. It only accepts the nine commands above; there is no
+have a typed wrapper. It only accepts the eleven commands above; there is no
 arbitrary URL, SQL, or tool-name escape hatch.
 
 Before importing, `upr-import` resolves every process-row data-item name with the
@@ -196,16 +198,16 @@ API guarantees:
   multi-tenant host can hold many clients side by side.
 - **Cancellation everywhere.** Every method takes `{ signal, timeoutMs }`; the client-level `signal` aborts all in-flight
   requests (including the identity lookup) at once. Aborts and timeouts surface as `EditorClientError` of kind `transport`.
-- **Same contract as the CLI.** `execute(name, input)` / `catalog()` use the same nine command names and zod schemas as
+- **Same contract as the CLI.** `execute(name, input)` / `catalog()` use the same eleven command names and zod schemas as
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
 Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `productCategoriesSearch`,
-`uprPreflight`, `uprImport`, `processTrialCalculate`, `processSubmitReview`, plus `identity()`.
+`uprPreflight`, `uprImport`, `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`, plus `identity()`.
 
 ## MCP adapter
 
-`hiq-editor-mcp` is an optional local adapter. It exposes the same nine command
+`hiq-editor-mcp` is an optional local adapter. It exposes the same eleven command
 schemas and calls the same local implementations. It does not connect to the
 remote `/mcp/editor` endpoint and cannot expose arbitrary server tools.
 

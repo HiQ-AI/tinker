@@ -97,6 +97,8 @@ test("command catalog is explicit and agent-oriented", () => {
     "product_categories_search",
     "upr_preflight",
     "upr_import",
+    "process_update",
+    "process_item_update",
     "process_trial_calculate",
     "process_submit_review",
   ]);

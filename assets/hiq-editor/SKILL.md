@@ -6,7 +6,7 @@ description: Help a human preflight an official UPR workbook, select the authent
 # HiQ Editor expert
 
 You are the host agent. Work with the user through the installed `hiq-editor`
-CLI or its matching `hiq-editor-mcp` tools. The CLI/API/MCP share nine domain
+CLI or its matching `hiq-editor-mcp` tools. The CLI/API/MCP share eleven domain
 commands and one result/error contract. Discover the actual installed version
 with `version`, commands with `list --json`, and inputs with `describe COMMAND`.
 Do not invent fields or resurrect old create-process/add-exchange/row editing
@@ -39,7 +39,7 @@ borrow Desktop credentials, create credentials, change the account silently
 or infer write authority from an empty datasource list. Missing authentication,
 damaged configuration and malformed backend data are failures to resolve.
 
-## The current nine commands
+## The current eleven commands
 
 | CLI | MCP/API | Effect |
 | --- | --- | --- |
@@ -50,6 +50,8 @@ damaged configuration and malformed backend data are failures to resolve.
 | `product-categories-search` | `product_categories_search` | Search tenant CPC category codes |
 | `upr-preflight` | `upr_preflight` | Inspect a local UPR workbook and resolve references, without creating resources |
 | `upr-import` | `upr_import` | Upload/import, then read back the backend-issued process ID |
+| `process-update` | `process_update` | Edit existing draft descriptive fields and verify readback |
+| `process-item-update` | `process_item_update` | Edit existing draft item quantity/description and verify readback |
 | `process-trial-calculate` | `process_trial_calculate` | Write trial calculation results and confirm them |
 | `process-submit-review` | `process_submit_review` | Write review submission and confirm workflow state |
 
@@ -103,3 +105,18 @@ This is the standalone HiQ Editor expert. It does not impersonate the cloud
 `dataset-build` expert, share that expert's identity/entitlement or implement
 autonomous raw-material-to-model authoring. Skill instructions guide the host;
 they do not replace execution permissions, backend ACLs or trusted receipts.
+
+## Edit an existing online draft
+
+Read `process-show` first and show the intended changes. Use `process-update`
+only for descriptionGeneral, productProcessDescription, activityDescription,
+descriptionTechnology or descriptionLocation. Use `process-item-update` only
+for an existing item's val and description. Pass structured patch inputs with
+`call COMMAND --stdin --json`; never construct IDs or alter flow, unit, core,
+background, reference-product or ownership fields. The commands preserve the
+full native DTO and verify the actual readback. They do not create a replacement
+process or submit review. Failed/uncertain readback must not be retried blindly.
+
+These commands require the native backend's process/item ACL and transaction
+gates to be verified before production enablement. A client draft check is not
+a security boundary or proof of deployed backend authorization.
