@@ -142,7 +142,9 @@ try {
     await writeFile(path.join(bundle, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     const namedBundle = path.join(scratch, rootName); await rename(bundle, namedBundle);
     const archive = path.join(output, `hiq-editor-${platform}.tar.gz`);
-    execFileSync('tar', ['-czf', archive, '-C', scratch, rootName], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+    // Git Bash's GNU tar interprets D: as a remote archive host. Use Windows' native bsdtar.
+    const archiveTool = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    execFileSync(archiveTool, ['-czf', archive, '-C', scratch, rootName], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
     const receipt = { ...manifest, archive: { file: path.basename(archive), rootDirectory: rootName, sha256: await sha256(archive), bytes: (await stat(archive)).size } };
     await writeFile(path.join(output, `hiq-editor-${platform}.manifest.json`), `${JSON.stringify(receipt, null, 2)}\n`);
     console.log(JSON.stringify({ platform, version: metadata.version, archive: receipt.archive, inventoryFiles: files.length, dependencyNotices }));
