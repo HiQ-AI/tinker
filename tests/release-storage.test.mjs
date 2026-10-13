@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from 'node:fs/promises';
+import { writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { win32 } from 'node:path';
 import { fixtureEnvironment } from './fixtureEnvironment.mjs';
 import { nativeGraphInput, nativeArchiveTool } from '../scripts/native-build-paths.mjs';
-import { context, transferTag, validateTransferTag, filenames, hashBytes, validateReceipt, validateRelease, validateRepository, inventory } from '../scripts/release-storage.mjs';
+import { context, transferTag, validateTransferTag, filenames, hashBytes, validateReceipt, validateRelease, validateRepository, releaseId, retainedInfo, RETAINED_TRANSFER, inventory, main } from '../scripts/release-storage.mjs';
 
 const env = { GITHUB_REPOSITORY: 'HiQ-AI/hiq-editor', GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v0.12.0', GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2' };
 const info = context(env);
@@ -48,6 +49,19 @@ test('failed-job reception may reuse its original build attempt, never another r
   validateTransferTag('native-transfer-123-1', info);
   for (const tag of ['native-transfer-124-1', 'native-transfer-123-3', 'v0.12.0', '../native-transfer-123-1']) assert.throws(() => validateTransferTag(tag, info));
 });
+test('numeric release IDs reject path injection and missing/unsafe producer outputs', () => {
+  assert.equal(releaseId('411208880'), 411208880);
+  for (const value of [undefined, '0', '../tags/anything', '411208880/../other', '9007199254740992']) assert.throws(() => releaseId(value));
+});
+test('retained reception is fixed to the original source/run/attempt/hash and requires main-only no-publication mode', () => {
+  const selected = { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main', TRANSFER_ONLY: 'true', TRANSFER_RETAINED: 'true', TRANSFER_TAG: RETAINED_TRANSFER.tag, TRANSFER_RELEASE_ID: RETAINED_TRANSFER.releaseId, TRANSFER_RECEIPT_SHA256: RETAINED_TRANSFER.receiptSha256 };
+  const candidate = retainedInfo(selected);
+  assert.equal(candidate.sourceCommit, '3489d550eb8286a5813a69a4447ced65f481e169');
+  assert.equal(candidate.runId, '38339303974');
+  assert.equal(candidate.attempt, '1');
+  assert.notEqual(candidate.sourceCommit, env.GITHUB_SHA, 'candidate source is distinct from the new control source');
+  for (const change of [{ TRANSFER_TAG: 'native-transfer-38339303974-2' }, { TRANSFER_RELEASE_ID: '411208881' }, { TRANSFER_RECEIPT_SHA256: 'c'.repeat(64) }, { GITHUB_EVENT_NAME: 'push' }, { GITHUB_REF: 'refs/heads/topic' }, { TRANSFER_ONLY: 'false' }]) assert.throws(() => retainedInfo({ ...selected, ...change }));
+});
 test('manual storage rehearsal is main-only, source/control pinned and cannot change publication mode', () => {
   const manual = { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main', TRANSFER_ONLY: 'true', GITHUB_WORKFLOW_SHA: env.GITHUB_SHA, GITHUB_WORKFLOW_REF: 'HiQ-AI/hiq-editor/.github/workflows/release.yml@refs/heads/main' };
   assert.equal(context(manual, '0.12.0').version, '0.12.0');
@@ -62,13 +76,14 @@ test('published, partial, foreign-source or different-byte transfers cannot be r
   validateRelease(release, receipt);
   for (const change of [{ draft: false }, { target_commitish: 'c'.repeat(40) }, { assets: release.assets.slice(1) }, { assets: release.assets.map((a, i) => i === 0 ? { ...a, digest: 'sha256:' + 'c'.repeat(64) } : a) }]) assert.throws(() => validateRelease({ ...release, ...change }, receipt));
 });
-async function fixture(t) {
+async function fixture(t, archiveBytes = Buffer.from('fixture')) {
   const dir = await mkdtemp(join(tmpdir(), 'editor-transfer-contract-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   for (const file of filenames(info.version).filter(f => f !== 'checksums.txt')) await writeFile(join(dir, file), 'fixture');
   for (const platform of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']) {
     const file = `hiq-editor-${platform}.tar.gz`;
-    await writeFile(join(dir, `hiq-editor-${platform}.manifest.json`), JSON.stringify({ platform, version: info.version, source: { commit: info.sourceCommit }, dependencyNotices: { complete: true, missing: [] }, archive: { file, bytes: 7, sha256: hashBytes('fixture') } }));
+    await writeFile(join(dir, file), archiveBytes);
+    await writeFile(join(dir, `hiq-editor-${platform}.manifest.json`), JSON.stringify({ platform, version: info.version, source: { commit: info.sourceCommit }, dependencyNotices: { complete: true, missing: [] }, archive: { file, bytes: archiveBytes.length, sha256: hashBytes(archiveBytes) } }));
   }
   await writeFile(join(dir, 'latest.json'), JSON.stringify({ schemaVersion: 1, version: info.version }));
   const sums = [];
@@ -80,6 +95,68 @@ test('actual physical inventory and every checksum match the complete five-platf
   const dir = await fixture(t), files = await inventory(dir, info);
   assert.equal(files.length, 15);
   assert(files.every(f => f.bytes > 0 && /^[a-f0-9]{64}$/.test(f.sha256)));
+});
+test('actual download streams binary assets by ID when the unpublished tag endpoint returns 404, retaining all receipt guards', async t => {
+  const source = await fixture(t, Buffer.from([0, 255, 13, 10, 200, 1, 128]));
+  const files = await inventory(source, info);
+  const buildReceipt = { ...receipt, files };
+  const receiptBytes = Buffer.from(JSON.stringify(buildReceipt));
+  const payloads = new Map();
+  for (const [index, file] of files.entries()) payloads.set(100 + index, await readFile(join(source, file.file)));
+  payloads.set(500, receiptBytes);
+  const candidate = { ...release, id: 411208880, assets: [...files.map((file, index) => ({ id: 100 + index, name: file.file, size: file.bytes, digest: `sha256:${file.sha256}` })), { id: 500, name: 'transfer-receipt.json', size: receiptBytes.length, digest: `sha256:${hashBytes(receiptBytes)}` }] };
+  const calls = [];
+  const invoke = (args, options) => {
+    calls.push(args);
+    if (args[1].includes('/releases/tags/')) throw new Error('HTTP 404: unpublished draft tag');
+    if (args[1] === 'repos/HiQ-AI/hiq-editor') return JSON.stringify({ full_name: 'HiQ-AI/hiq-editor', private: true });
+    if (args[1] === 'repos/HiQ-AI/hiq-editor/releases/411208880') return JSON.stringify(candidate);
+    const asset = /^repos\/HiQ-AI\/hiq-editor\/releases\/assets\/(\d+)$/.exec(args[1]);
+    assert(asset, 'download must use the numeric API asset endpoint');
+    assert(args.includes('Accept: application/octet-stream'));
+    writeSync(options.stdio[1], payloads.get(Number(asset[1])));
+  };
+  const destination = join(source, 'receiver');
+  await mkdir(destination);
+  await writeFile(join(destination, 'package.json'), JSON.stringify({ version: info.version }));
+  const prior = process.cwd();
+  try {
+    process.chdir(destination);
+    await main('download', { ...env, GH_TOKEN: 'fixture-only', TRANSFER_TAG: receipt.tag, TRANSFER_RELEASE_ID: '411208880', TRANSFER_RECEIPT_SHA256: hashBytes(receiptBytes) }, invoke);
+    assert.deepEqual(await inventory(join(destination, 'dist-bin'), info), files);
+    assert.deepEqual(await readFile(join(destination, 'dist-bin/hiq-editor-win32-x64.tar.gz')), Buffer.from([0, 255, 13, 10, 200, 1, 128]));
+    assert.equal(calls.filter(call => call[1].includes('/releases/assets/')).length, 16);
+    assert(!calls.some(call => call[1].includes('/releases/tags/')));
+    const altered = join(source, 'altered-receiver');
+    await mkdir(altered);
+    await writeFile(join(altered, 'package.json'), JSON.stringify({ version: info.version }));
+    process.chdir(altered);
+    await assert.rejects(main('download', { ...env, GH_TOKEN: 'fixture-only', TRANSFER_TAG: receipt.tag, TRANSFER_RELEASE_ID: '411208880', TRANSFER_RECEIPT_SHA256: hashBytes(receiptBytes) }, (args, options) => {
+      if (args[1] === 'repos/HiQ-AI/hiq-editor/releases/assets/100') {
+        const wrongBytes = Buffer.from(payloads.get(100));
+        wrongBytes[0] ^= 1;
+        writeSync(options.stdio[1], wrongBytes);
+      } else return invoke(args, options);
+    }));
+    await assert.rejects(readFile(join(altered, 'reception-receipt.json')), { code: 'ENOENT' });
+  } finally { process.chdir(prior); }
+});
+test('actual receiver refuses public storage before creating files or requesting candidate assets', async t => {
+  const destination = await mkdtemp(join(tmpdir(), 'editor-public-transfer-refusal-'));
+  t.after(() => rm(destination, { recursive: true, force: true }));
+  await writeFile(join(destination, 'package.json'), JSON.stringify({ version: info.version }));
+  const calls = [];
+  const prior = process.cwd();
+  try {
+    process.chdir(destination);
+    await assert.rejects(main('download', { ...env, GH_TOKEN: 'fixture-only', TRANSFER_TAG: receipt.tag, TRANSFER_RELEASE_ID: '411208880', TRANSFER_RECEIPT_SHA256: 'b'.repeat(64) }, args => {
+      calls.push(args);
+      assert.equal(args[1], 'repos/HiQ-AI/hiq-editor');
+      return JSON.stringify({ full_name: 'HiQ-AI/hiq-editor', private: false });
+    }), /verified private source repository/);
+    assert.equal(calls.length, 1);
+    await assert.rejects(readFile(join(destination, 'transfer-receipt.json')), { code: 'ENOENT' });
+  } finally { process.chdir(prior); }
 });
 test('actual tampered bytes, an extra credential file and aliases are refused before upload', async t => {
   const dir = await fixture(t);
@@ -106,4 +183,7 @@ test('workflows never use Actions artifact storage and preserve exact release re
   assert(releaseWorkflow.includes('Receive the exact cross-compiled publication artifacts'));
   assert(releaseWorkflow.includes("TRANSFER_ONLY: ${{ github.event_name == 'workflow_dispatch' }}"));
   assert(releaseWorkflow.includes("  release:\n    if: github.event_name == 'push'"));
+  assert(releaseWorkflow.includes("github.ref == 'refs/heads/main' && !inputs.resume_first_transfer"));
+  assert(releaseWorkflow.includes("needs.binaries.result == 'skipped' && needs.retained-input.result == 'success'"));
+  assert(releaseWorkflow.includes('TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id || needs.retained-input.outputs.transfer_release_id }}'));
 });
