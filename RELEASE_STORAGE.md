@@ -22,8 +22,11 @@ No new account, external credential, S3 permission or public CDN prefix is used.
 The transfer is never published, marked latest, overwritten or deleted. It contains
 only the fifteen complete build files plus `transfer-receipt.json`. The receipt
 binds the repository, run, build attempt, source SHA, version, file SHA256 and sizes.
-Receivers validate the receipt against trusted build outputs, verify every GitHub
+Receivers use the numeric release ID from trusted build outputs, validate the
+receipt SHA and identity, stream each asset by its API ID, verify every GitHub
 asset digest, then verify downloaded bytes and all five manifest/archive bindings.
+The unpublished draft has no resolvable REST `releases/tags/<tag>` entry; using
+that endpoint caused all five receivers of the first live drill to fail with 404.
 Failed jobs may receive the retained original build attempt. Re-running the build
 creates a new attempt draft; it cannot change the earlier inventory. Failed partial
 uploads are retained for inspection and cannot pass reception.
@@ -34,6 +37,17 @@ It checks that source and workflow commit match main, builds a new transfer, and
 runs the five exact-byte native reception jobs. npm publication, a formal GitHub
 Release and CDN mirroring are skipped. This is a new protocol test candidate,
 not migration or reconstruction of an older Actions artifact.
+
+`resume_first_transfer=true` selects one fixed, reviewed retained candidate. It
+skips the producer build/upload and receives its original bytes on all five OSes:
+source `3489d550eb8286a5813a69a4447ced65f481e169`, producer run `38339303974`,
+attempt `1`, draft ID `411208880`, receipt SHA256
+`d835dcd5d88ebc5f332f75041471f55f608182900dca013a183f6e7951421725`.
+Only this boolean is caller-selectable; source/run/ID/hash cannot be supplied or
+changed by dispatch. `reception-receipt.json` separately records the new control
+commit/run and the original candidate commit/run. A successful resume would clear
+reception of this retained candidate; it does not make the earlier failed run a
+success or claim that reconstruction preserved its bytes.
 
 No Actions artifacts or prior release assets are deleted. Existing artifact exports
 must preserve their original bytes separately. The previously published `0.12.0`

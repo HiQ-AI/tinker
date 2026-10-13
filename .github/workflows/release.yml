@@ -24,9 +24,15 @@ on:
     tags: ['v*']
   # Main-only storage rehearsal. The flag is fixed by the event, not caller input.
   workflow_dispatch:
+    inputs:
+      resume_first_transfer:
+        description: Receive the fixed retained first protocol candidate without rebuilding
+        type: boolean
+        default: false
 
 env:
   TRANSFER_ONLY: ${{ github.event_name == 'workflow_dispatch' }}
+  TRANSFER_RETAINED: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_first_transfer }}
 
 permissions:
   contents: read
@@ -35,11 +41,12 @@ jobs:
   # Runs on macOS because only a Mac can codesign the Darwin binaries; Bun
   # cross-compiles the Linux and Windows targets from here just as well.
   binaries:
-    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && !inputs.resume_first_transfer)
     permissions:
       contents: write # private draft transfer; trusted tag/main-only workflow
     outputs:
       transfer_tag: ${{ steps.transfer.outputs.tag }}
+      transfer_release_id: ${{ steps.transfer.outputs.release_id }}
       transfer_receipt_sha256: ${{ steps.transfer.outputs.receipt_sha256 }}
     runs-on: macos-latest
     steps:
@@ -75,13 +82,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release-storage.mjs upload
 
+  retained-input:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.resume_first_transfer
+    runs-on: ubuntu-latest
+    outputs:
+      transfer_tag: ${{ steps.pin.outputs.tag }}
+      transfer_release_id: ${{ steps.pin.outputs.release_id }}
+      transfer_receipt_sha256: ${{ steps.pin.outputs.receipt_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Pin the reviewed original producer tuple
+        id: pin
+        run: node scripts/release-storage.mjs retained-output
+
   native-reception:
-    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && (github.event_name == 'push' || github.ref == 'refs/heads/main') &&
+      ((needs.binaries.result == 'success' && needs.retained-input.result == 'skipped') ||
+       (needs.binaries.result == 'skipped' && needs.retained-input.result == 'success'))
     # Draft ACL requires push access even in a private repository. Credentials
     # are injected only into reception, never into the native fixture environment.
     permissions:
       contents: write
-    needs: binaries
+    needs: [binaries, retained-input]
     strategy:
       fail-fast: false
       matrix:
@@ -96,8 +122,9 @@ jobs:
       - name: Retrieve and verify the same immutable transfer
         env:
           GH_TOKEN: ${{ github.token }}
-          TRANSFER_TAG: ${{ needs.binaries.outputs.transfer_tag }}
-          TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 }}
+          TRANSFER_TAG: ${{ needs.binaries.outputs.transfer_tag || needs.retained-input.outputs.transfer_tag }}
+          TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id || needs.retained-input.outputs.transfer_release_id }}
+          TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 || needs.retained-input.outputs.transfer_receipt_sha256 }}
         run: node scripts/release-storage.mjs download
       - name: Receive the exact cross-compiled publication artifacts
         run: node scripts/native-smoke.mjs
@@ -141,6 +168,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TRANSFER_TAG: ${{ needs.binaries.outputs.transfer_tag }}
+          TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id }}
           TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 }}
         run: node scripts/release-storage.mjs download
       - name: Create / update GitHub Release
