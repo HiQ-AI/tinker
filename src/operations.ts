@@ -8,6 +8,7 @@
  * readOnly flags) needs no transport.
  */
 
+import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -68,6 +69,18 @@ function string(value: unknown): string {
 function integer(value: unknown): number | undefined {
   const result = Number(value);
   return Number.isSafeInteger(result) ? result : undefined;
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  const record = object(value);
+  return record ? `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonical(record[key])}`).join(",")}}` : JSON.stringify(value);
+}
+// These are native server-owned timestamps/state, not model identity/content.
+const PROCESS_SAVE_STATE = new Set(["updateId", "updateTime", "lastChangeTime", "status", "statusCode", "processStatus", "isCalculated", "isReleased", "isPublished"]);
+function preservedFields(before: JsonObject, after: JsonObject, patch: JsonObject): boolean {
+  return Object.entries(before).every(([key, value]) => PROCESS_SAVE_STATE.has(key)
+    || canonical(after[key]) === canonical(key in patch ? patch[key] : value));
 }
 
 /** Transport + per-call request options, as seen by the operation bodies. */
@@ -250,12 +263,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
       "/process/getProcessDataCardsByCore",
       { core: string(core.id), scene: 0, page: 1, size: 500 },
     )));
+    let itemsComplete = true;
     const items = cardResponses.flatMap((response) => {
       const groups = object(response.data);
-      if (!groups) return [];
+      if (!groups) { itemsComplete = false; return []; }
       return Object.entries(groups).flatMap(([group, page]) => {
         const pageObject = object(page);
-        const records = array(pageObject?.records ?? pageObject?.list ?? pageObject?.data);
+        const rawRecords = pageObject?.records ?? pageObject?.list ?? pageObject?.data;
+        const records = array(rawRecords);
+        const total = integer(pageObject?.total);
+        if (!Array.isArray(rawRecords) || records.length !== rawRecords.length || total === undefined || total < 0 || total > records.length) itemsComplete = false;
         return records.map((row) => ({ ...row, group }));
       });
     });
@@ -271,9 +288,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
       cores,
       items,
       counts: { cores: cores.length, items: items.length },
+      completeness: { items: itemsComplete },
       calculated,
       submitted,
     };
+    const identity = await api.identity();
+    const snapshot = createHash("sha256").update(canonical({ schema: 1, account: { userId: identity.userId, tenantId: identity.tenantId }, endpoint: api.transport.apiUrl, data })).digest("hex");
     return {
       text: [
         `ID: ${string(base.id)}`,
@@ -284,7 +304,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         `Cores: ${cores.length}`,
         `Items: ${items.length}`,
       ].join("\n"),
-      data,
+      data: { ...data, snapshot },
     };
   }
 
@@ -634,65 +654,61 @@ function buildOperations(api: BoundApi): CommandDef[] {
     };
   }
 
-  // The server owns the process lock, account ACL and finite atomic patch.
-  // This read is presentation/preflight only; no prior DTO is sent back.
-  async function updateProcess(processId: string, patch: JsonObject, itemId?: string): Promise<CommandResult> {
+  // Read/compare immediately before legacy full-DTO save. This detects observed
+  // changes, but the server offers no CAS: a final read-to-write race remains.
+  async function updateProcess(processId: string, patch: JsonObject, expectedSnapshot: string): Promise<CommandResult> {
+    patch = Object.fromEntries(Object.entries(patch).filter(([,value]) => value !== undefined));
     const before = await showProcess(processId);
+    if (before.data.snapshot !== expectedSnapshot) throw new EditorClientError("validation", "The dataset changed after the supplied snapshot. Read it again and confirm the new change.", "edit_snapshot_changed");
     const base = object(before.data.base_info)!;
-    if (string(base.id) !== processId || string(base.statusCode) !== "process01") {
-      throw new EditorClientError("validation", "Only an identified draft process may be edited.");
-    }
-    const previousItem = itemId ? array(before.data.items).find((item) => string(item.id) === itemId) : undefined;
-    if (itemId && (!previousItem || string(previousItem.process) !== processId || !array(before.data.cores).some((core) => string(core.id) === string(previousItem.core)))) {
-      throw new EditorClientError("validation", "The item must belong to the requested process and core.");
-    }
-    const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
-    let response: NativeEnvelope<unknown>;
-    try {
-      response = await api.post<unknown>(itemId ? "/processEdit/itemPatch" : "/processEdit/patch", { ...known, patch });
-    } catch (error) {
-      if (error instanceof EditorClientError && error.kind === "upstream" && error.code === "403") throw error;
-      throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
-        "Update failed or its outcome is uncertain. Inspect the known process before repeating it.", "update_outcome_unknown", known);
-    }
-    const receipt = object(response.data);
-    if (!receipt || receipt.process_id !== processId || receipt.updated !== true || receipt.calculated !== false || (itemId && receipt.item_id !== itemId)) {
-      throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", known);
+    if (string(base.id) !== processId || string(base.statusCode) !== "process01") throw new EditorClientError("validation", "Only an identified draft process may be edited.");
+    if (object(before.data.completeness)?.items !== true) throw new EditorClientError("validation", "Native item pages are incomplete; editing requires a fully observed snapshot.", "edit_snapshot_incomplete");
+    const known = { process_id: processId };
+    // This is the same ProcessesDto read/write contract as native Web save.
+    const body = { ...base, ...patch };
+    for (const displayOnly of ["qualityEntry", "processSchemaQuality", "socialSchemaQuality", "flowSchemaQuality"]) delete body[displayOnly];
+    try { await api.post<unknown>("/processMap/addOrUp", body); }
+    catch (error) {
+      throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream", "Save failed or its outcome is uncertain. Inspect this process; do not repeat the save automatically.", "update_outcome_unknown", known);
     }
     let after: CommandResult;
     try { after = await showProcess(processId); }
-    catch (error) {
-      throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
+    catch { throw new EditorClientError("upstream", "Save returned but readback failed. Do not calculate or retry automatically.", "update_readback_pending", known); }
+    const updated = object(after.data.base_info);
+    if (!updated || !preservedFields(base, updated, { ...patch, ...(patch.descriptionGeneral !== undefined ? { description: patch.descriptionGeneral } : {}) })
+        || (object(before.data.management_info) ? !object(after.data.management_info) || !preservedFields(object(before.data.management_info)!, object(after.data.management_info)!, {}) : canonical(after.data.management_info) !== canonical(before.data.management_info))
+        || object(after.data.completeness)?.items !== true
+        || updated.isCalculated !== 0 || updated.statusCode !== "process01"
+        || canonical(after.data.cores) !== canonical(before.data.cores)
+        || canonical(after.data.items) !== canonical(before.data.items)) {
+      throw new EditorClientError("upstream", "Save readback did not confirm all requested and preserved data. Do not calculate or retry automatically.", "update_readback_mismatch", known);
     }
-    const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
-    const matches = updated && Object.entries(patch).every(([key, value]) => key === "val"
-      ? Number(updated[key]) === Number(value) : updated[key] === value);
-    if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
-      throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
-    }
-    return { text: `Updated and read back process '${processId}'${itemId ? ` item '${itemId}'` : ""}.`,
-      data: { process_id: processId, ...(itemId ? { item_id: itemId } : {}), updated: true, patch, readback: after.data } };
+    return { text: `Saved and verified process '${processId}'. A final concurrent read-to-write window remains; this is not an atomic patch.`, data: { ...known, updated: true, readback_verified: true, native_save_effects: { source: "native_process_save", business: { editor: "current_user", processStatus: "draft", isCalculated: 0, isReleased: 0, isPublished: 0, fromUuid: null }, lifecycle_projection_verified: false, numerical_freshness_verified: false }, native_state_changes: Object.fromEntries([...PROCESS_SAVE_STATE].filter(key => canonical(base[key]) !== canonical(updated[key])).map(key => [key, { before: base[key], after: updated[key] }])), patch, readback: after.data, concurrency: "pre_read_check_without_server_cas" } };
   }
 
-  async function trialCalculate(processId: string): Promise<CommandResult> {
+  async function trialCalculate(processId: string, force: boolean, allowWarnings: boolean): Promise<CommandResult> {
     const before = await showProcess(processId);
     const process = object(before.data.process)!;
     const processName = string(process.name);
-    if (before.data.calculated === true) {
+    if (before.data.calculated === true && !force) {
       return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1`, data: { process_id: processId, calculated: true, reused: true } };
     }
     if (integer(object(before.data.counts)?.items) === 0) {
       throw new EditorClientError("validation", `Process '${processName}' has no process items.`);
     }
     const body = { processId, processName };
-    await api.post<unknown>("/calculation/check", body, { timeoutMs: 180_000 });
-    await api.post<unknown>("/calculation/add", body, { timeoutMs: 180_000 });
+    const checked = await api.post<unknown>("/calculation/check", body, { timeoutMs: 180_000 });
+    const check = checked.data === null ? { success: true as const, data: { message: null, ignored: false } } : z.object({ message: z.string().nullable(), ignored: z.boolean() }).passthrough().safeParse(checked.data);
+    if (!check.success) throw new EditorClientError("upstream", "Native calculation check returned an invalid contract.", "calculation_check_contract_mismatch");
+    if (check.data.message?.trim() && (!check.data.ignored || !allowWarnings)) throw new EditorClientError("validation", check.data.message, check.data.ignored ? "calculation_warning_confirmation_required" : "calculation_check_failed");
+    const calculated = await api.post<unknown>("/calculation/add", body, { timeoutMs: 180_000 });
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const readback = await showProcess(processId);
       if (readback.data.calculated === true) {
+        if (force && before.data.calculated === true) throw new EditorClientError("upstream", "Native check/add returned, but the prior true flag cannot prove a fresh result. Numerical freshness remains unverified.", "calculation_freshness_unverified", { process_id: processId, native_response_received: true, calculated: true, fresh_result_verified: false });
         return {
-          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1`,
-          data: { process_id: processId, process_name: processName, calculated: true, readback: readback.data },
+          text: `Native check/add returned and calculation state changed to true.\nProcess: ${processName} (${processId})\nNumerical result freshness is not independently verified.`,
+          data: { process_id: processId, process_name: processName, calculated: true, native_response_received: true, state_transition_observed: before.data.calculated !== true, fresh_result_verified: false, calculation_receipt: calculated.data, readback: readback.data },
         };
       }
       await delay(1_000);
@@ -808,32 +824,32 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_update",
-      description: "Modify existing draft process descriptive fields through the server atomic patch endpoint, then verify readback. Backend ACL remains authoritative.",
-      schema: { process_id: z.string().trim().min(1).max(200), patch: z.object({
+      description: "Re-read a draft, reject an observed snapshot change, save descriptive fields through native full-DTO save and verify all preserved data. No server CAS; final concurrent window remains.",
+      schema: { process_id: z.string().trim().min(1).max(200), expected_snapshot: z.string().regex(/^[a-f0-9]{64}$/), patch: z.object({
         descriptionGeneral: z.string().max(100_000).optional(),
         productProcessDescription: z.string().max(100_000).optional(),
         activityDescription: z.string().max(100_000).optional(),
         descriptionTechnology: z.string().max(100_000).optional(),
         descriptionLocation: z.string().max(100_000).optional(),
-      }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one field") },
+      }).strict().refine((patch) => Object.values(patch).some(value => value !== undefined), "Provide at least one field") },
       readOnly: false,
-      run: (input) => updateProcess(input.process_id, input.patch),
+      run: (input) => updateProcess(input.process_id, input.patch, input.expected_snapshot),
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Modify quantity/description of an existing draft process item; preserve its flow, unit, reference product and background identity and verify readback.",
+      description: "Unavailable: the native item card read DTO omits writable identity fields. Refuses editing rather than clearing unknown upstream/allocation data.",
       schema: { process_id: z.string().trim().min(1).max(200), item_id: z.string().trim().min(1).max(200),
         patch: z.object({ val: z.number().finite().optional(), description: z.string().max(100_000).optional() }).strict()
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field") },
       readOnly: false,
-      run: (input) => updateProcess(input.process_id, input.patch, input.item_id),
+      run: () => { throw new EditorClientError("validation", "Native item cards omit writable upstream/allocation identifiers; no complete raw read contract is available. Item editing is refused.", "item_edit_read_contract_incomplete"); },
     }),
     defineCommand({
       name: "process_trial_calculate",
       description: "Preflight, trial-calculate and confirm one Editor process.",
-      schema: { process_id: z.string().trim().min(1).max(200) },
+      schema: { process_id: z.string().trim().min(1).max(200), force: z.boolean().default(false), allow_warnings: z.boolean().default(false) },
       readOnly: false,
-      run: (input) => trialCalculate(input.process_id),
+      run: (input) => trialCalculate(input.process_id, input.force, input.allow_warnings),
     }),
     defineCommand({
       name: "process_submit_review",

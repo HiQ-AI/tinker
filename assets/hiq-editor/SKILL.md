@@ -6,8 +6,7 @@ description: Help a human preflight an official UPR workbook, select the authent
 # HiQ Editor expert
 
 You are the host agent. Work with the user through the installed `hiq-editor`
-CLI or its matching `hiq-editor-mcp` tools. The CLI/API/MCP share eleven domain
-commands and one result/error contract. Discover the actual installed version
+CLI or its matching `hiq-editor-mcp` tools. The CLI/API/MCP share one domain command catalog and result/error contract. Discover the actual installed version
 with `version`, commands with `list --json`, and inputs with `describe COMMAND`.
 Do not invent fields or resurrect old create-process/add-exchange/row editing
 commands. This expert does not require an internal model, Pi or DBOS.
@@ -39,20 +38,20 @@ borrow Desktop credentials, create credentials, change the account silently
 or infer write authority from an empty datasource list. Missing authentication,
 damaged configuration and malformed backend data are failures to resolve.
 
-## The current eleven commands
+## The current commands
 
 | CLI | MCP/API | Effect |
 | --- | --- | --- |
 | `datasources-list` | `datasources_list` | Read current account and available datasources |
 | `processes-list` | `processes_list` | Read mine/tenant workspace using explicit scope |
-| `process-show` | `process_show` | Read process basics, metadata, cores and items |
+| `process-show` | `process_show` | Read process basics, metadata, cores, items, completeness and an account-bound edit snapshot |
 | `flows-search` | `flows_search` | Search verified flow IDs, types and units |
 | `product-categories-search` | `product_categories_search` | Search tenant CPC category codes |
 | `upr-preflight` | `upr_preflight` | Inspect a local UPR workbook and resolve references, without creating resources |
 | `upr-import` | `upr_import` | Upload/import, then read back the backend-issued process ID |
-| `process-update` | `process_update` | Edit existing draft descriptive fields and verify readback |
-| `process-item-update` | `process_item_update` | Edit existing draft item quantity/description and verify readback |
-| `process-trial-calculate` | `process_trial_calculate` | Write trial calculation results and confirm them |
+| `process-update` | `process_update` | Re-read a draft, compare the required snapshot, save descriptions through native full-DTO save and verify readback |
+| `process-item-update` | `process_item_update` | Unavailable: fails before writing because native item reads cannot preserve every stored field |
+| `process-trial-calculate` | `process_trial_calculate` | Call native calculation check/add; distinguish observed state changes from verified fresh numerical results |
 | `process-submit-review` | `process_submit_review` | Write review submission and confirm workflow state |
 
 Use `--json` for machine-readable CLI results. For structured inputs,
@@ -106,18 +105,55 @@ This is the standalone HiQ Editor expert. It does not impersonate the cloud
 autonomous raw-material-to-model authoring. Skill instructions guide the host;
 they do not replace execution permissions, backend ACLs or trusted receipts.
 
-## Edit an existing online draft
+## Query, edit and explicitly recalculate a draft
 
-Read `process-show` first and show the intended changes. Use `process-update`
-only for descriptionGeneral, productProcessDescription, activityDescription,
-descriptionTechnology or descriptionLocation. Use `process-item-update` only
-for an existing item's val and description. Pass structured patch inputs with
-`call COMMAND --stdin --json`; never construct IDs or alter flow, unit, core,
-background, reference-product or ownership fields. The server applies only the requested fields atomically under its process lock,
-preserves unrelated fields and invalidates current calculation state. The commands
-verify the actual readback. They do not create a replacement
-process or submit review. Failed/uncertain readback must not be retried blindly.
+Use only the dataset and scope authorized by the user. If verification is
+restricted to new test datasets, create a uniquely named dataset with
+`upr-import` and use its returned ID; never edit an existing dataset for testing.
+Do not submit review, publish or deploy as part of this verification.
 
-These commands require the native backend's process/item ACL and transaction
-gates to be verified before production enablement. A client draft check is not
-a security boundary or proof of deployed backend authorization.
+1. Run `process-show` for the exact ID. Inspect the descriptions and returned
+   completeness; retain the returned `snapshot` associated with that account,
+   backend and observed data. Explain the proposed change.
+2. Call `process_update` with `process_id`, `expected_snapshot` and `patch`.
+   Supported fields are descriptionGeneral, productProcessDescription,
+   activityDescription, descriptionTechnology and descriptionLocation.
+   Use `describe process-update` for the installed schema. The CLI immediately
+   rereads and refuses a changed or incomplete snapshot before issuing a save.
+3. The native save accepts a full ProcessesDto, not an atomic field patch.
+   The CLI merges only those descriptions into the freshly read DTO and
+   checks the actual readback, including unrelated basic data, management,
+   cores and items. Native draft-save semantics also reset workflow/calculation
+   state, assign the current editor and clear business release/publish/source
+   state. Some of these states are not returned by baseInfo; do not claim they
+   were observed. Report the returned effects and visible state changes.
+4. Continue only when `readback_verified` is true. Run `process-trial-calculate`
+   with `force=true` through its supported schema to explicitly execute native
+   check/add; do not treat a pre-existing calculated flag as a new calculation.
+   A nonempty check error blocks calculation. Ignorable warnings require the
+   user's explicit authorization before `allow_warnings=true`.
+5. Report the calculation receipt and observed state change accurately.
+   `fresh_result_verified=false` means numerical result freshness was not
+   independently verified. If an old true flag cannot identify a new result,
+   the CLI reports `calculation_freshness_unverified`; do not call that a
+   completed fresh calculation, and do not retry automatically.
+
+Example structured update (use the actual returned snapshot and ID):
+
+```json
+{"process_id":"RETURNED_TEST_PROCESS_ID","expected_snapshot":"RETURNED_64_CHARACTER_SHA256","patch":{"descriptionGeneral":"User-approved description"}}
+```
+
+Never change IDs, ownership, flow, unit, core, background or reference-product
+fields. `process-item-update` currently fails before any write: the native
+item card DTO omits or converts stored fields, so copying it back could erase
+hidden data. Do not bypass this refusal with private HTTP calls, draft aggregate
+submission or obsolete commands.
+
+A final concurrent read-to-write window remains because the existing save
+endpoint has no compare-and-swap. Pre-read checks and readback verification
+are not an atomic update or server-side concurrency guarantee. Stop on save
+failure, uncertain outcome, readback mismatch or calculation failure. Inspect
+known state before any newly authorized retry; never blindly replay writes.
+The backend remains the authority for permissions; a CLI precondition does
+not replace server authorization.
