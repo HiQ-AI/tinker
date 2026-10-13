@@ -2,7 +2,7 @@
  * Agent-oriented Editor domain operations built from native API calls.
  *
  * Everything here is bound to ONE EditorTransport (one credential / identity):
- * `createEditorOperations(transport)` returns the nine operations plus the
+ * `createEditorOperations(transport)` returns the eleven operations plus the
  * validated `execute(name, input)` entry the CLI, the MCP adapter and the
  * programmatic API (`./api`) all share. The static catalog (names, schemas,
  * readOnly flags) needs no transport.
@@ -91,7 +91,7 @@ function bindApi(transport: EditorTransport, options: RequestOptions | undefined
   };
 }
 
-/** The nine operations, bound to one transport (and, optionally, one call's signal / timeout). */
+/** The eleven operations, bound to one transport (and, optionally, one call's signal / timeout). */
 function buildOperations(api: BoundApi): CommandDef[] {
   async function datasourceRows(): Promise<JsonObject[]> {
     const response = await api.get<unknown>("/datasourceInfo/getTenantDatasource");
@@ -634,6 +634,46 @@ function buildOperations(api: BoundApi): CommandDef[] {
     };
   }
 
+  // The server owns the process lock, account ACL and finite atomic patch.
+  // This read is presentation/preflight only; no prior DTO is sent back.
+  async function updateProcess(processId: string, patch: JsonObject, itemId?: string): Promise<CommandResult> {
+    const before = await showProcess(processId);
+    const base = object(before.data.base_info)!;
+    if (string(base.id) !== processId || string(base.statusCode) !== "process01") {
+      throw new EditorClientError("validation", "Only an identified draft process may be edited.");
+    }
+    const previousItem = itemId ? array(before.data.items).find((item) => string(item.id) === itemId) : undefined;
+    if (itemId && (!previousItem || string(previousItem.process) !== processId || !array(before.data.cores).some((core) => string(core.id) === string(previousItem.core)))) {
+      throw new EditorClientError("validation", "The item must belong to the requested process and core.");
+    }
+    const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
+    let response: NativeEnvelope<unknown>;
+    try {
+      response = await api.post<unknown>(itemId ? "/processEdit/itemPatch" : "/processEdit/patch", { ...known, patch });
+    } catch (error) {
+      if (error instanceof EditorClientError && error.kind === "upstream" && error.code === "403") throw error;
+      throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
+        "Update failed or its outcome is uncertain. Inspect the known process before repeating it.", "update_outcome_unknown", known);
+    }
+    const receipt = object(response.data);
+    if (!receipt || receipt.process_id !== processId || receipt.updated !== true || receipt.calculated !== false || (itemId && receipt.item_id !== itemId)) {
+      throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", known);
+    }
+    let after: CommandResult;
+    try { after = await showProcess(processId); }
+    catch (error) {
+      throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
+    }
+    const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
+    const matches = updated && Object.entries(patch).every(([key, value]) => key === "val"
+      ? Number(updated[key]) === Number(value) : updated[key] === value);
+    if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
+      throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
+    }
+    return { text: `Updated and read back process '${processId}'${itemId ? ` item '${itemId}'` : ""}.`,
+      data: { process_id: processId, ...(itemId ? { item_id: itemId } : {}), updated: true, patch, readback: after.data } };
+  }
+
   async function trialCalculate(processId: string): Promise<CommandResult> {
     const before = await showProcess(processId);
     const process = object(before.data.process)!;
@@ -765,6 +805,28 @@ function buildOperations(api: BoundApi): CommandDef[] {
       },
       readOnly: false,
       run: (input) => importUpr(input),
+    }),
+    defineCommand({
+      name: "process_update",
+      description: "Modify existing draft process descriptive fields through the server atomic patch endpoint, then verify readback. Backend ACL remains authoritative.",
+      schema: { process_id: z.string().trim().min(1).max(200), patch: z.object({
+        descriptionGeneral: z.string().max(100_000).optional(),
+        productProcessDescription: z.string().max(100_000).optional(),
+        activityDescription: z.string().max(100_000).optional(),
+        descriptionTechnology: z.string().max(100_000).optional(),
+        descriptionLocation: z.string().max(100_000).optional(),
+      }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one field") },
+      readOnly: false,
+      run: (input) => updateProcess(input.process_id, input.patch),
+    }),
+    defineCommand({
+      name: "process_item_update",
+      description: "Modify quantity/description of an existing draft process item; preserve its flow, unit, reference product and background identity and verify readback.",
+      schema: { process_id: z.string().trim().min(1).max(200), item_id: z.string().trim().min(1).max(200),
+        patch: z.object({ val: z.number().finite().optional(), description: z.string().max(100_000).optional() }).strict()
+          .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field") },
+      readOnly: false,
+      run: (input) => updateProcess(input.process_id, input.patch, input.item_id),
     }),
     defineCommand({
       name: "process_trial_calculate",

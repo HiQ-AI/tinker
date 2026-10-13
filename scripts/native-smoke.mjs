@@ -80,11 +80,11 @@ const evidence = [];
 try {
   assert.equal((await run(cli, ['version'])).stdout.trim(), receipt.version);
   const catalog = await json(cli, ['list', '--json']);
-  assert.equal(catalog.length, 9);
+  assert.equal(catalog.length, 11);
   const doctor = await json(cli, ['doctor', '--offline', '--json'], { ...env, HIQ_EDITOR_API_KEY: 'synthetic-conflict' });
   assert.equal(doctor.bundle.payloadSha256, receipt.payloadSha256);
   assert.equal(requests.length, 0);
-  evidence.push('actual native version, nine-operation catalog and complete offline receipt');
+  evidence.push('actual native version, eleven-operation catalog and complete offline receipt');
   const bootstrapHome = join(scratch, 'bootstrap home 用户');
   await mkdir(bootstrapHome);
   const bootstrapEnv = fixtureEnvironment(endpoint, bootstrapHome);

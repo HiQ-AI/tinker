@@ -95,7 +95,7 @@ host directory and rejects different content rather than merging it.
 The package inventory is:
 
 - `bin/hiq-editor` and `bin/hiq-editor-mcp`: Bun 1.4.2 compiled CLI and stdio MCP,
-  sharing the existing nine operations. Windows additionally carries .exe/.cmd
+  sharing the existing eleven operations. Windows additionally carries .exe/.cmd
   entries and its small native lifecycle PowerShell helper.
 - `app/assets/hiq-editor/SKILL.md`: the professional host Skill.
 - `app/package.json`, `app/package-lock.json`: exact package identity and
