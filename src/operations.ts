@@ -808,7 +808,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         },
       };
     }
-    const created = await ensureDataItems(api.transport, missing, api.options);
+    const created = missing.length ? await ensureDataItems(api.transport, missing, api.options) : [];
     const referenceFlow = await ensureReferenceProduct(reference, document.product_category_code);
     const written = {
       draft_id: null,
