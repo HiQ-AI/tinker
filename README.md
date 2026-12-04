@@ -129,12 +129,81 @@ Conventions shared by every command:
   command's `document` or `patch`. `call <command> --stdin` takes the whole input as one JSON object.
 - **Lists** return `items`, `total` and `next_cursor`; `--cursor` reads the next page, `--all` reads every page,
   `--fields` selects item fields and `--where` keeps items whose fields equal the given values.
-- **Writes** take `--validate-only`, which runs every check and reports what would change
-  (`data.written: false`); a real write returns `data.written: true` with a readback.
+- **Writes** take `--validate-only` and report what would change without writing
+  (`data.written: false`). The checks depend on the command: `draft-save` previews
+  the client-side merge, while `draft-submit` runs the Editor's submit validation.
+  A real write returns `data.written: true`; use `draft-show` to read a saved snapshot.
 - **Errors** carry a machine `code`, every input problem in `data.issues` (JSON Pointer, code, message, `allowed`
   values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
   read-only command that shows what happened.
 - **describe** prints the input schema, output schema, error schema and a minimal example.
+
+## Complete a draft's flow
+
+In a `draft-show` snapshot, each `uprProcessData` group contains a
+`processDataList` array. For a row whose flow you have independently verified,
+write the same flow ID into both `flow` and `lciElementId`. These fields are
+stored independently: saving does not synchronize them. Submit validation reports
+`/flow` missing only when both are empty, and requires `unitGroupId` when
+`lciElementId` is present. Actual submission uses `lciElementId` to resolve the
+flow and checks its unit group; check the row's `unitId` and `unitGroupId` against
+the chosen flow. Products and byproducts require a valid product or waste flow.
+The workspace process readback copies the two fields separately and uses
+`lciElementId` to assemble flow details. A passing precheck does not guarantee a
+successful submission.
+
+`draft-save` recursively merges objects, but replaces arrays in full, including
+`uprProcessData` and `processDataList`. Preserve every group, row, ID, association
+and other field that should remain. Saving changes only the draft snapshot;
+submitting an existing workspace process reconciles the complete snapshot and
+can delete omitted groups and rows. Changing a flow can also remove existing flow
+property associations.
+
+The following Bash example requires `python3` and `vi`. Use your own draft
+and a flow ID you have verified for each target row. Use the pointers from
+`draft-submit --validate-only` to locate rows, not to infer their flows. The
+example saves the draft but does not submit it.
+
+```bash
+set -e
+umask 077
+read -r -p 'Your draft ID: ' DRAFT_ID
+WORK_DIR="$(mktemp -d)"
+SNAPSHOT="$WORK_DIR/snapshot.json"
+PATCH="$WORK_DIR/patch.json"
+hiq-editor draft-show --draft-id "$DRAFT_ID" --out-file "$SNAPSHOT" --json
+python3 -I -c '
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    snapshot = json.load(f)
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    json.dump({"uprProcessData": snapshot["data"]["uprProcessData"]}, f,
+              ensure_ascii=False, indent=2)
+    f.write("\n")
+' "$SNAPSHOT" "$PATCH"
+printf '%s\n' 'Edit the target rows and retain the complete arrays.'
+vi "$PATCH"
+VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["snapshot_version"])' "$SNAPSHOT")"
+hiq-editor draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
+  --patch "@$PATCH" --validate-only --json
+read -r -p 'After checking the full arrays and preview, type yes to save: ' CONFIRM
+if [ "$CONFIRM" != yes ]; then exit 1; fi
+hiq-editor draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
+  --patch "@$PATCH" --json
+hiq-editor draft-show --draft-id "$DRAFT_ID" --out-file "$WORK_DIR/after.json" --json
+printf 'Compare %s and %s, including version, target fields and unchanged rows.\n' "$SNAPSHOT" "$WORK_DIR/after.json"
+read -r -p 'After comparing the snapshots, press Enter for submit precheck: ' _
+hiq-editor draft-submit --draft-id "$DRAFT_ID" --validate-only --json
+```
+
+The save preview only merges locally; it does not perform submit validation.
+The final command validates the saved snapshot and reports remaining issues as
+JSON Pointers. Compare the saved snapshot with the original and confirm both
+flow fields, unchanged rows and the incremented `snapshot_version`; a workspace
+`process-show` cannot substitute for draft readback. On a version conflict, read
+again and rebuild the patch from the new snapshot. If the save outcome is unknown,
+read the draft and compare its version and fields before retrying. Actual
+`draft-submit` is a separate workspace write.
 
 ## Process document
 
