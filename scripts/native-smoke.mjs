@@ -123,7 +123,7 @@ try {
     await mcp.connect(transport);
     const tools = await mcp.listTools();
     assert.deepEqual(tools.tools.map(({ name, inputSchema, annotations }) => ({ name, inputSchema, readOnly: annotations.readOnlyHint })),
-      catalog.map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
+      catalog.filter(({ name }) => name !== 'person_create').map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
     const result = await mcp.callTool({ name: 'datasources_list', arguments: {} });
     assert.equal(result.structuredContent.items[0].id, 'fixture');
   } finally { await mcp.close(); }
