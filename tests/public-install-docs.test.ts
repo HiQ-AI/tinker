@@ -14,6 +14,8 @@ for (const scenario of [undefined, ...fields, 'startup-path-reset', 'missing-moc
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'bin'));
   await writeFile(join(root, 'INSTALL.md'), 'fixture public install guide');
+  await mkdir(join(root, 'assets/hiq-editor'), { recursive: true });
+  await writeFile(join(root, 'assets/hiq-editor/process-document.schema.json'), '{}');
   if (scenario !== 'missing-mock') await writeFile(join(root, 'bin/aws'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n', { mode: 0o755 });
   const credentials = Object.fromEntries(fields.map(field => [field, field === missing ? '' : `fixture-${field}`]));
   // Host shell startup can rewrite PATH. Rebind after startup and refuse to run
@@ -25,9 +27,10 @@ for (const scenario of [undefined, ...fields, 'startup-path-reset', 'missing-moc
   if (missing || scenario === 'missing-mock') await assert.rejects(readFile(join(root, 'calls')), { code: 'ENOENT' });
   else {
     const calls = (await readFile(join(root, 'calls'), 'utf8')).trim().split('\n');
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.equal(calls[0], 's3 cp INSTALL.md s3://fixture-DOWNLOAD_S3_BUCKET/cli/hiq-editor/install.md --content-type text/markdown --cache-control public,max-age=300 --only-show-errors');
-    assert.equal(calls[1], 'cloudfront create-invalidation --distribution-id fixture-DOWNLOAD_CF_DIST_ID --paths /cli/hiq-editor/install.md --query Invalidation.Id --output text');
+    assert.equal(calls[1], 's3 cp assets/hiq-editor/process-document.schema.json s3://fixture-DOWNLOAD_S3_BUCKET/cli/hiq-editor/schemas/process-document.schema.json --content-type application/schema+json --cache-control public,max-age=300 --only-show-errors');
+    assert.equal(calls[2], 'cloudfront create-invalidation --distribution-id fixture-DOWNLOAD_CF_DIST_ID --paths /cli/hiq-editor/install.md /cli/hiq-editor/schemas/process-document.schema.json --query Invalidation.Id --output text');
   }
 });
 test('documentation refresh has a fixed reviewed source and no package or artifact publishing', () => {

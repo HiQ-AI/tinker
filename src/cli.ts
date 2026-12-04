@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import yargs from "yargs";
 import type { ArgumentsCamelCase } from "yargs";
-import { commandCatalog, executeCommand } from "./commands.js";
+import { commandCatalog, errorSchema, executeCommand } from "./commands.js";
 import { loadConfig } from "./config.js";
 import { registerDomainCommands, commandAlias, type CatalogCommand } from "./commandOptions.js";
 import { EditorClientError, exitCodeFor } from "./types.js";
@@ -28,6 +28,7 @@ function catalog(): CatalogCommand[] {
     name: command.name,
     description: command.description,
     inputSchema: command.inputSchema,
+    outputSchema: command.outputSchema,
     readOnly: command.readOnly,
   }));
 }
@@ -51,9 +52,15 @@ function runList(asJson: boolean): void {
 function runDescribe(name: string): void {
   const command = catalog().find((item) => item.name === name || commandAlias(item.name) === name);
   if (!command) throw new EditorClientError("validation", `Unknown command '${name}'.`);
+  if (jsonMode) {
+    process.stdout.write(`${JSON.stringify({ ...command, errorSchema: errorSchema() })}\n`);
+    return;
+  }
   process.stdout.write(
     `${commandAlias(command.name)} (native: ${command.name})\n${command.description ?? ""}\n\n` +
-    `Input schema:\n${JSON.stringify(command.inputSchema, null, 2)}\n`,
+    `Input schema:\n${JSON.stringify(command.inputSchema, null, 2)}\n\n` +
+    `Output schema (stdout with --json):\n${JSON.stringify(command.outputSchema, null, 2)}\n\n` +
+    `Error schema (stderr with --json):\n${JSON.stringify(errorSchema(), null, 2)}\n`,
   );
 }
 

@@ -126,7 +126,7 @@ test("api: input validation, unknown command and error kinds/codes match the CLI
     },
   });
   await assert.rejects(client.execute("nope", {}), (e: unknown) => e instanceof EditorClientError && e.kind === "validation");
-  await assert.rejects(client.uprPreflight({ file_path: "relative.xlsx", datasource: "GBA", product_category_code: "12" } as never), (e: unknown) => e instanceof EditorClientError && e.kind === "validation");
+  await assert.rejects(client.draftCreate({ file: "relative.json" }), (e: unknown) => e instanceof EditorClientError && e.kind === "validation");
   await assert.rejects(client.processShow("missing"), (e: unknown) => e instanceof EditorClientError && e.kind === "validation" && /not found or is not visible/u.test(e.message));
   await assert.rejects(client.productCategoriesSearch("steel"), (e: unknown) => e instanceof EditorClientError && e.kind === "upstream" && e.code === "E_UP");
 });
@@ -137,8 +137,8 @@ test("api: credential rules — token/apiKey exclusive, missing credential is a 
   const client = createEditorClient({ apiKey: "k" });
   assert.deepEqual(client.catalog().map((c) => c.name), [
     "datasources_list", "processes_list", "process_show", "flows_search", "product_categories_search",
-    "upr_preflight", "upr_import", "process_update", "process_item_update", "process_trial_calculate", "process_submit_review",
-    "drafts_list", "draft_show", "draft_import_upr", "draft_save", "draft_submit", "draft_delete",
+    "process_update", "process_item_update", "process_trial_calculate", "process_submit_review",
+    "drafts_list", "draft_show", "draft_create", "draft_save", "draft_submit", "draft_delete",
   ]);
 });
 

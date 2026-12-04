@@ -27,7 +27,7 @@ export interface EditorTransportOptions {
   credential: EditorCredential;
   /** Per-request timeout for ordinary calls (default 60s). */
   requestTimeoutMs?: number;
-  /** Timeout for the UPR multipart import (default 210s). */
+  /** Timeout for the draft-create upload (default 210s). */
   importTimeoutMs?: number;
   /** Host-level cancellation: aborts every in-flight and future request of this transport. */
   signal?: AbortSignal;

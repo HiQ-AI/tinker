@@ -9,18 +9,25 @@
  */
 
 import { writeFile } from "node:fs/promises";
-import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { EditorTransport, NativeEnvelope, QueryParams, RequestOptions } from "./apiClient.js";
 import { ensureDataItems, inspectDataItems } from "./dataItems.js";
 import { readBytes, requireAbsolute } from "./files.js";
 import { EditorClientError } from "./types.js";
-import { inspectUprWorkbook, type UprWorkbookIdentity } from "./workbook.js";
+import { buildDraftWorkbook, templateLocationCodes } from "./draftWorkbook.js";
+import { isOlcaProcess, mapOlcaProcess } from "./olcaProcess.js";
+import { issuesFromZod, processDocumentSchema, processName as documentProcessName, requiredMessage, validateProcessDocument,
+  type DocumentIssue, type ProcessDocument } from "./processDocument.js";
 
 const MIDDLE_FLOW_CATEGORY_UUID = "f4d1d8ab-e974-46a3-aa49-387029c473b";
 
 type JsonObject = Record<string, unknown>;
+
+interface ReferenceProduct {
+  referenceProduct: string;
+  referenceUnit: string;
+}
 
 export interface CommandResult {
   text: string;
@@ -32,6 +39,8 @@ export interface CommandDef {
   description: string;
   schema: z.ZodRawShape;
   parser: z.ZodObject;
+  described: z.ZodObject;
+  output: z.ZodType;
   readOnly: boolean;
   run: (input: Record<string, unknown>, options?: RequestOptions) => Promise<CommandResult>;
 }
@@ -40,6 +49,8 @@ function defineCommand<T extends z.ZodRawShape>(definition: {
   name: string;
   description: string;
   schema: T;
+  described?: z.ZodRawShape;
+  output: z.ZodType;
   readOnly: boolean;
   run: (input: z.infer<z.ZodObject<T>>, options?: RequestOptions) => Promise<CommandResult>;
 }): CommandDef {
@@ -47,6 +58,7 @@ function defineCommand<T extends z.ZodRawShape>(definition: {
   return {
     ...definition,
     parser,
+    described: definition.described ? z.object(definition.described).strict() : parser,
     run: (input, options) => definition.run(input as z.infer<z.ZodObject<T>>, options),
   };
 }
@@ -69,6 +81,108 @@ function integer(value: unknown): number | undefined {
   const result = Number(value);
   return Number.isSafeInteger(result) ? result : undefined;
 }
+
+const olcaProcessShape = z.object({
+  "@type": z.literal("Process"),
+  name: z.string(),
+  exchanges: z.array(z.record(z.string(), z.unknown())),
+}).passthrough().describe("openLCA JSON-LD Process (olca-schema 2); mapped fields and the fields it cannot map are reported");
+
+function outputSchemas() {
+  const text = z.string();
+  const nullableText = z.string().nullable();
+  const count = z.number().int();
+  const anyObject = z.record(z.string(), z.unknown());
+  const datasource = z.object({ id: text, name: text });
+  const processRow = z.object({
+    id: text, uuid: nullableText, name: text, reference_product: nullableText, location: nullableText,
+    status: nullableText, status_code: nullableText, calculated: z.boolean(), approval_status: z.unknown(),
+    editor_id: nullableText, editor: nullableText, changed_at: z.unknown(),
+  });
+  const processShow = z.object({
+    process: processRow, base_info: anyObject, management_info: z.unknown(), cores: z.array(anyObject),
+    items: z.array(anyObject), counts: z.object({ cores: count, items: count }), calculated: z.boolean(), submitted: z.boolean(),
+  });
+  const draft = z.object({
+    id: text, name: nullableText, process_id: nullableText, datasource_id: nullableText, reference_product: nullableText,
+    location_id: nullableText, system_model: nullableText, editor_id: nullableText, editor: nullableText,
+    snapshot_version: count.nullable(), last_operation: nullableText, saved_at: z.unknown(),
+    submitted_snapshot_version: count.nullable(), last_submit_time: z.unknown(),
+    can_submit_to_workspace: z.boolean().nullable(), submit_blocked_reason: nullableText,
+    counts: z.object({ cores: count, items: count, items_without_data_item: count }),
+  });
+  const issue = z.object({ pointer: text, message: text, allowed: z.array(text).optional() });
+  const dataItem = z.object({ id: nullableText, name: text, exists: z.boolean() });
+  const conversion = {
+    source_format: z.enum(["hiq-editor process document", "olca-schema Process"]),
+    unmapped: z.array(issue).optional().describe("olca-schema fields that have no Editor counterpart"),
+  };
+  return {
+    datasources: z.object({
+      account: z.object({ user_id: text, user_name: text, tenant_id: text }),
+      datasources: z.array(z.object({ id: text, name: text, description: nullableText, code: nullableText })),
+    }),
+    processes: z.object({
+      datasource, total: count, page: count, page_size: count, total_pages: count, processes: z.array(processRow),
+    }),
+    processShow,
+    flows: z.object({
+      total: count,
+      flows: z.array(z.object({
+        id: text, name: text, type: text, category_id: nullableText, category: nullableText, unit_id: nullableText,
+        unit: nullableText, reference_flow_property_id: nullableText, synonyms: nullableText, cas: nullableText,
+      })),
+    }),
+    categories: z.object({ categories: z.array(z.object({ id: text, code: text, name: text, parent_id: nullableText })) }),
+    processUpdate: z.object({ process_id: text, item_id: text.optional(), updated: z.literal(true), patch: anyObject, readback: processShow }),
+    trialCalculate: z.object({
+      process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional(),
+    }),
+    submitReview: z.object({
+      process_id: text, process_name: text.optional(), submitted: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional(),
+    }),
+    draftsList: z.object({
+      datasource: datasource.optional(), total: count, page: count, page_size: count, total_pages: count, drafts: z.array(draft),
+    }),
+    draftShow: z.object({ draft, out_file: text.optional(), data: anyObject.nullable().optional() }),
+    draftCreate: z.discriminatedUnion("written", [
+      z.object({
+        written: z.literal(false), ...conversion, process_name: text, datasource,
+        reference_flow_id: nullableText, data_items: z.array(dataItem), data_items_missing: z.array(text), exchanges: count,
+        document: anyObject.optional().describe("The process document mapped from an olca-schema Process"),
+      }),
+      z.object({
+        written: z.literal(true), ...conversion, draft_id: text, snapshot_version: count.nullable(), draft, process_name: text, datasource,
+        reference_flow_id: text, reference_flow_created: z.boolean(), data_items_created: z.array(text),
+        readback: z.object({
+          all_match: z.boolean(), matched: count, extra_rows: count,
+          rows: z.array(z.object({
+            index: count, data_item: text, category: text, value: z.number(), unit: text,
+            draft: z.object({ data_item: nullableText, element_id: nullableText, value: z.unknown(), unit: nullableText, category_id: nullableText }).nullable(),
+            matches: z.boolean(), differences: z.array(text),
+          })),
+        }),
+      }),
+    ]),
+    draftSave: z.object({ draft, draft_id: text, snapshot_version: count.nullable(), saved_sections: z.array(text) }),
+    draftSubmit: z.object({
+      draft, draft_id: text, process_id: text, process_created: z.boolean(), snapshot_version: count.nullable(),
+      submitted_snapshot_version: count.nullable(),
+    }),
+    draftDelete: z.object({ draft_id: text, name: nullableText, deleted: z.literal(true), workspace_process_id: nullableText }),
+  };
+}
+
+const errorEnvelope = z.object({
+  ok: z.literal(false),
+  kind: z.enum(["config", "validation", "upstream", "transport", "unknown"]),
+  code: z.string().nullable(),
+  message: z.string(),
+  data: z.object({
+    issues: z.array(z.object({ pointer: z.string(), message: z.string(), allowed: z.array(z.string()).optional() })).optional()
+      .describe("Every input problem at once; pointer is a JSON Pointer into the command input or the process document"),
+  }).passthrough().optional(),
+});
 
 /** Transport + per-call request options, as seen by the operation bodies. */
 interface BoundApi {
@@ -348,18 +462,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   async function assertCompatibleReferenceFlow(
     flow: JsonObject,
-    workbook: UprWorkbookIdentity,
+    reference: ReferenceProduct,
   ): Promise<void> {
     if (string(flow.type) !== "PRODUCT_FLOW") {
       throw new EditorClientError(
         "validation",
-        `Existing flow '${workbook.referenceProduct}' has type '${string(flow.type)}', not PRODUCT_FLOW.`,
+        `Existing flow '${reference.referenceProduct}' has type '${string(flow.type)}', not PRODUCT_FLOW.`,
       );
     }
-    if (string(flow.unit) !== workbook.referenceUnit) {
+    if (string(flow.unit) !== reference.referenceUnit) {
       throw new EditorClientError(
         "validation",
-        `Existing reference flow '${workbook.referenceProduct}' uses unit '${string(flow.unit)}', workbook uses '${workbook.referenceUnit}'.`,
+        `Existing reference flow '${reference.referenceProduct}' uses unit '${string(flow.unit)}', the document uses '${reference.referenceUnit}'.`,
       );
     }
     const response = await api.get<unknown>("/basicInfo/flow/manage/attribute/list", {
@@ -369,41 +483,41 @@ function buildOperations(api: BoundApi): CommandDef[] {
     if (references.length !== 1) {
       throw new EditorClientError(
         "validation",
-        `Existing reference flow '${workbook.referenceProduct}' does not have exactly one reference flow property.`,
+        `Existing reference flow '${reference.referenceProduct}' does not have exactly one reference flow property.`,
       );
     }
-    const reference = references[0]!;
-    if (string(reference.unitName) !== workbook.referenceUnit || Number(reference.val) !== 1) {
+    const property = references[0]!;
+    if (string(property.unitName) !== reference.referenceUnit || Number(property.val) !== 1) {
       throw new EditorClientError(
         "validation",
-        `Existing reference flow '${workbook.referenceProduct}' has an incompatible reference property.`,
+        `Existing reference flow '${reference.referenceProduct}' has an incompatible reference property.`,
       );
     }
   }
 
-  async function findReferenceProduct(workbook: UprWorkbookIdentity): Promise<JsonObject | undefined> {
+  async function findReferenceProduct(reference: ReferenceProduct): Promise<JsonObject | undefined> {
     const found = await searchFlows({
-      keyword: workbook.referenceProduct,
+      keyword: reference.referenceProduct,
       flow_type: "PRODUCT_FLOW",
       limit: 100,
     });
-    const exact = array(found.data.flows).filter((row) => string(row.name) === workbook.referenceProduct);
+    const exact = array(found.data.flows).filter((row) => string(row.name) === reference.referenceProduct);
     if (exact.length > 1) {
-      throw new EditorClientError("upstream", `Multiple PRODUCT_FLOW rows have the exact name '${workbook.referenceProduct}'.`);
+      throw new EditorClientError("upstream", `Multiple PRODUCT_FLOW rows have the exact name '${reference.referenceProduct}'.`);
     }
     return exact[0];
   }
 
   async function ensureReferenceProduct(
-    workbook: UprWorkbookIdentity,
+    reference: ReferenceProduct,
     categoryCode: string,
   ): Promise<{ flowId: string; created: boolean }> {
-    const plan = await referenceProductPlan(workbook, categoryCode);
+    const plan = await referenceProductPlan(reference, categoryCode);
     if (plan.existing) return { flowId: string(plan.existing.id), created: false };
     const category = plan.category!;
     const property = plan.property!;
     const body = {
-      name: workbook.referenceProduct,
+      name: reference.referenceProduct,
       variableName: "",
       category: string(category.id),
       middleCategoryId: "",
@@ -411,7 +525,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       cas: "",
       unitId: string(property.unitId),
       synonyms: "",
-      description: "Created by hiq-editor UPR import.",
+      description: "Created by hiq-editor draft-create.",
       flowType: "2",
       attributeInfos: [{
         flowName: string(property.name ?? property.flowName),
@@ -420,7 +534,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         val: 1,
         variable: "",
         flowUnit: string(property.unitId),
-        unitName: workbook.referenceUnit,
+        unitName: reference.referenceUnit,
         description: "",
         isReferenceFlowProperty: true,
       }],
@@ -428,29 +542,29 @@ function buildOperations(api: BoundApi): CommandDef[] {
     try {
       await api.post<unknown>("/basicInfo/flow/manage/add", body);
     } catch (error) {
-      const winner = await findReferenceProduct(workbook);
+      const winner = await findReferenceProduct(reference);
       if (!winner) throw error;
-      await assertCompatibleReferenceFlow(winner, workbook);
+      await assertCompatibleReferenceFlow(winner, reference);
       return { flowId: string(winner.id), created: false };
     }
-    const created = await findReferenceProduct(workbook);
+    const created = await findReferenceProduct(reference);
     if (!created) {
-      throw new EditorClientError("upstream", `Reference flow '${workbook.referenceProduct}' was not confirmed after creation.`);
+      throw new EditorClientError("upstream", `Reference flow '${reference.referenceProduct}' was not confirmed after creation.`);
     }
-    await assertCompatibleReferenceFlow(created, workbook);
+    await assertCompatibleReferenceFlow(created, reference);
     if (string(created.category_id) !== string(category.id)) {
-      throw new EditorClientError("upstream", `Reference flow '${workbook.referenceProduct}' was created with the wrong CPC category.`);
+      throw new EditorClientError("upstream", `Reference flow '${reference.referenceProduct}' was created with the wrong CPC category.`);
     }
     return { flowId: string(created.id), created: true };
   }
 
   async function referenceProductPlan(
-    workbook: UprWorkbookIdentity,
+    reference: ReferenceProduct,
     categoryCode: string,
   ): Promise<{ existing?: JsonObject; category?: JsonObject; property?: JsonObject }> {
-    const existing = await findReferenceProduct(workbook);
+    const existing = await findReferenceProduct(reference);
     if (existing) {
-      await assertCompatibleReferenceFlow(existing, workbook);
+      await assertCompatibleReferenceFlow(existing, reference);
       return { existing };
     }
     const categoryResult = await productCategories(categoryCode, 50);
@@ -459,177 +573,219 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("validation", `CPC category code '${categoryCode}' did not resolve uniquely.`);
     }
     const propertiesResponse = await api.get<unknown>("/basicInfo/flow/manage/properties/list", {
-      name: `Flow property for ${workbook.referenceUnit}`,
+      name: `Flow property for ${reference.referenceUnit}`,
       page: 1,
       size: 100,
     });
     const properties = array(propertiesResponse.data).filter((row) =>
-      string(row.unitName) === workbook.referenceUnit
-        && string(row.name ?? row.flowName) === `Flow property for ${workbook.referenceUnit}`,
+      string(row.unitName) === reference.referenceUnit
+        && string(row.name ?? row.flowName) === `Flow property for ${reference.referenceUnit}`,
     );
     if (properties.length !== 1) {
       throw new EditorClientError(
         "validation",
-        `Reference flow property for unit '${workbook.referenceUnit}' did not resolve uniquely.`,
+        `Reference flow property for unit '${reference.referenceUnit}' did not resolve uniquely.`,
       );
     }
     return { category: categories[0]!, property: properties[0]! };
   }
 
-  interface UprPreflightInput {
-    file_path: string;
-    datasource: string;
-    product_category_code: string;
+  interface DraftCreateInput {
+    file?: string;
+    document?: JsonObject;
+    validate_only: boolean;
   }
 
-  async function prepareUprImport(input: UprPreflightInput): Promise<{
-    bytes: Buffer;
-    workbook: UprWorkbookIdentity;
-    datasource: { id: string; name: string; raw: JsonObject };
-    dataItems: Awaited<ReturnType<typeof ensureDataItems>>;
-    referenceFlow: { flowId: string; created: boolean };
-  }> {
-    const bytes = await readBytes(input.file_path);
-    const workbook = await inspectUprWorkbook(bytes);
-    const datasource = await resolveDatasource(input.datasource);
-    const dataItems = await ensureDataItems(api.transport, workbook.dataItemNames, api.options);
-    const referenceFlow = await ensureReferenceProduct(workbook, input.product_category_code);
-    return { bytes, workbook, datasource, dataItems, referenceFlow };
+  function invalidDocument(issues: DocumentIssue[], extra: JsonObject): EditorClientError {
+    const lines = issues.map((issue) => `${issue.pointer}: ${issue.message}${issue.allowed ? ` (allowed: ${issue.allowed.join(", ")})` : ""}`);
+    return new EditorClientError("validation", `Process document has ${issues.length} problem(s):\n${lines.join("\n")}`,
+      "document_invalid", { issues, ...extra });
   }
 
-  async function preflightUpr(input: UprPreflightInput): Promise<CommandResult> {
-    const bytes = await readBytes(input.file_path);
-    const workbook = await inspectUprWorkbook(bytes);
-    const [datasource, dataItems, referencePlan] = await Promise.all([
-      resolveDatasource(input.datasource),
-      inspectDataItems(api.transport, workbook.dataItemNames, api.options),
-      referenceProductPlan(workbook, input.product_category_code),
+  async function documentInput(input: DraftCreateInput): Promise<unknown> {
+    if (!input.file) return input.document;
+    const bytes = await readBytes(input.file);
+    try {
+      return JSON.parse(bytes.toString("utf8"));
+    } catch (error) {
+      throw invalidDocument([{ pointer: "/", message: `Not valid JSON: ${error instanceof Error ? error.message : String(error)}` }], {});
+    }
+  }
+
+  async function settle<T>(issues: DocumentIssue[], pointer: string, work: Promise<T>): Promise<T | undefined> {
+    try {
+      return await work;
+    } catch (error) {
+      if (!(error instanceof EditorClientError) || error.kind === "config" || error.kind === "transport") throw error;
+      issues.push({ pointer, message: error.message });
+      return undefined;
+    }
+  }
+
+  async function knownUnits(units: readonly string[]): Promise<Set<string>> {
+    const found = await Promise.all(units.map(async (unit) => {
+      const response = await api.post<unknown>("/unit/getPage", { name: unit, page: 1, size: 100 });
+      return array(response.data).some((row) => string(row.name) === unit) ? unit : undefined;
+    }));
+    return new Set(found.filter((unit): unit is string => Boolean(unit)));
+  }
+
+  async function checkDocument(input: DraftCreateInput) {
+    const raw = await documentInput(input);
+    const olca = isOlcaProcess(raw);
+    const mapped = olca ? mapOlcaProcess(raw) : undefined;
+    const candidate = mapped ? mapped.document : raw;
+    const unmapped = mapped?.unmapped ?? [];
+    const sourceFormat = olca ? "olca-schema Process" : "hiq-editor process document";
+    const conversion = olca ? { document: candidate, unmapped } : {};
+    const checked = validateProcessDocument(candidate, await templateLocationCodes());
+    if (!checked.document) throw invalidDocument(checked.issues, { source_format: sourceFormat, ...conversion });
+    const document: ProcessDocument = checked.document;
+    const referenceUnit = document.exchanges.find((row) => row.category === "产品" && row.data_item === document.basic.reference_product)!.unit;
+    const reference: ReferenceProduct = { referenceProduct: document.basic.reference_product, referenceUnit };
+    const names = [...new Set(document.exchanges.map((row) => row.data_item))];
+    const units = [...new Set(document.exchanges.map((row) => row.unit))];
+    const issues: DocumentIssue[] = [];
+    const [datasource, dataItems, referencePlan, unitsFound] = await Promise.all([
+      settle(issues, "/datasource", resolveDatasource(document.datasource)),
+      settle(issues, "/exchanges", inspectDataItems(api.transport, names, api.options)),
+      settle(issues, "/basic/reference_product", referenceProductPlan(reference, document.product_category_code)),
+      knownUnits(units),
     ]);
-    const missingDataItems = dataItems.filter((item) => !item.exists).length;
-    const referenceFlowId = referencePlan.existing ? string(referencePlan.existing.id) : null;
-    return {
-      text: [
-        "UPR read-only preflight passed; no Editor resource was created.",
-        `Name: ${workbook.processName}`,
-        `Datasource: ${datasource.name} (${datasource.id})`,
-        `Reference flow: ${referenceFlowId ?? "will be created by upr_import"}`,
-        `Data items: ${dataItems.length - missingDataItems} existing; ${missingDataItems} will be created by upr_import`,
-      ].join("\n"),
-      data: {
-        process_created: false,
-        external_writes: false,
-        workbook: {
-          process_name: workbook.processName,
-          reference_product: workbook.referenceProduct,
-          reference_unit: workbook.referenceUnit,
-          data_item_names: workbook.dataItemNames,
-        },
-        datasource: { id: datasource.id, name: datasource.name },
-        reference_flow_id: referenceFlowId,
-        reference_flow_exists: referenceFlowId !== null,
-        data_items: dataItems,
-        data_items_missing: missingDataItems,
-      },
-    };
+    document.exchanges.forEach((row, index) => {
+      if (!unitsFound.has(row.unit)) issues.push({ pointer: `/exchanges/${index}/unit`, message: `Unit '${row.unit}' is not in the Editor unit table` });
+    });
+    if (issues.length) throw invalidDocument(issues, { source_format: sourceFormat, ...conversion });
+    return { document, reference, sourceFormat, olca, unmapped, conversion, datasource: datasource!, dataItems: dataItems!, referencePlan: referencePlan! };
   }
 
-  async function importUpr(input: {
-    file_path: string;
-    datasource: string;
-    product_category_code: string;
-    need_desensitize: boolean;
-  }): Promise<CommandResult> {
-    const { bytes, workbook, datasource, dataItems, referenceFlow } = await prepareUprImport(input);
+  function readbackRows(document: ProcessDocument, data: JsonObject | undefined): { rows: JsonObject[]; matched: number; extra: number } {
+    const items = draftItems(data);
+    const rows = document.exchanges.map((input, index) => {
+      const draft = items[index];
+      const differences: string[] = [];
+      if (!draft) differences.push("row is missing in the draft");
+      else {
+        if (string(draft.materialName) !== input.data_item) differences.push(`data_item reads back as '${string(draft.materialName)}'`);
+        if (!string(draft.elementId)) differences.push("data item is not linked");
+        if (Number(draft.val) !== input.value) differences.push(`value reads back as '${String(draft.val ?? "")}'`);
+        if (string(draft.unitName) !== input.unit || !string(draft.unitId)) differences.push(`unit reads back as '${string(draft.unitName)}'`);
+        if (!string(draft.categoryId)) differences.push("category was not recognized");
+      }
+      return {
+        index,
+        data_item: input.data_item,
+        category: input.category,
+        value: input.value,
+        unit: input.unit,
+        draft: draft ? {
+          data_item: string(draft.materialName) || null,
+          element_id: string(draft.elementId) || null,
+          value: draft.val ?? null,
+          unit: string(draft.unitName) || null,
+          category_id: string(draft.categoryId) || null,
+        } : null,
+        matches: differences.length === 0,
+        differences,
+      };
+    });
+    return { rows, matched: rows.filter((row) => row.matches).length, extra: Math.max(0, items.length - document.exchanges.length) };
+  }
+
+  async function createDraft(input: DraftCreateInput): Promise<CommandResult> {
+    if (Boolean(input.file) === Boolean(input.document)) {
+      throw invalidDocument([{ pointer: "/file", message: "Pass exactly one of file and document" }], {});
+    }
+    const { document, reference, sourceFormat, olca, unmapped, conversion, datasource, dataItems, referencePlan } = await checkDocument(input);
+    const name = documentProcessName(document.basic);
+    const missing = dataItems.filter((item) => !item.exists);
+    const referenceFlowId = referencePlan.existing ? string(referencePlan.existing.id) : null;
+    if (input.validate_only) {
+      return {
+        text: [
+          "Process document is valid; nothing was written.",
+          `Name: ${name}`,
+          `Datasource: ${datasource.name} (${datasource.id})`,
+          `Reference flow: ${referenceFlowId ?? `will be created under CPC ${document.product_category_code}`}`,
+          `Data items: ${dataItems.length - missing.length} existing; ${missing.length} will be created`,
+          `Exchanges: ${document.exchanges.length}`,
+        ].join("\n"),
+        data: {
+          written: false,
+          source_format: sourceFormat,
+          process_name: name,
+          datasource: { id: datasource.id, name: datasource.name },
+          reference_flow_id: referenceFlowId,
+          data_items: dataItems,
+          data_items_missing: missing.map((item) => item.name),
+          exchanges: document.exchanges.length,
+          ...conversion,
+        },
+      };
+    }
+    const workbook = await buildDraftWorkbook(document);
+    const resolvedItems = await ensureDataItems(api.transport, dataItems.map((item) => item.name), api.options);
+    const referenceFlow = await ensureReferenceProduct(reference, document.product_category_code);
+    const written = {
+      draft_id: null,
+      data_items_created: resolvedItems.filter((item) => item.created).map((item) => item.name),
+      reference_flow_id: referenceFlow.flowId,
+      reference_flow_created: referenceFlow.created,
+    };
     const form = new FormData();
-    form.set("file", new File([new Uint8Array(bytes)], basename(input.file_path), {
+    form.set("dataAttribution", datasource.id);
+    form.set("file", new File([new Uint8Array(workbook)], "process.xlsx", {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }));
-    let response: NativeEnvelope<Record<string, unknown>>;
+    let response: NativeEnvelope<unknown>;
     try {
-      response = await api.postMultipart<Record<string, unknown>>(
-        `/process/excelImportUpr/${encodeURIComponent(datasource.id)}/0`,
-        form,
-        { needDesensitize: input.need_desensitize },
-      );
+      response = await api.postMultipart<unknown>("/processDraft/import", form);
     } catch (error) {
       if (error instanceof EditorClientError && error.kind === "config") throw error;
-      // A business error envelope may follow writes or an unconfirmed rollback.
-      // Its HTTP 200 status makes the transport classify it as validation; that
-      // classification is not proof that the import did not save a process.
-      const kind = error instanceof EditorClientError
-        ? error.kind === "validation" ? "upstream" : error.kind
-        : "transport";
-      throw new EditorClientError(kind,
-        `UPR import outcome is unknown: ${error instanceof Error ? error.message : String(error)}. The server may have saved a process. Do not repeat upr_import; verify the backend outcome before another write.`,
-        "import_outcome_unknown", { process_id: null,
-          ...(error instanceof EditorClientError ? { upstream_kind: error.kind, ...(error.code ? { upstream_code: error.code } : {}) } : {}) });
+      throw new EditorClientError(error instanceof EditorClientError ? error.kind : "transport",
+        `The Editor did not confirm a draft: ${error instanceof Error ? error.message : String(error)}. Run drafts-list --keyword '${document.basic.product}'; when it lists no new draft, fix the document and run draft-create again.`,
+        error instanceof EditorClientError && error.code ? error.code : "draft_create_outcome_unknown", written);
     }
-    const importResult = object(response.data);
-    const processId = typeof importResult?.processId === "string" ? importResult.processId.trim() : "";
-    if (!processId) {
-      throw new EditorClientError(
-        "upstream",
-        "UPR import returned success without returning data.processId as a valid string; its outcome cannot be verified. Do not repeat upr_import; verify the backend outcome before another write.",
-        "import_result_missing",
-        { process_id: null },
-      );
-    }
-    // This is Dataset's UprImportResult, not a best-effort collection of aliases
-    // or defaults that can turn unknown metadata into created=false/no sensitivity.
-    const receipt = z.object({
-      processId: z.string().trim().min(1), processName: z.string().trim().min(1),
-      created: z.boolean(), hasSensitive: z.boolean(),
-      items: z.array(z.object({ fieldName: z.string(), original: z.string(), desensitized: z.string(), strategy: z.string() })),
-    }).safeParse(importResult);
-    if (!receipt.success) {
+    const draftId = string(object(object(response.data)?.metadata)?.id);
+    if (!draftId) {
       throw new EditorClientError("upstream",
-        `UPR import returned processId '${processId}' with an invalid UprImportResult. Do not repeat upr_import; use process_show for this ID and verify the deployed backend contract.`,
-        "import_contract_mismatch", { process_id: processId });
+        `The Editor answered without a draft id. Run drafts-list --keyword '${document.basic.product}' before creating it again.`,
+        "draft_create_result_missing", written);
     }
-    let detail: CommandResult;
-    try { detail = await showProcess(processId); }
-    catch (error) {
+    let record: JsonObject;
+    try {
+      record = await findDraft(draftId);
+    } catch (error) {
       throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
-        `UPR import returned processId '${processId}', but readback failed: ${error instanceof Error ? error.message : String(error)}. Do not repeat upr_import; use process_show for this ID to verify its current state.`,
-        "import_readback_pending", { process_id: processId });
+        `Draft '${draftId}' was created but could not be read back: ${error instanceof Error ? error.message : String(error)}. Use draft-show for this id.`,
+        "draft_create_readback_pending", { ...written, draft_id: draftId });
     }
-    const readbackItems = array(detail.data.items);
-    const unresolved = workbook.dataItemNames.filter((name) => !readbackItems.some((item) =>
-      string(item.elementName ?? item.name) === name && string(item.elementId),
-    ));
-    if (unresolved.length) {
-      throw new EditorClientError(
-        "upstream",
-        `UPR import readback is missing data-item identity for process '${processId}': ${unresolved.join(", ")}. Do not repeat upr_import; use process_show for this ID to investigate.`,
-        "data_item_readback_missing",
-        { process_id: processId },
-      );
-    }
-    const dataItemsCreated = dataItems.filter((item) => item.created).length;
+    const summary = draftSummary(record);
+    const readback = readbackRows(document, object(record.data));
+    const allMatch = readback.matched === document.exchanges.length && readback.extra === 0;
     return {
       text: [
-        "UPR import completed and read back.",
-        `ID: ${processId}`,
-        `Name: ${workbook.processName}`,
-        `Datasource: ${datasource.name} (${datasource.id})`,
+        `Draft created: ${draftId}; the workspace was not changed.`,
+        draftLine(summary),
         `Reference flow: ${referenceFlow.flowId}${referenceFlow.created ? " (created)" : " (reused)"}`,
-        `Data items: ${dataItems.length} resolved (${dataItemsCreated} created)`,
-        `Cores: ${String(object(detail.data.counts)?.cores ?? 0)}`,
-        `Items: ${String(object(detail.data.counts)?.items ?? 0)}`,
+        `Data items created: ${written.data_items_created.length}`,
+        allMatch
+          ? `Readback: all ${document.exchanges.length} exchanges match.`
+          : `Readback: ${readback.matched}/${document.exchanges.length} exchanges match${readback.extra ? `, ${readback.extra} extra rows` : ""}; see data.readback.`,
       ].join("\n"),
       data: {
-        process_id: processId,
-        process_name: receipt.data.processName,
-        created: receipt.data.created,
-        has_sensitive: receipt.data.hasSensitive,
-        sensitive_items: receipt.data.items,
+        written: true,
+        draft_id: draftId,
+        snapshot_version: summary.snapshot_version,
+        draft: summary,
+        source_format: sourceFormat,
+        process_name: name,
         datasource: { id: datasource.id, name: datasource.name },
-        reference_product: workbook.referenceProduct,
         reference_flow_id: referenceFlow.flowId,
         reference_flow_created: referenceFlow.created,
-        data_items: dataItems,
-        data_items_created: dataItemsCreated,
-        readback: detail.data,
+        data_items_created: written.data_items_created,
+        readback: { all_match: allMatch, matched: readback.matched, extra_rows: readback.extra, rows: readback.rows },
+        ...(olca ? { unmapped } : {}),
       },
     };
   }
@@ -855,50 +1011,6 @@ function buildOperations(api: BoundApi): CommandDef[] {
     };
   }
 
-  async function importDraftUpr(input: UprPreflightInput): Promise<CommandResult> {
-    const { bytes, workbook, datasource, dataItems, referenceFlow } = await prepareUprImport(input);
-    const form = new FormData();
-    form.set("dataAttribution", datasource.id);
-    form.set("file", new File([new Uint8Array(bytes)], basename(input.file_path), {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }));
-    let response: NativeEnvelope<unknown>;
-    try {
-      response = await api.postMultipart<unknown>("/processDraft/import", form);
-    } catch (error) {
-      writeOutcomeUnknown(error, "draft_import_outcome_unknown",
-        "Draft import outcome is unknown. Check drafts_list before importing again", { draft_id: null });
-    }
-    const record = object(response.data);
-    const summary = record ? draftSummary(record) : undefined;
-    if (!record || !summary?.id || summary.last_operation !== "SAVE") {
-      throw new EditorClientError("upstream",
-        "Draft import returned success without a saved draft record. Check drafts_list before importing again.",
-        "draft_import_result_missing", { draft_id: summary?.id || null });
-    }
-    const dataItemsCreated = dataItems.filter((item) => item.created).length;
-    return {
-      text: [
-        "UPR workbook imported into the draft box; the workspace was not changed.",
-        draftLine(summary),
-        `Datasource: ${datasource.name} (${datasource.id})`,
-        `Reference flow: ${referenceFlow.flowId}${referenceFlow.created ? " (created)" : " (reused)"}`,
-        `Data items: ${dataItems.length} resolved (${dataItemsCreated} created)`,
-      ].join("\n"),
-      data: {
-        draft: summary,
-        draft_id: summary.id,
-        snapshot_version: summary.snapshot_version,
-        workbook_process_name: workbook.processName,
-        datasource: { id: datasource.id, name: datasource.name },
-        reference_flow_id: referenceFlow.flowId,
-        reference_flow_created: referenceFlow.created,
-        data_items: dataItems,
-        data_items_created: dataItemsCreated,
-      },
-    };
-  }
-
   async function saveDraft(draftId: string, patch: JsonObject, requestedVersion?: number): Promise<CommandResult> {
     const current = await findDraft(draftId);
     const version = currentVersion(current, requestedVersion);
@@ -976,11 +1088,14 @@ function buildOperations(api: BoundApi): CommandDef[] {
   const snapshotVersion = z.number().int().min(1).optional();
   const draftSection = z.record(z.string(), z.unknown());
 
+  const out = outputSchemas();
+
   const defs: CommandDef[] = [
     defineCommand({
       name: "datasources_list",
       description: "List Editor datasources available to the authenticated account.",
       schema: {},
+      output: out.datasources,
       readOnly: true,
       run: () => listDatasources(),
     }),
@@ -995,6 +1110,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         page_size: z.number().int().min(1).max(100).default(20),
         scope: z.enum(["mine", "tenant"]).default("mine"),
       },
+      output: out.processes,
       readOnly: true,
       run: (input) => listProcesses(input),
     }),
@@ -1002,6 +1118,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "process_show",
       description: "Aggregate process basics, management metadata, cores and items into one readback.",
       schema: { process_id: z.string().trim().min(1).max(200) },
+      output: out.processShow,
       readOnly: true,
       run: (input) => showProcess(input.process_id),
     }),
@@ -1015,6 +1132,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         unit_group_id: optionalText,
         limit: z.number().int().min(1).max(200).default(50),
       },
+      output: out.flows,
       readOnly: true,
       run: (input) => searchFlows(input),
     }),
@@ -1025,31 +1143,9 @@ function buildOperations(api: BoundApi): CommandDef[] {
         keyword: z.string().trim().min(1).max(120),
         limit: z.number().int().min(1).max(50).default(20),
       },
+      output: out.categories,
       readOnly: true,
       run: (input) => productCategories(input.keyword, input.limit),
-    }),
-    defineCommand({
-      name: "upr_preflight",
-      description: "Inspect one UPR workbook and resolve its datasource, data items and reference flow without creating a dataset process.",
-      schema: {
-        file_path: z.string().trim().min(1).max(4_096),
-        datasource: z.string().trim().min(1).max(200),
-        product_category_code: z.string().regex(/^\d{1,5}$/u),
-      },
-      readOnly: true,
-      run: (input) => preflightUpr(input),
-    }),
-    defineCommand({
-      name: "upr_import",
-      description: "Inspect, preflight, import and read back one official UPR workbook.",
-      schema: {
-        file_path: z.string().trim().min(1).max(4_096),
-        datasource: z.string().trim().min(1).max(200),
-        product_category_code: z.string().regex(/^\d{1,5}$/u),
-        need_desensitize: z.boolean().default(false),
-      },
-      readOnly: false,
-      run: (input) => importUpr(input),
     }),
     defineCommand({
       name: "process_update",
@@ -1061,6 +1157,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         descriptionTechnology: z.string().max(100_000).optional(),
         descriptionLocation: z.string().max(100_000).optional(),
       }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one field") },
+      output: out.processUpdate,
       readOnly: false,
       run: (input) => updateProcess(input.process_id, input.patch),
     }),
@@ -1070,6 +1167,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       schema: { process_id: z.string().trim().min(1).max(200), item_id: z.string().trim().min(1).max(200),
         patch: z.object({ val: z.number().finite().optional(), description: z.string().max(100_000).optional() }).strict()
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field") },
+      output: out.processUpdate,
       readOnly: false,
       run: (input) => updateProcess(input.process_id, input.patch, input.item_id),
     }),
@@ -1077,6 +1175,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "process_trial_calculate",
       description: "Preflight, trial-calculate and confirm one Editor process.",
       schema: { process_id: z.string().trim().min(1).max(200) },
+      output: out.trialCalculate,
       readOnly: false,
       run: (input) => trialCalculate(input.process_id),
     }),
@@ -1084,6 +1183,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "process_submit_review",
       description: "Verify calculation, submit one process for review and confirm its workflow state.",
       schema: { process_id: z.string().trim().min(1).max(200) },
+      output: out.submitReview,
       readOnly: false,
       run: (input) => submitReview(input.process_id),
     }),
@@ -1097,6 +1197,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         page: z.number().int().min(1).default(1),
         page_size: z.number().int().min(1).max(100).default(20),
       },
+      output: out.draftsList,
       readOnly: true,
       run: (input) => listDrafts(input),
     }),
@@ -1104,19 +1205,28 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "draft_show",
       description: "Read one draft's metadata and complete snapshot (basicInformation, modelingAndValidation, managementInformation, uprProcessData). With out_file, write {draft_id, snapshot_version, data} to that absolute path instead of returning data.",
       schema: { draft_id: draftIdSchema, out_file: z.string().trim().min(1).max(4_096).optional() },
+      output: out.draftShow,
       readOnly: true,
       run: (input) => showDraft(input.draft_id, input.out_file),
     }),
     defineCommand({
-      name: "draft_import_upr",
-      description: "Resolve data items and the reference flow like upr_import, then parse one UPR workbook into a new draft without writing the workspace.",
+      name: "draft_create",
+      description: "Create one draft-box draft from a structured process document (or an openLCA JSON-LD Process mapped to it). Validates every field locally and checks the datasource, data items, reference flow, CPC code and units read-only, returning all problems at once with JSON Pointers and allowed values. With validate_only nothing is written; otherwise missing data items and the reference flow are created, the draft is saved and every exchange is read back. The workspace is not changed.",
       schema: {
-        file_path: z.string().trim().min(1).max(4_096),
-        datasource: z.string().trim().min(1).max(200),
-        product_category_code: z.string().regex(/^\d{1,5}$/u),
+        file: z.string().trim().min(1).max(4_096).optional(),
+        document: z.record(z.string(), z.unknown()).optional(),
+        validate_only: z.boolean().default(false),
       },
+      described: {
+        file: z.string().trim().min(1).max(4_096).optional()
+          .describe("Absolute path of a JSON file holding the process document or an olca-schema Process; the CLI also takes --stdin"),
+        document: z.union([processDocumentSchema, olcaProcessShape]).optional()
+          .describe("The document itself, instead of file"),
+        validate_only: z.boolean().default(false).describe("Validate and run read-only Editor checks; write nothing"),
+      },
+      output: out.draftCreate,
       readOnly: false,
-      run: (input) => importDraftUpr(input),
+      run: (input) => createDraft(input),
     }),
     defineCommand({
       name: "draft_save",
@@ -1131,6 +1241,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
           uprProcessData: z.array(draftSection).optional(),
         }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one section"),
       },
+      output: out.draftSave,
       readOnly: false,
       run: (input) => saveDraft(input.draft_id, input.patch, input.snapshot_version),
     }),
@@ -1138,6 +1249,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "draft_submit",
       description: "Validate the draft's current snapshot and write it to the workspace, creating or updating its associated process; returns process_id.",
       schema: { draft_id: draftIdSchema, snapshot_version: snapshotVersion },
+      output: out.draftSubmit,
       readOnly: false,
       run: (input) => submitDraft(input.draft_id, input.snapshot_version),
     }),
@@ -1145,6 +1257,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "draft_delete",
       description: "Delete one of the current account's drafts and confirm it no longer lists; an associated workspace process is kept.",
       schema: { draft_id: draftIdSchema },
+      output: out.draftDelete,
       readOnly: false,
       run: (input) => deleteDraft(input.draft_id),
     }),
@@ -1168,16 +1281,26 @@ export interface CommandContract {
   name: string;
   description: string;
   inputSchema: JsonObject;
+  outputSchema: JsonObject;
   readOnly: boolean;
+}
+
+function jsonSchema(schema: z.ZodType, io: "input" | "output"): JsonObject {
+  return z.toJSONSchema(schema, { target: "draft-7", io, unrepresentable: "any" }) as JsonObject;
 }
 
 export function commandCatalog(): CommandContract[] {
   return STATIC_DEFS.map((command) => ({
     name: command.name,
     description: command.description,
-    inputSchema: z.toJSONSchema(command.parser, { target: "draft-7", io: "input" }) as JsonObject,
+    inputSchema: jsonSchema(command.described, "input"),
+    outputSchema: jsonSchema(z.object({ ok: z.literal(true), command: z.literal(command.name), text: z.string(), data: command.output }), "output"),
     readOnly: command.readOnly,
   }));
+}
+
+export function errorSchema(): JsonObject {
+  return jsonSchema(errorEnvelope, "output");
 }
 
 export const COMMAND_NAMES: readonly string[] = STATIC_DEFS.map((command) => command.name);
@@ -1194,12 +1317,11 @@ export function createEditorOperations(transport: EditorTransport): EditorOperat
     async execute(name, rawInput, options) {
       const contract = STATIC_DEFS.find((command) => command.name === name);
       if (!contract) throw new EditorClientError("validation", `Unknown Editor command '${name}'.`);
-      const parsed = contract.parser.safeParse(rawInput, {
-        error: (issue) => issue.input === undefined ? "Required" : undefined,
-      });
+      const parsed = contract.parser.safeParse(rawInput, { error: requiredMessage });
       if (!parsed.success) {
-        const details = parsed.error.issues.map((issue) => `${issue.path.join(".") || "<root>"}: ${issue.message}`).join("; ");
-        throw new EditorClientError("validation", `Invalid arguments for '${name}': ${details}`);
+        const issues = issuesFromZod(parsed.error.issues);
+        const details = issues.map((issue) => `${issue.pointer}: ${issue.message}${issue.allowed ? ` (allowed: ${issue.allowed.join(", ")})` : ""}`).join("; ");
+        throw new EditorClientError("validation", `Invalid arguments for '${name}': ${details}`, "invalid_arguments", { issues });
       }
       const bound = buildOperations(bindApi(transport, options)).find((command) => command.name === name)!;
       return bound.run(parsed.data, options);

@@ -1,5 +1,5 @@
 /** Complete native distribution and its owned command/Skill registrations.
- * User configuration, credentials and workbooks live outside managed versions.
+ * User configuration, credentials and user files live outside managed versions.
  * This follows LCA's native bundle/current-pointer pattern without its Java,
  * Node migration or previous-version lifecycle.
  */
@@ -23,6 +23,7 @@ const packageDirectory = standalone
       try { return realpathSync(app); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return app; throw error; } })()
   : fileURLToPath(new URL("..", import.meta.url));
 export const bundleDirectory = standalone ? dirname(packageDirectory) : packageDirectory;
+export const assetDirectory = join(packageDirectory, "assets");
 export const supportedPlatforms = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"] as const;
 export const installationAgent = z.enum(["auto", "codex", "claude-code", "workbuddy", "both", "all", "none"]);
 export type InstallationAgent = z.infer<typeof installationAgent>;
@@ -375,7 +376,7 @@ export async function uninstall(options: InstallationOptions = {}) {
     if (await entry(join(root, "current"))) await unlink(join(root, "current"));
     const removed = await removeBundles(bundles);
     return { uninstalled: true, root, removed: [...owned.map(item => item.path), ...removed], preserved,
-      preservedUserState: "Credentials, endpoint configuration, workbooks, custom Skills/commands and legacy program backups" };
+      preservedUserState: "Credentials, endpoint configuration, user files, custom Skills/commands and legacy program backups" };
   });
 }
 async function release(options: ReleaseOptions) {

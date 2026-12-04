@@ -10,13 +10,25 @@ import { loadConfig } from "./config.js";
 import { createEditorOperations, type CommandResult, type EditorOperations } from "./operations.js";
 import { EditorClientError } from "./types.js";
 
-export { commandCatalog, COMMAND_NAMES, type CommandContract, type CommandResult } from "./operations.js";
+export { commandCatalog, errorSchema, COMMAND_NAMES, type CommandContract, type CommandResult } from "./operations.js";
 
 let cached: { key: string; transport: EditorTransport; operations: EditorOperations } | undefined;
 
+const missingCredential = () => Promise.reject(new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `hiq-editor login`."));
+
+const withoutCredential = createEditorOperations({
+  apiUrl: "",
+  ssoUserInfoUrl: "",
+  credentialKind: "access-token",
+  identity: missingCredential,
+  get: missingCredential,
+  post: missingCredential,
+  postMultipart: missingCredential,
+});
+
 function defaultOperations(): EditorOperations {
   const config = loadConfig();
-  if (!config.credential) throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `hiq-editor login`.");
+  if (!config.credential) return withoutCredential;
   const key = `${config.credential.kind}:${config.credential.value}:${config.apiUrl}:${config.ssoUserInfoUrl}`;
   if (!cached || cached.key !== key) {
     const transport = createEditorTransport({

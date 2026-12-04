@@ -126,6 +126,7 @@ try {
     await mkdir(path.join(bundle, 'app'), { recursive: true });
     for (const file of ['package.json', 'package-lock.json']) await copyFile(path.join(root, file), path.join(bundle, 'app', file));
     await cp(path.join(root, 'assets/hiq-editor'), path.join(bundle, 'app/assets/hiq-editor'), { recursive: true });
+    await cp(path.join(root, 'assets/templates'), path.join(bundle, 'app/assets/templates'), { recursive: true });
     for (const file of ['LICENSE', 'NOTICE', 'INSTALL.md']) await copyFile(path.join(root, file), path.join(bundle, file));
     await copyFile(path.join(root, 'scripts', win ? 'install.ps1' : 'install.sh'), path.join(bundle, win ? 'install.ps1' : 'install.sh'));
     await cp(notices, path.join(bundle, 'licenses'), { recursive: true });

@@ -1,6 +1,6 @@
 ---
 name: hiq-editor
-description: Help a human preflight an official UPR workbook, select the authenticated Editor datasource, stage and fill a dataset in the Editor draft box across several saves, import or submit it into the workspace and read back the process, trial-calculate it, and submit it for review after explicit user confirmation through the HiQ Editor CLI or its matching stdio MCP tools.
+description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI or its stdio MCP tools - write a JSON process document (or bring an openLCA JSON-LD Process), validate it, create a draft-box draft, fix and submit it to the workspace, trial-calculate it and, with explicit authorization, submit it for review.
 ---
 
 # HiQ Editor expert
@@ -48,106 +48,116 @@ damaged configuration and malformed backend data are failures to resolve.
 | `process-show` | `process_show` | Read process basics, metadata, cores and items |
 | `flows-search` | `flows_search` | Search verified flow IDs, types and units |
 | `product-categories-search` | `product_categories_search` | Search tenant CPC category codes |
-| `upr-preflight` | `upr_preflight` | Inspect a local UPR workbook and resolve references, without creating resources |
-| `upr-import` | `upr_import` | Upload/import, then read back the backend-issued process ID |
+| `drafts-list` | `drafts_list` | Read the current account's draft-box drafts |
+| `draft-show` | `draft_show` | Read one draft's metadata and complete snapshot |
+| `draft-create` | `draft_create` | Validate a process document and create a new draft from it |
+| `draft-save` | `draft_save` | Merge a partial patch into the draft and save it without validation |
+| `draft-submit` | `draft_submit` | Validate the draft and write it to the workspace; returns `process_id` |
+| `draft-delete` | `draft_delete` | Delete one of the current account's drafts |
 | `process-update` | `process_update` | Edit existing draft descriptive fields and verify readback |
 | `process-item-update` | `process_item_update` | Edit existing draft item quantity/description and verify readback |
 | `process-trial-calculate` | `process_trial_calculate` | Write trial calculation results and confirm them |
 | `process-submit-review` | `process_submit_review` | Write review submission and confirm workflow state |
-| `drafts-list` | `drafts_list` | Read the current account's draft-box drafts |
-| `draft-show` | `draft_show` | Read one draft's metadata and complete snapshot |
-| `draft-import-upr` | `draft_import_upr` | Parse a UPR workbook into a new draft; the workspace is not written |
-| `draft-save` | `draft_save` | Merge a partial patch into the draft and save it without validation |
-| `draft-submit` | `draft_submit` | Validate the draft and write it to the workspace; returns `process_id` |
-| `draft-delete` | `draft_delete` | Delete one of the current account's drafts |
 
-Use `--json` for machine-readable CLI results. For structured inputs,
-`hiq-editor call COMMAND --stdin --json` reads one JSON object. Use native
-quoting for paths containing spaces or non-ASCII characters. On Windows use
-PowerShell `& 'FULL\PATH\hiq-editor.cmd' COMMAND` and check `$LASTEXITCODE`;
-on macOS/Linux check the shell exit status. Never wrap business parameters in
-environment variables to bypass schema validation.
+`hiq-editor describe COMMAND --json` gives the command's `inputSchema`,
+`outputSchema` and `errorSchema`; read it instead of guessing fields. Use
+`--json` for every call: success is one envelope on stdout
+(`{ok, command, text, data}`), failure one on stderr (`{ok:false, kind, code,
+message, data}`) with exit code 2 config, 3 validation, 4 upstream, 5 transport.
+Structured inputs go in a file or through `--stdin` (`draft-create --stdin`,
+`call COMMAND --stdin`). Never wrap business parameters in environment
+variables to bypass schema validation.
 
-## Work from a UPR workbook to review submission
+## Put a dataset into the Editor
 
-1. Establish the user-approved account/organization, target datasource and
-   official UPR workbook. Search for and use a verified CPC category code.
-2. Run `upr-preflight` and explain missing references, units and other blockers.
-   Preflight creates no business resources. Resolve blockers using supported
-   inputs; do not fabricate a successful import or patch the backend manually.
-3. Before `upr-import`, explain that workbook contents will be uploaded and
-   missing data items/reference flows may be created. Confirm the intended
-   file and target with the user when the current request does not already
-   authorize that import. Import is a series of writes, not one atomic
-   cross-request transaction. Use only the process ID in the authority's
-   response and inspect the actual readback.
-4. Trial calculation also writes. Use the user's authorization for the
-   intended process, run `process-trial-calculate`, and explain actual results
-   and remaining issues from the backend response.
-5. **Require explicit user authorization before `process-submit-review`**, naming
-   the process and target organization/datasource. Review submission can send
-   notifications. It does not approve or publish the dataset. Use the confirmed
-   backend workflow state as evidence; never infer it from chat text.
+1. Establish the account (`doctor`), the target datasource
+   (`datasources-list`) and the reference product's CPC code
+   (`product-categories-search`).
+2. Write the process document: one JSON file that follows
+   [process-document.schema.json](process-document.schema.json) beside this
+   Skill (add `"$schema": "https://download.hiq.earth/cli/hiq-editor/schemas/process-document.schema.json"`
+   for editor support).
+   - `basic` and `modeling` carry the Editor's basic information and modeling
+     and validation fields. Enumerated fields accept only the listed values.
+     `lci_method` is the system model the dataset was modeled with
+     (`CUT_OFF`, `APOS`, `EN_15804`, `CONSEQUENTIAL`, `CONSEQUENTIAL_LONG`);
+     choose it from the modeling approach, never by default.
+   - `exchanges` has one row per input or output: `data_item`, `category`,
+     `value` (a number, per reference-product output, without unit) and `unit`
+     (an Editor unit name). Emissions are expressed by category (大气排放,
+     水体排放, 土壤排放); there is no direction field.
+   - `basic.reference_product` equals the `data_item` of one 产品 row.
+   - An openLCA JSON-LD Process can be passed instead. `draft-create` maps what
+     it can, returns the mapped document in `data.document`, and lists every
+     source field it could not map in `data.unmapped`. Save `data.document`,
+     complete it, and continue with that process document.
+3. `draft-create --file ABS_PATH --validate-only --json`. It writes nothing and
+   returns every problem at once in `data.issues`: a JSON Pointer to the field,
+   the message and, for enumerated fields, `allowed`. It also checks the
+   datasource, unknown units, duplicate data-item names, the reference flow and
+   CPC code against the Editor. Fix all listed problems and validate again
+   until it passes. `data.data_items_missing` lists data items that will be
+   created.
+4. `draft-create --file ABS_PATH --json` creates missing data items and the
+   reference flow, saves a new draft and reads it back. Keep `data.draft_id`.
+   `data.readback.rows` compares each exchange with the draft; every row with
+   `matches: false` names its `differences`. Fix those in the draft (step 5)
+   before submitting.
+   If the command fails after validation, `data` keeps what was already
+   written (`data_items_created`, `reference_flow_id`) and `draft_id` is null.
+   Run `drafts-list --keyword PRODUCT --json`: no new draft means nothing was
+   saved — fix the cause from the message and run `draft-create` again; the
+   created data items and reference flow are reused. Never create the same
+   dataset twice without that check.
+5. Fill or correct the draft with `draft-show` and `draft-save` (below).
+6. `draft-submit` writes the workspace process and returns `process_id`. Then
+   `process-show`, `process-trial-calculate` and, only with explicit
+   authorization naming the process, `process-submit-review`.
 
-If the current task already explicitly authorizes the import or calculation
-and its file/account/organization/target have not changed, continue without
-asking the user again. Review submission requires authorization that explicitly
+If the current task already explicitly authorizes the write or calculation
+and its account/organization/target have not changed, continue without
+asking again. Review submission requires authorization that explicitly
 includes submitting that process for review; a general request to prepare a
-dataset does not imply it. Once that explicit authorization exists and the
-target remains unchanged, do not ask for the same confirmation again.
+dataset does not imply it. Review submission can send notifications. It does
+not approve or publish the dataset.
 
 When a write's response or readback is incomplete, state exactly what is known
-and what remains uncertain. Do not retry imports automatically, guess
-`processId` from names/timestamps/list differences, switch endpoints, accept
-multiple guessed DTO fields or treat a malformed response as no data.
-Retain the original workbook and known receipt for authorized investigation.
-An incomplete readback error retains `data.process_id` when the backend returned
-one; use `process-show` for that ID. A success DTO alone does not establish
-durable database commit, and a missing ID must never be reconstructed by guessing.
-The candidate's backend DTO/import-receipt deployment is not yet verified;
-native installation success cannot clear that integration gate.
+and what remains uncertain. Do not retry writes blindly, guess IDs from names,
+timestamps or list differences, or treat a malformed response as no data.
 
 This is the standalone HiQ Editor expert. It does not impersonate the cloud
 `dataset-build` expert, share that expert's identity/entitlement or implement
 autonomous raw-material-to-model authoring. Skill instructions guide the host;
 they do not replace execution permissions, backend ACLs or trusted receipts.
 
-## Stage a dataset in the draft box
+## Work on a draft
 
 The draft box holds unfinished datasets outside the workspace. A save is not
-validated, so a dataset can be filled over many saves and submitted once it is
-complete. It is optional: `upr-import` still creates a workspace process
-directly.
+validated, so a draft can be completed over many saves and submitted once.
 
-1. Create the draft with `draft-import-upr` (same inputs and data-item /
-   reference-flow preparation as `upr-import`). Keep the returned `draft_id`.
-2. Read it with `draft-show`. Pass `out_file` (absolute path) to get
+1. Read it with `draft-show`. Pass `out_file` (absolute path) to get
    `{draft_id, snapshot_version, data}` as a file instead of a large result.
-   `data` has four sections: `basicInformation`, `modelingAndValidation`,
-   `managementInformation` and `uprProcessData` (cores, each with its
-   `processDataList` items). Field names are the Editor's own; read them from
-   the snapshot, do not invent new ones.
-3. Save verified facts as they arrive with `draft-save`. `patch` contains only
-   the sections you change; object fields merge into the stored snapshot,
-   while arrays, including the whole `uprProcessData`, replace it. To change
-   an item, edit `uprProcessData` from the latest snapshot and send it back
-   complete. Large patches go through
-   `hiq-editor call draft_save --stdin --json`.
-4. Each save raises `snapshot_version` by one. Pass the version you read as
-   `snapshot_version`; a `snapshot_conflict` error means someone saved after
-   your read, so read again and reapply. When many sub-agents gather data for
-   one dataset, they return their findings and one coordinator saves the draft.
-5. `drafts-list` shows `items_without_data_item` per draft: items whose data
-   item was not resolved and must be fixed before submission.
-6. `draft-submit` is a workspace write. The server checks the editor form's
-   required fields and either creates a workspace process (first submission)
-   or updates the one already associated with the draft, and returns
-   `process_id`. A validation error lists the missing fields; save them and
-   submit again. The draft stays after submission; later submissions update
-   the same process. Continue with `process-show`, `process-trial-calculate`
-   and, with the user's authorization, `process-submit-review` on that
-   `process_id`.
-7. `draft-delete` removes only the draft; an associated workspace process is
+   `data` has four sections in the Editor's own field names:
+   `basicInformation`, `modelingAndValidation`, `managementInformation` and
+   `uprProcessData` (cores, each with its `processDataList` items). Read field
+   names from the snapshot; do not invent new ones.
+2. Save changes with `draft-save`. `patch` contains only the sections you
+   change; object fields merge into the stored snapshot, while arrays,
+   including the whole `uprProcessData`, replace it. To change an item, edit
+   `uprProcessData` from the latest snapshot and send it back complete
+   (`hiq-editor call draft_save --stdin --json`).
+3. Each save raises `snapshot_version` by one. Pass the version you read as
+   `snapshot_version`; `snapshot_conflict` means someone saved after your read,
+   so read again and reapply. When several sub-agents gather data for one
+   dataset, they return findings and one coordinator saves the draft.
+4. `drafts-list` shows `items_without_data_item` per draft: items whose data
+   item is not linked and must be fixed before submission.
+5. `draft-submit` checks the editor form's required fields and either creates
+   a workspace process (first submission) or updates the one already
+   associated with the draft. A validation error lists missing fields; save
+   them and submit again. The draft stays; later submissions update the same
+   process.
+6. `draft-delete` removes only the draft; an associated workspace process is
    kept.
 
 The commands act on the signed-in account's own drafts. If a save or submit
@@ -156,7 +166,8 @@ reports an unknown outcome, read the draft with `draft-show` and compare
 
 ## Edit an unsubmitted workspace process
 
-Read `process-show` first and show the intended changes. Use `process-update`
+Prefer the draft for changes. For a workspace process without a draft, read
+`process-show` first and show the intended changes. Use `process-update`
 only for descriptionGeneral, productProcessDescription, activityDescription,
 descriptionTechnology or descriptionLocation. Use `process-item-update` only
 for an existing item's val and description. Pass structured patch inputs with

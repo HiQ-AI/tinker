@@ -53,7 +53,9 @@ jobs:
           "binary-smoke/$editor_bundle/bin/hiq-editor" version
           "binary-smoke/$editor_bundle/bin/hiq-editor" doctor --offline --json
           "binary-smoke/$editor_bundle/bin/hiq-editor" --json list
-          "binary-smoke/$editor_bundle/bin/hiq-editor" --json describe upr-import
+          "binary-smoke/$editor_bundle/bin/hiq-editor" --json describe draft-create
+          status=0; echo '{}' | "binary-smoke/$editor_bundle/bin/hiq-editor" draft-create --stdin --validate-only --json || status=$?
+          test "$status" -eq 3
 
   native-reception:
     strategy:

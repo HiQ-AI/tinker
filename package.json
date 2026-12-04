@@ -1,7 +1,7 @@
 {
   "name": "@hiq-ai/hiq-editor",
-  "version": "0.13.1",
-  "description": "HiQ LCA dataset editing expert — host Agent Skill, native CLI, shared API and stdio MCP adapter.",
+  "version": "0.14.0",
+  "description": "HiQ LCA dataset editing expert for agents — structured JSON process documents, host Agent Skill, native CLI, shared API and stdio MCP adapter.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -30,10 +30,11 @@
     "LICENSE",
     "NOTICE",
     "assets/hiq-editor",
+    "assets/templates",
     "INSTALL.md"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/write-schema.mjs",
     "dev": "tsx src/server.ts",
     "test": "node tests/run-offline.mjs",
     "prepublishOnly": "npm run build",
