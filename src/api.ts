@@ -65,6 +65,21 @@ export interface FlowsSearchInput {
   limit?: number;
 }
 
+export type DraftSection = Record<string, unknown>;
+export interface DraftsListInput {
+  datasource?: string;
+  keyword?: string;
+  process_id?: string;
+  page?: number;
+  page_size?: number;
+}
+export interface DraftPatch {
+  basicInformation?: DraftSection;
+  modelingAndValidation?: DraftSection;
+  managementInformation?: DraftSection;
+  uprProcessData?: DraftSection[];
+}
+
 export interface EditorClient {
   /** SSO identity behind the credential (resolved once per client). */
   identity(): Promise<EditorIdentity>;
@@ -84,6 +99,12 @@ export interface EditorClient {
   processItemUpdate(processId: string, itemId: string, patch: { val?: number; description?: string }, options?: RequestOptions): Promise<CommandResult>;
   processTrialCalculate(processId: string, options?: RequestOptions): Promise<CommandResult>;
   processSubmitReview(processId: string, options?: RequestOptions): Promise<CommandResult>;
+  draftsList(input?: DraftsListInput, options?: RequestOptions): Promise<CommandResult>;
+  draftShow(draftId: string, outFile?: string, options?: RequestOptions): Promise<CommandResult>;
+  draftImportUpr(input: UprPreflightInput, options?: RequestOptions): Promise<CommandResult>;
+  draftSave(draftId: string, patch: DraftPatch, snapshotVersion?: number, options?: RequestOptions): Promise<CommandResult>;
+  draftSubmit(draftId: string, snapshotVersion?: number, options?: RequestOptions): Promise<CommandResult>;
+  draftDelete(draftId: string, options?: RequestOptions): Promise<CommandResult>;
 }
 
 function credentialFrom(options: EditorClientOptions): EditorCredential {
@@ -123,5 +144,11 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     processItemUpdate: (processId, itemId, patch, o) => run("process_item_update", { process_id: processId, item_id: itemId, patch }, o),
     processTrialCalculate: (processId, o) => run("process_trial_calculate", { process_id: processId }, o),
     processSubmitReview: (processId, o) => run("process_submit_review", { process_id: processId }, o),
+    draftsList: (input, o) => run("drafts_list", input ?? {}, o),
+    draftShow: (draftId, outFile, o) => run("draft_show", { draft_id: draftId, ...(outFile !== undefined ? { out_file: outFile } : {}) }, o),
+    draftImportUpr: (input, o) => run("draft_import_upr", input, o),
+    draftSave: (draftId, patch, snapshotVersion, o) => run("draft_save", { draft_id: draftId, patch, ...(snapshotVersion !== undefined ? { snapshot_version: snapshotVersion } : {}) }, o),
+    draftSubmit: (draftId, snapshotVersion, o) => run("draft_submit", { draft_id: draftId, ...(snapshotVersion !== undefined ? { snapshot_version: snapshotVersion } : {}) }, o),
+    draftDelete: (draftId, o) => run("draft_delete", { draft_id: draftId }, o),
   };
 }

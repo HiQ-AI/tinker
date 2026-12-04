@@ -182,7 +182,7 @@ test('workflows never use Actions artifact storage and preserve exact release re
   assert(releaseWorkflow.includes('TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 }}'));
   assert(releaseWorkflow.includes('Receive the exact cross-compiled publication artifacts'));
   assert(releaseWorkflow.includes("TRANSFER_ONLY: ${{ github.event_name == 'workflow_dispatch' }}"));
-  assert(releaseWorkflow.includes("  release:\n    if: github.event_name == 'push'"));
+  assert(releaseWorkflow.includes("  release:\n    if: >-\n      !cancelled() && github.event_name == 'push' &&\n      needs.binaries.result == 'success' && needs.native-reception.result == 'success'"));
   assert(releaseWorkflow.includes("github.ref == 'refs/heads/main' && !inputs.resume_first_transfer"));
   assert(releaseWorkflow.includes("needs.binaries.result == 'skipped' && needs.retained-input.result == 'success'"));
   assert(releaseWorkflow.includes('TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id || needs.retained-input.outputs.transfer_release_id }}'));

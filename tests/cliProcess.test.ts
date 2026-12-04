@@ -79,7 +79,7 @@ test("credential conflicts produce a structured error before any request; metada
     assert.equal(JSON.parse(result.stderr).kind, "config");
     assert.equal(result.stderr.includes("synthetic"), false);
     const metadata = await run(["list", "--json"], endpoint, conflict);
-    assert.equal(metadata.code, 0); assert.equal(JSON.parse(metadata.stdout).length, 11);
+    assert.equal(metadata.code, 0); assert.equal(JSON.parse(metadata.stdout).length, 17);
     assert.equal(requests, 0);
   });
 });
