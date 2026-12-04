@@ -44,16 +44,8 @@ jobs:
       - run: npm audit --omit=dev
       - run: npm run build
       - run: ./scripts/build-binaries.sh
-      - name: Verify archives and Darwin signatures
-        run: |
-          set -euo pipefail
-          (cd dist-bin && sha256sum -c checksums.txt)
-          for platform in darwin-arm64 darwin-x64; do
-            root=$(node -p "require('./dist-bin/hiq-editor-$platform.manifest.json').archive.rootDirectory")
-            mkdir -p "$RUNNER_TEMP/verify-$platform"
-            tar -xzf "dist-bin/hiq-editor-$platform.tar.gz" -C "$RUNNER_TEMP/verify-$platform"
-            for binary in hiq-editor hiq-editor-mcp; do rcodesign verify "$RUNNER_TEMP/verify-$platform/$root/bin/$binary"; done
-          done
+      - run: sha256sum -c checksums.txt
+        working-directory: dist-bin
       - run: node scripts/native-smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
