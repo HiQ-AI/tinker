@@ -1,7 +1,7 @@
 # @hiq-ai/hiq-editor
 
 HiQ Editor expert for a person or a host Agent working with the HiQ LCA Dataset Editor.
-Its physical Skill guides the existing eleven operations. The CLI calls the Editor's
+Its physical Skill guides the Editor operations, including the draft box. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
 its transport. An optional stdio MCP adapter exposes the same stable domain
 commands to third-party MCP hosts.
@@ -33,14 +33,14 @@ readback. CLI, API and MCP share one catalog and implementation.
 
 ## Install
 
-The **0.12.0 stable release** is available through HiQ Downloads. The
+The **0.13.0 stable release** is available through HiQ Downloads. The
 [installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
 describes native installation and mandatory release receipts.
 The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
 selects the default installation and upgrade version. No GitHub account or
 repository access is required to download or upgrade.
 See [INSTALL.md](INSTALL.md) for host registration, exact-version downloads and
-isolated installation. npm `latest` is 0.12.0; `next` remains the separate
+isolated installation. npm `latest` is 0.13.0; `next` remains the separate
 0.12.0-dev.1 preview.
 
 ```bash
@@ -129,9 +129,15 @@ The stable domain surface is:
 | `process-item-update` | Atomically patch an existing draft item quantity/description under the server lock, preserving its references, and verify readback. |
 | `process-trial-calculate` | Validate current process, run check + calculation, and poll readback until calculated. |
 | `process-submit-review` | Require calculated state, submit review, and confirm workflow state. |
+| `drafts-list` | List the current account's draft-box drafts with version, workspace association and item counts. |
+| `draft-show` | Read one draft's metadata and complete snapshot, or write `{draft_id, snapshot_version, data}` to `out_file`. |
+| `draft-import-upr` | Resolve data items and the reference flow like `upr-import`, then parse the workbook into a new draft through `/processDraft/import`; the workspace is not written. |
+| `draft-save` | Merge a partial patch into the latest snapshot and save it unvalidated through `/processDraft/saveOrSubmit` (`SAVE`), checking `snapshot_version`. |
+| `draft-submit` | Submit the current snapshot (`SUBMIT`): the server validates required fields, creates or updates the associated workspace process and returns its `process_id`. |
+| `draft-delete` | Soft-delete one of the current account's drafts and confirm it no longer lists. |
 
 `call <command> --stdin` is available for trusted subprocess hosts that already
-have a typed wrapper. It only accepts the eleven commands above; there is no
+have a typed wrapper. It only accepts the commands above; there is no
 arbitrary URL, SQL, or tool-name escape hatch.
 
 Before importing, `upr-import` resolves every process-row data-item name with the
@@ -198,16 +204,17 @@ API guarantees:
   multi-tenant host can hold many clients side by side.
 - **Cancellation everywhere.** Every method takes `{ signal, timeoutMs }`; the client-level `signal` aborts all in-flight
   requests (including the identity lookup) at once. Aborts and timeouts surface as `EditorClientError` of kind `transport`.
-- **Same contract as the CLI.** `execute(name, input)` / `catalog()` use the same eleven command names and zod schemas as
+- **Same contract as the CLI.** `execute(name, input)` / `catalog()` use the same command names and zod schemas as
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
 Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `productCategoriesSearch`,
-`uprPreflight`, `uprImport`, `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`, plus `identity()`.
+`uprPreflight`, `uprImport`, `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
+`draftsList`, `draftShow`, `draftImportUpr`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`.
 
 ## MCP adapter
 
-`hiq-editor-mcp` is an optional local adapter. It exposes the same eleven command
+`hiq-editor-mcp` is an optional local adapter. It exposes the same command
 schemas and calls the same local implementations. It does not connect to the
 remote `/mcp/editor` endpoint and cannot expose arbitrary server tools.
 

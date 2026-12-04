@@ -101,6 +101,12 @@ test("command catalog is explicit and agent-oriented", () => {
     "process_item_update",
     "process_trial_calculate",
     "process_submit_review",
+    "drafts_list",
+    "draft_show",
+    "draft_import_upr",
+    "draft_save",
+    "draft_submit",
+    "draft_delete",
   ]);
   assert.equal(commands.find((command) => command.name === "upr_preflight")?.readOnly, true);
   assert.equal(commands.find((command) => command.name === "upr_import")?.readOnly, false);

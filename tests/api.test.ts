@@ -138,6 +138,7 @@ test("api: credential rules — token/apiKey exclusive, missing credential is a 
   assert.deepEqual(client.catalog().map((c) => c.name), [
     "datasources_list", "processes_list", "process_show", "flows_search", "product_categories_search",
     "upr_preflight", "upr_import", "process_update", "process_item_update", "process_trial_calculate", "process_submit_review",
+    "drafts_list", "draft_show", "draft_import_upr", "draft_save", "draft_submit", "draft_delete",
   ]);
 });
 

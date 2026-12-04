@@ -2,18 +2,19 @@
  * Agent-oriented Editor domain operations built from native API calls.
  *
  * Everything here is bound to ONE EditorTransport (one credential / identity):
- * `createEditorOperations(transport)` returns the eleven operations plus the
+ * `createEditorOperations(transport)` returns the operations plus the
  * validated `execute(name, input)` entry the CLI, the MCP adapter and the
  * programmatic API (`./api`) all share. The static catalog (names, schemas,
  * readOnly flags) needs no transport.
  */
 
+import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { EditorTransport, NativeEnvelope, QueryParams, RequestOptions } from "./apiClient.js";
 import { ensureDataItems, inspectDataItems } from "./dataItems.js";
-import { readBytes } from "./files.js";
+import { readBytes, requireAbsolute } from "./files.js";
 import { EditorClientError } from "./types.js";
 import { inspectUprWorkbook, type UprWorkbookIdentity } from "./workbook.js";
 
@@ -90,7 +91,7 @@ function bindApi(transport: EditorTransport, options: RequestOptions | undefined
   };
 }
 
-/** The eleven operations, bound to one transport (and, optionally, one call's signal / timeout). */
+/** The operations, bound to one transport (and, optionally, one call's signal / timeout). */
 function buildOperations(api: BoundApi): CommandDef[] {
   async function datasourceRows(): Promise<JsonObject[]> {
     const response = await api.get<unknown>("/datasourceInfo/getTenantDatasource");
@@ -728,7 +729,252 @@ function buildOperations(api: BoundApi): CommandDef[] {
     };
   }
 
+  function draftItems(data: JsonObject | undefined): JsonObject[] {
+    return array(data?.uprProcessData).flatMap((group) => array(group.processDataList));
+  }
+
+  function draftSummary(record: JsonObject): JsonObject {
+    const meta = object(record.metadata) ?? {};
+    const data = object(record.data);
+    const items = draftItems(data);
+    return {
+      id: string(meta.id),
+      name: string(meta.name) || string(object(data?.basicInformation)?.name) || null,
+      process_id: string(meta.processId) || null,
+      datasource_id: string(meta.dataAttribution) || null,
+      reference_product: string(meta.referenceProduct) || null,
+      location_id: string(meta.locationId) || null,
+      system_model: string(meta.systemModel) || null,
+      editor_id: string(meta.editorId) || null,
+      editor: string(record.editorName) || null,
+      snapshot_version: integer(meta.snapshotVersion) ?? null,
+      last_operation: string(meta.lastOperation) || null,
+      saved_at: meta.updateTime ?? null,
+      submitted_snapshot_version: integer(meta.submittedSnapshotVersion) ?? null,
+      last_submit_time: meta.lastSubmitTime ?? null,
+      can_submit_to_workspace: record.canSubmitToWorkspace ?? null,
+      submit_blocked_reason: string(record.submitBlockedReasonCode) || null,
+      counts: {
+        cores: array(data?.uprProcessData).length,
+        items: items.length,
+        items_without_data_item: items.filter((item) => !string(item.elementId)).length,
+      },
+    };
+  }
+
+  function draftLine(summary: JsonObject): string {
+    const counts = object(summary.counts) ?? {};
+    return `[${String(summary.id)}] ${String(summary.name ?? "-")} | v${String(summary.snapshot_version ?? "-")} ${String(summary.last_operation ?? "-")} | workspace=${String(summary.process_id ?? "none")} | items=${String(counts.items ?? 0)}`;
+  }
+
+  async function queryDrafts(body: JsonObject): Promise<NativeEnvelope<unknown>> {
+    return api.post<unknown>("/processDraft/query", { scope: "MY", ...body });
+  }
+
+  async function findDraft(draftId: string): Promise<JsonObject> {
+    const rows = array((await queryDrafts({ draftId, pageNo: 1, pageSize: 1 })).data)
+      .filter((row) => string(object(row.metadata)?.id) === draftId);
+    if (rows.length !== 1) {
+      throw new EditorClientError("validation", `Draft '${draftId}' was not found among the current account's drafts.`, "draft_not_found");
+    }
+    return rows[0]!;
+  }
+
+  function currentVersion(record: JsonObject, requested: number | undefined): number {
+    const meta = object(record.metadata) ?? {};
+    const version = integer(meta.snapshotVersion);
+    if (version === undefined) {
+      throw new EditorClientError("upstream", `Draft '${string(meta.id)}' has no snapshotVersion.`, "draft_contract_mismatch");
+    }
+    if (requested !== undefined && requested !== version) {
+      throw new EditorClientError("validation",
+        `Draft '${string(meta.id)}' is at snapshot_version ${version}, not ${requested}. Read it again with draft_show and reapply the change.`,
+        "snapshot_conflict", { draft_id: string(meta.id), snapshot_version: version });
+    }
+    return version;
+  }
+
+  function mergePatch(base: unknown, patch: unknown): unknown {
+    const left = object(base);
+    const right = object(patch);
+    if (!left || !right) return patch;
+    const merged: JsonObject = { ...left };
+    for (const [key, value] of Object.entries(right)) merged[key] = mergePatch(left[key], value);
+    return merged;
+  }
+
+  function writeOutcomeUnknown(error: unknown, code: string, message: string, data: JsonObject): never {
+    if (error instanceof EditorClientError && (error.kind === "config" || error.kind === "validation")) throw error;
+    throw new EditorClientError(error instanceof EditorClientError ? error.kind : "transport",
+      `${message}: ${error instanceof Error ? error.message : String(error)}`, code, data);
+  }
+
+  async function listDrafts(input: {
+    datasource?: string;
+    keyword?: string;
+    process_id?: string;
+    page: number;
+    page_size: number;
+  }): Promise<CommandResult> {
+    const datasource = input.datasource ? await resolveDatasource(input.datasource) : undefined;
+    const response = await queryDrafts({
+      pageNo: input.page,
+      pageSize: input.page_size,
+      ...(datasource ? { dataAttribution: datasource.id } : {}),
+      ...(input.keyword ? { keyword: input.keyword } : {}),
+      ...(input.process_id ? { processId: input.process_id } : {}),
+    });
+    const drafts = array(response.data).map(draftSummary);
+    return {
+      text: drafts.length ? drafts.map(draftLine).join("\n") : "No drafts matched the query.",
+      data: {
+        ...(datasource ? { datasource: { id: datasource.id, name: datasource.name } } : {}),
+        total: integer(response.total) ?? drafts.length,
+        page: integer(response.page) ?? input.page,
+        page_size: integer(response.size) ?? input.page_size,
+        total_pages: integer(response.totalPageNum) ?? 0,
+        drafts,
+      },
+    };
+  }
+
+  async function showDraft(draftId: string, outFile?: string): Promise<CommandResult> {
+    const record = await findDraft(draftId);
+    const summary = draftSummary(record);
+    if (outFile) {
+      requireAbsolute("out_file", outFile);
+      try {
+        await writeFile(outFile, `${JSON.stringify({ draft_id: draftId, snapshot_version: summary.snapshot_version, data: record.data }, null, 2)}\n`);
+      } catch (error) {
+        throw new EditorClientError("validation", `could not write ${outFile}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return {
+      text: [draftLine(summary), ...(outFile ? [`Snapshot written to ${outFile}`] : [])].join("\n"),
+      data: { draft: summary, ...(outFile ? { out_file: outFile } : { data: record.data ?? null }) },
+    };
+  }
+
+  async function importDraftUpr(input: UprPreflightInput): Promise<CommandResult> {
+    const { bytes, workbook, datasource, dataItems, referenceFlow } = await prepareUprImport(input);
+    const form = new FormData();
+    form.set("dataAttribution", datasource.id);
+    form.set("file", new File([new Uint8Array(bytes)], basename(input.file_path), {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }));
+    let response: NativeEnvelope<unknown>;
+    try {
+      response = await api.postMultipart<unknown>("/processDraft/import", form);
+    } catch (error) {
+      writeOutcomeUnknown(error, "draft_import_outcome_unknown",
+        "Draft import outcome is unknown. Check drafts_list before importing again", { draft_id: null });
+    }
+    const record = object(response.data);
+    const summary = record ? draftSummary(record) : undefined;
+    if (!record || !summary?.id || summary.last_operation !== "SAVE") {
+      throw new EditorClientError("upstream",
+        "Draft import returned success without a saved draft record. Check drafts_list before importing again.",
+        "draft_import_result_missing", { draft_id: summary?.id || null });
+    }
+    const dataItemsCreated = dataItems.filter((item) => item.created).length;
+    return {
+      text: [
+        "UPR workbook imported into the draft box; the workspace was not changed.",
+        draftLine(summary),
+        `Datasource: ${datasource.name} (${datasource.id})`,
+        `Reference flow: ${referenceFlow.flowId}${referenceFlow.created ? " (created)" : " (reused)"}`,
+        `Data items: ${dataItems.length} resolved (${dataItemsCreated} created)`,
+      ].join("\n"),
+      data: {
+        draft: summary,
+        draft_id: summary.id,
+        snapshot_version: summary.snapshot_version,
+        workbook_process_name: workbook.processName,
+        datasource: { id: datasource.id, name: datasource.name },
+        reference_flow_id: referenceFlow.flowId,
+        reference_flow_created: referenceFlow.created,
+        data_items: dataItems,
+        data_items_created: dataItemsCreated,
+      },
+    };
+  }
+
+  async function saveDraft(draftId: string, patch: JsonObject, requestedVersion?: number): Promise<CommandResult> {
+    const current = await findDraft(draftId);
+    const version = currentVersion(current, requestedVersion);
+    const data = mergePatch(current.data ?? {}, patch);
+    let response: NativeEnvelope<unknown>;
+    try {
+      response = await api.post<unknown>("/processDraft/saveOrSubmit", { draftId, snapshotVersion: version, operation: "SAVE", data });
+    } catch (error) {
+      writeOutcomeUnknown(error, "draft_save_outcome_unknown",
+        "Draft save outcome is unknown. Read it with draft_show and compare snapshot_version before saving again", { draft_id: draftId, snapshot_version: version });
+    }
+    const summary = draftSummary(object(response.data) ?? {});
+    if (summary.id !== draftId || summary.snapshot_version !== version + 1 || summary.last_operation !== "SAVE") {
+      throw new EditorClientError("upstream", "Draft save returned an unexpected record. Read it with draft_show before saving again.",
+        "draft_save_contract_mismatch", { draft_id: draftId });
+    }
+    return {
+      text: `Saved draft '${draftId}' as snapshot_version ${String(summary.snapshot_version)}.\n${draftLine(summary)}`,
+      data: { draft: summary, draft_id: draftId, snapshot_version: summary.snapshot_version, saved_sections: Object.keys(patch) },
+    };
+  }
+
+  async function submitDraft(draftId: string, requestedVersion?: number): Promise<CommandResult> {
+    const current = await findDraft(draftId);
+    const version = currentVersion(current, requestedVersion);
+    const before = draftSummary(current);
+    if (current.canSubmitToWorkspace === false) {
+      throw new EditorClientError("validation",
+        `Draft '${draftId}' cannot be submitted now: ${String(before.submit_blocked_reason ?? "workspace dataset is locked")}.`,
+        "draft_submit_blocked", { draft_id: draftId, process_id: before.process_id });
+    }
+    let response: NativeEnvelope<unknown>;
+    try {
+      response = await api.post<unknown>("/processDraft/saveOrSubmit",
+        { draftId, snapshotVersion: version, operation: "SUBMIT", data: current.data }, { timeoutMs: 180_000 });
+    } catch (error) {
+      writeOutcomeUnknown(error, "draft_submit_outcome_unknown",
+        "Draft submission outcome is unknown. Read it with draft_show and check process_id and last_operation before submitting again", { draft_id: draftId, snapshot_version: version });
+    }
+    const summary = draftSummary(object(response.data) ?? {});
+    const processId = string(summary.process_id);
+    if (summary.id !== draftId || !processId || summary.last_operation !== "SUBMIT") {
+      throw new EditorClientError("upstream", "Draft submission returned no workspace process_id. Read it with draft_show before submitting again.",
+        "draft_submit_result_missing", { draft_id: draftId });
+    }
+    return {
+      text: `Submitted draft '${draftId}' to the workspace.\nProcess: ${processId}${before.process_id ? " (updated)" : " (created)"}\nSnapshot version: ${String(summary.snapshot_version)}`,
+      data: {
+        draft: summary,
+        draft_id: draftId,
+        process_id: processId,
+        process_created: !before.process_id,
+        snapshot_version: summary.snapshot_version,
+        submitted_snapshot_version: summary.submitted_snapshot_version,
+      },
+    };
+  }
+
+  async function deleteDraft(draftId: string): Promise<CommandResult> {
+    const summary = draftSummary(await findDraft(draftId));
+    await api.post<unknown>(`/processDraft/delete/${encodeURIComponent(draftId)}`, {});
+    const remaining = array((await queryDrafts({ draftId, pageNo: 1, pageSize: 1 })).data)
+      .filter((row) => string(object(row.metadata)?.id) === draftId);
+    if (remaining.length) {
+      throw new EditorClientError("upstream", `Draft '${draftId}' is still listed after deletion.`, "draft_delete_readback_mismatch", { draft_id: draftId });
+    }
+    return {
+      text: `Deleted draft '${draftId}' (${String(summary.name ?? "-")}); it no longer appears in the draft box.`,
+      data: { draft_id: draftId, name: summary.name, deleted: true, workspace_process_id: summary.process_id },
+    };
+  }
+
   const optionalText = z.string().trim().min(1).max(240).optional();
+  const draftIdSchema = z.string().trim().min(1).max(200);
+  const snapshotVersion = z.number().int().min(1).optional();
+  const draftSection = z.record(z.unknown());
 
   const defs: CommandDef[] = [
     defineCommand({
@@ -840,6 +1086,67 @@ function buildOperations(api: BoundApi): CommandDef[] {
       schema: { process_id: z.string().trim().min(1).max(200) },
       readOnly: false,
       run: (input) => submitReview(input.process_id),
+    }),
+    defineCommand({
+      name: "drafts_list",
+      description: "List the current account's drafts in the Editor draft box with name, version, workspace association and item counts.",
+      schema: {
+        datasource: z.string().trim().min(1).max(200).optional(),
+        keyword: optionalText,
+        process_id: optionalText,
+        page: z.number().int().min(1).default(1),
+        page_size: z.number().int().min(1).max(100).default(20),
+      },
+      readOnly: true,
+      run: (input) => listDrafts(input),
+    }),
+    defineCommand({
+      name: "draft_show",
+      description: "Read one draft's metadata and complete snapshot (basicInformation, modelingAndValidation, managementInformation, uprProcessData). With out_file, write {draft_id, snapshot_version, data} to that absolute path instead of returning data.",
+      schema: { draft_id: draftIdSchema, out_file: z.string().trim().min(1).max(4_096).optional() },
+      readOnly: true,
+      run: (input) => showDraft(input.draft_id, input.out_file),
+    }),
+    defineCommand({
+      name: "draft_import_upr",
+      description: "Resolve data items and the reference flow like upr_import, then parse one UPR workbook into a new draft without writing the workspace.",
+      schema: {
+        file_path: z.string().trim().min(1).max(4_096),
+        datasource: z.string().trim().min(1).max(200),
+        product_category_code: z.string().regex(/^\d{1,5}$/u),
+      },
+      readOnly: false,
+      run: (input) => importDraftUpr(input),
+    }),
+    defineCommand({
+      name: "draft_save",
+      description: "Merge a partial patch into the draft's latest snapshot and save it without validation. Object fields merge recursively; arrays, including uprProcessData, replace the stored value. snapshot_version, when given, must equal the current version.",
+      schema: {
+        draft_id: draftIdSchema,
+        snapshot_version: snapshotVersion,
+        patch: z.object({
+          basicInformation: draftSection.optional(),
+          modelingAndValidation: draftSection.optional(),
+          managementInformation: draftSection.optional(),
+          uprProcessData: z.array(draftSection).optional(),
+        }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one section"),
+      },
+      readOnly: false,
+      run: (input) => saveDraft(input.draft_id, input.patch, input.snapshot_version),
+    }),
+    defineCommand({
+      name: "draft_submit",
+      description: "Validate the draft's current snapshot and write it to the workspace, creating or updating its associated process; returns process_id.",
+      schema: { draft_id: draftIdSchema, snapshot_version: snapshotVersion },
+      readOnly: false,
+      run: (input) => submitDraft(input.draft_id, input.snapshot_version),
+    }),
+    defineCommand({
+      name: "draft_delete",
+      description: "Delete one of the current account's drafts and confirm it no longer lists; an associated workspace process is kept.",
+      schema: { draft_id: draftIdSchema },
+      readOnly: false,
+      run: (input) => deleteDraft(input.draft_id),
     }),
   ];
   return defs;

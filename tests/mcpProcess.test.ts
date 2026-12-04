@@ -10,7 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { commandCatalog } from "../src/commands.js";
 import { fixtureEnvironment } from "./fixtureEnvironment.mjs";
 
-test("the actual stdio MCP adapter exposes the shared eleven contracts and executes the native operation", async () => {
+test("the actual stdio MCP adapter exposes the shared contracts and executes the native operation", async () => {
   const requests: string[] = [];
   const fixture = createServer((request, response) => {
     requests.push(request.url ?? "");
