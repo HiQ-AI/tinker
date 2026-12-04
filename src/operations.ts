@@ -143,6 +143,7 @@ function outputSchemas() {
       unit: nullableText, reference_flow_property_id: nullableText, synonyms: nullableText, cas: nullableText,
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
+    sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
     processUpdate: written(
       { process_id: text, item_id: text.optional(), changes: z.array(change) },
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
@@ -1228,6 +1229,40 @@ function buildOperations(api: BoundApi): CommandDef[] {
   };
 
   const defs: CommandDef[] = [
+    defineCommand({
+      name: "sources_search",
+      description: "Search visible format sources by title and classification without modifying a draft.",
+      schema: {
+        title: z.string().trim().min(1).max(240),
+        classification: z.enum(["DATA_SET_FORMATS"]),
+        ...listShape,
+      },
+      output: out.sources,
+      readOnly: true,
+      example: { title: "ILCD", classification: "DATA_SET_FORMATS" },
+      run: (input) => paged(input, out.sources, async (page, size) => {
+        const response = await api.get<unknown>("/basicInfo/source/manage/list", {
+          title: input.title, classification: input.classification, page, size,
+        });
+        const parsed = z.object({
+          data: z.array(z.object({
+            id: z.string().min(1), title: z.string(), classification: z.string(),
+            firstAuthor: z.string().nullable().optional(), publicationType: z.string().nullable().optional(),
+          })),
+          total: z.number().int().nonnegative(),
+        }).safeParse(response);
+        if (!parsed.success) {
+          throw new EditorClientError("upstream", "Editor source response does not match the source list contract.", "source_contract_mismatch");
+        }
+        return {
+          items: parsed.data.data.map((row) => ({
+            id: row.id, title: row.title, classification: row.classification,
+            first_author: row.firstAuthor ?? null, publication_type: row.publicationType ?? null,
+          })),
+          total: parsed.data.total,
+        };
+      }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+    }),
     defineCommand({
       name: "datasources_list",
       description: "List the datasources the signed-in account can use.",

@@ -43,7 +43,7 @@ either is ambiguous.
 ## Families
 
 **Lists** — `datasources-list`, `processes-list`, `flows-search`,
-`product-categories-search`, `drafts-list`. Each returns `data.items`,
+`product-categories-search`, `sources-search`, `drafts-list`. Each returns `data.items`,
 `data.total` and `data.next_cursor`. Pass `--cursor` for the next page or
 `--all` for every page. `--fields id,name` keeps only those fields;
 `--where '{"calculated":false}'` keeps items whose fields equal those values.
@@ -104,6 +104,11 @@ needs no second confirmation.
 
 The draft box holds unfinished datasets outside the workspace. Saves are not
 validated, so a draft can be completed over many saves and submitted once.
+
+- For `managementInformation.dataSetFormatSourceId`, search with
+  `sources-search --title TITLE --classification DATA_SET_FORMATS --json`.
+  Inspect all pages and use only the source confirmed by the user; this lookup
+  does not select a candidate or modify a draft.
 
 - `draft-show` returns four sections in the Editor's own field names:
   `basicInformation`, `modelingAndValidation`, `managementInformation` and
