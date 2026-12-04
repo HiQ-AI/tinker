@@ -974,7 +974,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
   const optionalText = z.string().trim().min(1).max(240).optional();
   const draftIdSchema = z.string().trim().min(1).max(200);
   const snapshotVersion = z.number().int().min(1).optional();
-  const draftSection = z.record(z.unknown());
+  const draftSection = z.record(z.string(), z.unknown());
 
   const defs: CommandDef[] = [
     defineCommand({
