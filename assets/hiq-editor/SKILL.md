@@ -6,7 +6,8 @@ description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI o
 # HiQ Editor expert
 
 Work through the installed `hiq-editor` CLI or the matching `hiq-editor-mcp`
-tools; both run the same commands with the same inputs and results.
+tools; shared commands have the same inputs and results. `person-create` is not
+available through MCP.
 
 ## Installation and account
 

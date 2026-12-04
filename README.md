@@ -5,8 +5,8 @@ Datasets go in as structured JSON (this tool's process document, or an openLCA
 JSON-LD Process) and land in the Editor draft box. Every command publishes its
 input and output JSON Schema. Its physical Skill guides the Editor operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
-its transport. An optional stdio MCP adapter exposes the same stable domain
-commands to third-party MCP hosts.
+its transport. An optional stdio MCP adapter exposes the stable domain commands
+except `person-create` to third-party MCP hosts.
 
 ## Architecture
 
@@ -31,7 +31,8 @@ Editor native application API
 
 The host Agent owns the conversation and decides when to invoke each operation.
 `hiq-editor` owns input validation, its native API sequence and authoritative
-readback. CLI, API and MCP share one catalog and implementation.
+readback. CLI and API share a catalog and implementation; MCP exposes the same
+implementation for its subset of that catalog.
 
 ## Install
 
@@ -338,9 +339,10 @@ command's input object.
 
 ## MCP adapter
 
-`hiq-editor-mcp` is an optional local adapter. It exposes the same command
-schemas and calls the same local implementations. It does not connect to the
-remote `/mcp/editor` endpoint and cannot expose arbitrary server tools.
+`hiq-editor-mcp` is an optional local adapter. Its tools use the same command
+schemas and local implementations as the CLI, except that `person_create` is
+not exposed or callable through MCP. It does not connect to the remote
+`/mcp/editor` endpoint and cannot expose arbitrary server tools.
 
 ```json
 {
