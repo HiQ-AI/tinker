@@ -68,6 +68,8 @@ const run = (file, args, selectedEnv = env, timeout = 60_000) => new Promise((re
   const started = Date.now();
   const child = spawn(file, args, { env: selectedEnv, timeout, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
   child.stdout.on('data', data => { stdout += data; });
   child.stderr.on('data', data => { stderr += data; });
   child.once('error', reject);

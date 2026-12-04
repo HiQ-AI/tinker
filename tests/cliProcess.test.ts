@@ -17,6 +17,8 @@ async function run(args: string[], endpoint: string, apiKey = "") {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "", stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
     child.stdout.on("data", (data) => { stdout += data; });
     child.stderr.on("data", (data) => { stderr += data; });
     const code = await new Promise<number | null>((resolve, reject) => {
