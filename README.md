@@ -114,6 +114,8 @@ hiq-editor process-trial-calculate --process-id <id> --json
 hiq-editor process-submit-review --process-id <id> --json
 ```
 
+UPR preflight checks the basic-information LCI method against `CUT_OFF`, `CONSEQUENTIAL`, `CONSEQUENTIAL_LONG`, `APOS`, and `EN_15804` before any import writes. A passing preflight does not mean a dataset was created; use the import receipt and readback to establish the result. If upload or readback is uncertain, retain any known IDs and reconcile before retrying.
+
 The stable domain surface is:
 
 | Command | Aggregated behavior |
