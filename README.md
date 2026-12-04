@@ -35,7 +35,7 @@ readback. CLI, API and MCP share one catalog and implementation.
 
 ## Install
 
-The **1.0.4 stable release** is available through HiQ Downloads. The
+The **1.0.5 stable release** is available through HiQ Downloads. The
 [installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
 describes native installation and mandatory release receipts.
 The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
