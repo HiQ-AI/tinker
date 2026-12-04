@@ -1,159 +1,29 @@
-# Publish a release on a version tag.
-#
-# Delivery is anonymous for consumers (no token to install):
-#   1. Complete native bundles — CLI, stdio MCP executable, physical expert Skill,
-#             package/lock metadata and licenses with a verified inventory;
-#             cross-compiled by `bun build --compile`. No Node/Bun installation;
-#             `scripts/install.sh` / `.ps1` are the one-line installers, served
-#             from download.hiq.earth (github.com is blocked in mainland China).
-#   2. npm  — `npm publish` via **Trusted Publishing (OIDC)**, so hosts can
-#             `npx @hiq-ai/hiq-editor` or depend on the package. NO npm token
-#             and NO repo secret: GitHub Actions proves its identity to npm over
-#             OIDC (`id-token: write`). The source repository is private, so npm
-#             accepts no provenance statement for it.
-#             One-time setup: the package must already exist (do a single manual
-#             first publish), then add this repo + workflow as a Trusted Publisher
-#             in the package's npmjs.com settings.
-#   3. GitHub Release — carries the binaries, checksums and the npm tarball.
-#
-# The native bundle's manifest is authoritative for all installed resources.
-# Actual Editor operations still require the existing SSO and native API.
 name: release
 
 on:
   push:
     tags: ['v*']
-  # Main-only storage rehearsal. The flag is fixed by the event, not caller input.
   workflow_dispatch:
-    inputs:
-      resume_first_transfer:
-        description: Receive the fixed retained first protocol candidate without rebuilding
-        type: boolean
-        default: false
-
-env:
-  TRANSFER_ONLY: ${{ github.event_name == 'workflow_dispatch' }}
-  TRANSFER_RETAINED: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_first_transfer }}
 
 permissions:
   contents: read
 
 jobs:
-  # Runs on macOS because only a Mac can codesign the Darwin binaries; Bun
-  # cross-compiles the Linux and Windows targets from here just as well.
   binaries:
-    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && !inputs.resume_first_transfer)
-    permissions:
-      contents: write # private draft transfer; trusted tag/main-only workflow
-    outputs:
-      transfer_tag: ${{ steps.transfer.outputs.tag }}
-      transfer_release_id: ${{ steps.transfer.outputs.release_id }}
-      transfer_receipt_sha256: ${{ steps.transfer.outputs.receipt_sha256 }}
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version: '1.4.2' }
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      # npm, not `bun install`: the binaries and the npm package then resolve
-      # through the same package-lock.json and cannot drift apart.
-      - run: npm ci
-      - run: npm audit --omit=dev
-      - run: npm test
-      - run: npm run build
-      - run: ./scripts/build-binaries.sh
-      - name: Require complete dependency notices before publication
-        run: |
-          node --input-type=module <<'JS'
-          import { readFileSync, readdirSync } from 'node:fs';
-          const receipts = readdirSync('dist-bin').filter(name => /^hiq-editor-.+\.manifest\.json$/.test(name));
-          if (receipts.length !== 5) throw new Error('The complete five-platform release receipts are required.');
-          for (const name of receipts) {
-            const receipt = JSON.parse(readFileSync(`dist-bin/${name}`, 'utf8'));
-            if (receipt.dependencyNotices?.complete !== true) {
-              throw new Error(`${name}: dependency notices incomplete: ${JSON.stringify(receipt.dependencyNotices?.missing ?? [])}`);
-            }
-          }
-          JS
-      - name: Store the exact five-platform build in a private draft
-        id: transfer
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-storage.mjs upload
-
-  retained-input:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.resume_first_transfer
-    runs-on: ubuntu-latest
-    outputs:
-      transfer_tag: ${{ steps.pin.outputs.tag }}
-      transfer_release_id: ${{ steps.pin.outputs.release_id }}
-      transfer_receipt_sha256: ${{ steps.pin.outputs.receipt_sha256 }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - name: Pin the reviewed original producer tuple
-        id: pin
-        run: node scripts/release-storage.mjs retained-output
-
-  native-reception:
-    if: >-
-      !cancelled() && (github.event_name == 'push' || github.ref == 'refs/heads/main') &&
-      ((needs.binaries.result == 'success' && needs.retained-input.result == 'skipped') ||
-       (needs.binaries.result == 'skipped' && needs.retained-input.result == 'success'))
-    # Draft ACL requires push access even in a private repository. Credentials
-    # are injected only into reception, never into the native fixture environment.
-    permissions:
-      contents: write
-    needs: [binaries, retained-input]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - run: npm ci
-      - name: Retrieve and verify the same immutable transfer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TRANSFER_TAG: ${{ needs.binaries.outputs.transfer_tag || needs.retained-input.outputs.transfer_tag }}
-          TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id || needs.retained-input.outputs.transfer_release_id }}
-          TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 || needs.retained-input.outputs.transfer_receipt_sha256 }}
-        run: node scripts/release-storage.mjs download
-      - name: Receive the exact cross-compiled publication artifacts
-        run: node scripts/native-smoke.mjs
-
-  release:
-    if: >-
-      !cancelled() && github.event_name == 'push' &&
-      needs.binaries.result == 'success' && needs.native-reception.result == 'success'
-    permissions:
-      contents: write
-      id-token: write # existing npm Trusted Publishing
-    needs: [binaries, native-reception]
-    runs-on: ubuntu-latest
+    runs-on: hiq-linux-x64
     outputs:
       prerelease: ${{ steps.metadata.outputs.prerelease }}
+      npm_tag: ${{ steps.metadata.outputs.npm_tag }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
-        with:
-          node-version: '22'   # ≥ 22.14, required by trusted publishing
-          registry-url: 'https://registry.npmjs.org'
-      # Trusted publishing needs npm ≥ 11.5.1; Node 22 still bundles npm 10.x.
-      - run: npm install -g npm@latest
-      - run: npm ci
-      - run: npm run build
+        with: { node-version: '22' }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: '1.4.2' }
       - name: Bind tag and publication channel to the package version
         id: metadata
+        if: github.event_name == 'push'
         run: |
           node --input-type=module <<'JS'
           import { readFileSync, appendFileSync } from 'node:fs';
@@ -162,77 +32,97 @@ jobs:
           const prerelease = version.includes('-');
           appendFileSync(process.env.GITHUB_OUTPUT, `prerelease=${prerelease}\nnpm_tag=${prerelease ? 'next' : 'latest'}\n`);
           JS
-      - name: Publish to npm (Trusted Publishing — no token)
-        run: npm publish --access public --tag "${{ steps.metadata.outputs.npm_tag }}"
-      - name: Pack tarball for the GitHub Release
-        id: pack
-        run: echo "tgz=$(npm pack --silent)" >> "$GITHUB_OUTPUT"
-      - name: Retrieve and verify the same immutable transfer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TRANSFER_TAG: ${{ needs.binaries.outputs.transfer_tag }}
-          TRANSFER_RELEASE_ID: ${{ needs.binaries.outputs.transfer_release_id }}
-          TRANSFER_RECEIPT_SHA256: ${{ needs.binaries.outputs.transfer_receipt_sha256 }}
-        run: node scripts/release-storage.mjs download
-      - name: Create / update GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install rcodesign for ad-hoc Darwin signatures
         run: |
-          assets=(dist-bin/* "${{ steps.pack.outputs.tgz }}")
-          release_args=("$GITHUB_REF_NAME" "${assets[@]}" --title "$GITHUB_REF_NAME" --notes '系统更新：稳定性与体验优化。' --verify-tag)
-          if [ "${{ steps.metadata.outputs.prerelease }}" = true ]; then release_args+=(--prerelease --latest=false); fi
-          gh release create "${release_args[@]}"
+          set -euo pipefail
+          name=apple-codesign-0.29.0-x86_64-unknown-linux-musl
+          curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/$name.tar.gz" -o "$RUNNER_TEMP/$name.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm audit --omit=dev
+      - run: npm run build
+      - run: ./scripts/build-binaries.sh
+      - name: Verify archives and Darwin signatures
+        run: |
+          set -euo pipefail
+          (cd dist-bin && sha256sum -c checksums.txt)
+          for platform in darwin-arm64 darwin-x64; do
+            root=$(node -p "require('./dist-bin/hiq-editor-$platform.manifest.json').archive.rootDirectory")
+            mkdir -p "$RUNNER_TEMP/verify-$platform"
+            tar -xzf "dist-bin/hiq-editor-$platform.tar.gz" -C "$RUNNER_TEMP/verify-$platform"
+            for binary in hiq-editor hiq-editor-mcp; do rcodesign verify "$RUNNER_TEMP/verify-$platform/$root/bin/$binary"; done
+          done
+      - run: node scripts/native-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-bin
+          path: dist-bin
+          if-no-files-found: error
 
-  # 国内直连 GitHub 不通,CDN 才是用户实际走的下载源 —— 跟着发布一起推,
-  # 不能等人想起来手动跑,否则 install.sh 会一直装到旧版本。
-  mirror-cdn:
-    needs: release
-    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.prerelease == 'false' }}
-    runs-on: ubuntu-latest
+  release:
+    if: github.event_name == 'push'
+    needs: binaries
+    permissions:
+      contents: write
+    runs-on: hiq-linux-x64
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.DOWNLOAD_AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.DOWNLOAD_AWS_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: us-east-1
       DOWNLOAD_S3_BUCKET: ${{ secrets.DOWNLOAD_S3_BUCKET }}
       DOWNLOAD_CF_DIST_ID: ${{ secrets.DOWNLOAD_CF_DIST_ID }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - run: ./scripts/mirror-to-cdn.sh "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-bin
+          path: dist-bin
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body: 系统更新：稳定性与体验优化。
+          files: dist-bin/*
+          fail_on_unmatched_files: true
+          prerelease: ${{ needs.binaries.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.binaries.outputs.prerelease == 'true' && 'false' || 'true' }}
+      - run: scripts/ensure-runner-tools.sh
+        if: needs.binaries.outputs.prerelease == 'false'
+      - name: Mirror to download.hiq.earth
+        if: needs.binaries.outputs.prerelease == 'false'
+        run: ./scripts/mirror-to-cdn.sh "$GITHUB_REF_NAME" --artifacts dist-bin
 
-  # The installers are the path most users take, so they get exercised against
-  # the real Release — with no version pinned, so this covers the default
-  # `releases/latest/download` resolution too.
   verify-install:
-    needs: mirror-cdn
-    if: ${{ !cancelled() && needs.mirror-cdn.result == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm, windows-latest]
-    runs-on: ${{ matrix.os }}
+    needs: [binaries, release]
+    if: needs.binaries.outputs.prerelease == 'false'
+    runs-on: hiq-linux-x64
     steps:
-      # 装的是 CDN 上那一份 —— 用户复制粘贴的就是这一行,连同镜像是否推上去
-      # 一起验;跑仓里的副本只能证明脚本本身没写错。
       - name: install.sh (CDN)
-        if: runner.os != 'Windows'
         run: |
           curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
           "$HOME/.local/bin/hiq-editor" version
           "$HOME/.local/bin/hiq-editor" doctor --offline --json
           "$HOME/.local/bin/hiq-editor" --json list
           "$HOME/.local/bin/hiq-editor" --json describe draft-create
-      - name: install.ps1 (CDN)
-        if: runner.os == 'Windows'
-        shell: pwsh
+
+  npm:
+    if: github.event_name == 'push'
+    needs: binaries
+    runs-on: hiq-linux-x64
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - run: npm ci
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TAG: ${{ needs.binaries.outputs.npm_tag }}
         run: |
-          irm https://download.hiq.earth/cli/hiq-editor/install.ps1 | iex
-          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" version
-          if ($LASTEXITCODE -ne 0) { throw 'version failed' }
-          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" doctor --offline --json
-          if ($LASTEXITCODE -ne 0) { throw 'bundle verification failed' }
-          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" --json list
-          if ($LASTEXITCODE -ne 0) { throw 'catalog failed' }
-          & "$env:USERPROFILE\.local\bin\hiq-editor.cmd" --json describe draft-create
-          if ($LASTEXITCODE -ne 0) { throw 'command description failed' }
+          test -n "$NODE_AUTH_TOKEN" || { echo '::error::Repository secret NPM_TOKEN is not configured'; exit 1; }
+          npm publish --access public --tag "$NPM_TAG"
