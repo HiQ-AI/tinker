@@ -322,7 +322,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const kept = items.filter((row) => Object.entries(input.where ?? {}).every(([key, value]) => (row[key] ?? null) === value));
     const shown = input.fields ? kept.map((row) => Object.fromEntries(input.fields!.map((key) => [key, row[key] ?? null]))) : kept;
     return {
-      text: kept.length ? [...kept.map(line), ...(next ? [`More: --cursor ${next}`] : [])].join("\n") : "Nothing matched.",
+      text: [...(kept.length ? kept.map(line) : ["Nothing matched on this page."]), ...(next ? [`More: --cursor ${next}`] : [])].join("\n"),
       data: { ...context, total: total ?? null, next_cursor: next, items: shown },
     };
   }
@@ -822,6 +822,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
       server = await serverCreate(document, false, requestId);
     } catch (error) {
       if (error instanceof EditorClientError && error.kind === "config") throw error;
+      if (error instanceof EditorClientError && error.kind === "validation") {
+        throw new EditorClientError("validation", error.message, error.code, { ...error.data, ...written,
+          next: [`hiq-editor drafts-list --keyword ${JSON.stringify(name)} --json`, "hiq-editor draft-create --file <same file> --request-id <new id> --json"] });
+      }
       throw new EditorClientError(error instanceof EditorClientError ? error.kind : "transport",
         `The Editor did not confirm a draft: ${error instanceof Error ? error.message : String(error)}. Run the same draft-create again: request_id ${requestId} returns the draft if it was saved, or saves it once.`,
         error instanceof EditorClientError && error.code ? error.code : "draft_create_outcome_unknown",
