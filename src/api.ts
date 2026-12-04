@@ -3,7 +3,7 @@
  *
  *   import { createEditorClient } from "@hiq-ai/hiq-editor/api";
  *   const editor = createEditorClient({ token: delegatedSsoToken, signal: caseSignal });
- *   const preflight = await editor.uprPreflight({ file_path, datasource, product_category_code });
+ *   const checked = await editor.draftCreate({ document, validate_only: true });
  *
  * Guarantees the CLI cannot give a long-lived multi-tenant host:
  *   - reads NO environment variables and touches NO login store: the credential is the argument;
@@ -39,45 +39,57 @@ export interface EditorClientOptions {
   ssoUserInfoUrl?: string;
   /** Per-request timeout for ordinary calls (default 60s). */
   requestTimeoutMs?: number;
-  /** Timeout for the UPR multipart import (default 210s). */
-  importTimeoutMs?: number;
   /** Cancels every in-flight and future request of this client. */
   signal?: AbortSignal;
   /** Custom fetch (tests / instrumentation). */
   fetch?: typeof fetch;
 }
 
-export interface UprPreflightInput { file_path: string; datasource: string; product_category_code: string }
-export interface UprImportInput extends UprPreflightInput { need_desensitize?: boolean }
-export interface ProcessesListInput {
+export interface ListInput {
+  cursor?: string;
+  page_size?: number;
+  all?: boolean;
+  fields?: string[];
+  where?: Record<string, string | number | boolean | null>;
+}
+export interface WriteInput {
+  validate_only?: boolean;
+}
+export interface DraftCreateInput extends WriteInput {
+  file?: string;
+  document?: Record<string, unknown>;
+  request_id?: string;
+}
+export interface ProcessesListInput extends ListInput {
   datasource: string;
   keyword?: string;
   process_id?: string;
-  page?: number;
-  page_size?: number;
   scope?: "mine" | "tenant";
 }
-export interface FlowsSearchInput {
+export interface FlowsSearchInput extends ListInput {
   keyword?: string;
   flow_type: "ELEMENTARY_FLOW" | "PRODUCT_FLOW" | "WASTE_FLOW";
   category_id?: string;
   unit_group_id?: string;
-  limit?: number;
 }
-
-export type DraftSection = Record<string, unknown>;
-export interface DraftsListInput {
+export interface DraftsListInput extends ListInput {
   datasource?: string;
   keyword?: string;
   process_id?: string;
-  page?: number;
-  page_size?: number;
 }
+export type DraftSection = Record<string, unknown>;
 export interface DraftPatch {
   basicInformation?: DraftSection;
   modelingAndValidation?: DraftSection;
   managementInformation?: DraftSection;
   uprProcessData?: DraftSection[];
+}
+export interface ProcessPatch {
+  descriptionGeneral?: string;
+  productProcessDescription?: string;
+  activityDescription?: string;
+  descriptionTechnology?: string;
+  descriptionLocation?: string;
 }
 
 export interface EditorClient {
@@ -88,23 +100,21 @@ export interface EditorClient {
   /** Generic entry: same names / schemas as `hiq-editor call <command>`. */
   execute(name: string, input: unknown, options?: RequestOptions): Promise<CommandResult>;
 
-  datasourcesList(options?: RequestOptions): Promise<CommandResult>;
+  datasourcesList(input?: ListInput, options?: RequestOptions): Promise<CommandResult>;
   processesList(input: ProcessesListInput, options?: RequestOptions): Promise<CommandResult>;
-  processShow(processId: string, options?: RequestOptions): Promise<CommandResult>;
+  processShow(input: { process_id: string }, options?: RequestOptions): Promise<CommandResult>;
   flowsSearch(input: FlowsSearchInput, options?: RequestOptions): Promise<CommandResult>;
-  productCategoriesSearch(keyword: string, limit?: number, options?: RequestOptions): Promise<CommandResult>;
-  uprPreflight(input: UprPreflightInput, options?: RequestOptions): Promise<CommandResult>;
-  uprImport(input: UprImportInput, options?: RequestOptions): Promise<CommandResult>;
-  processUpdate(processId: string, patch: { descriptionGeneral?: string; productProcessDescription?: string; activityDescription?: string; descriptionTechnology?: string; descriptionLocation?: string }, options?: RequestOptions): Promise<CommandResult>;
-  processItemUpdate(processId: string, itemId: string, patch: { val?: number; description?: string }, options?: RequestOptions): Promise<CommandResult>;
-  processTrialCalculate(processId: string, options?: RequestOptions): Promise<CommandResult>;
-  processSubmitReview(processId: string, options?: RequestOptions): Promise<CommandResult>;
+  productCategoriesSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
+  processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  processItemUpdate(input: { process_id: string; item_id: string; patch: { val?: number; description?: string } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  processTrialCalculate(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  processSubmitReview(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftsList(input?: DraftsListInput, options?: RequestOptions): Promise<CommandResult>;
-  draftShow(draftId: string, outFile?: string, options?: RequestOptions): Promise<CommandResult>;
-  draftImportUpr(input: UprPreflightInput, options?: RequestOptions): Promise<CommandResult>;
-  draftSave(draftId: string, patch: DraftPatch, snapshotVersion?: number, options?: RequestOptions): Promise<CommandResult>;
-  draftSubmit(draftId: string, snapshotVersion?: number, options?: RequestOptions): Promise<CommandResult>;
-  draftDelete(draftId: string, options?: RequestOptions): Promise<CommandResult>;
+  draftShow(input: { draft_id: string; out_file?: string }, options?: RequestOptions): Promise<CommandResult>;
+  draftCreate(input: DraftCreateInput, options?: RequestOptions): Promise<CommandResult>;
+  draftSave(input: { draft_id: string; patch: DraftPatch; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  draftSubmit(input: { draft_id: string; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  draftDelete(input: { draft_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
 }
 
 function credentialFrom(options: EditorClientOptions): EditorCredential {
@@ -122,7 +132,6 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     ...(options.apiUrl !== undefined ? { apiUrl: options.apiUrl } : {}),
     ...(options.ssoUserInfoUrl !== undefined ? { ssoUserInfoUrl: options.ssoUserInfoUrl } : {}),
     ...(options.requestTimeoutMs !== undefined ? { requestTimeoutMs: options.requestTimeoutMs } : {}),
-    ...(options.importTimeoutMs !== undefined ? { importTimeoutMs: options.importTimeoutMs } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
@@ -133,22 +142,20 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     identity: () => transport.identity(),
     catalog: commandCatalog,
     execute: run,
-    datasourcesList: (o) => run("datasources_list", {}, o),
+    datasourcesList: (input, o) => run("datasources_list", input ?? {}, o),
     processesList: (input, o) => run("processes_list", input, o),
-    processShow: (processId, o) => run("process_show", { process_id: processId }, o),
+    processShow: (input, o) => run("process_show", input, o),
     flowsSearch: (input, o) => run("flows_search", input, o),
-    productCategoriesSearch: (keyword, limit, o) => run("product_categories_search", { keyword, ...(limit !== undefined ? { limit } : {}) }, o),
-    uprPreflight: (input, o) => run("upr_preflight", input, o),
-    uprImport: (input, o) => run("upr_import", input, o),
-    processUpdate: (processId, patch, o) => run("process_update", { process_id: processId, patch }, o),
-    processItemUpdate: (processId, itemId, patch, o) => run("process_item_update", { process_id: processId, item_id: itemId, patch }, o),
-    processTrialCalculate: (processId, o) => run("process_trial_calculate", { process_id: processId }, o),
-    processSubmitReview: (processId, o) => run("process_submit_review", { process_id: processId }, o),
+    productCategoriesSearch: (input, o) => run("product_categories_search", input, o),
+    processUpdate: (input, o) => run("process_update", input, o),
+    processItemUpdate: (input, o) => run("process_item_update", input, o),
+    processTrialCalculate: (input, o) => run("process_trial_calculate", input, o),
+    processSubmitReview: (input, o) => run("process_submit_review", input, o),
     draftsList: (input, o) => run("drafts_list", input ?? {}, o),
-    draftShow: (draftId, outFile, o) => run("draft_show", { draft_id: draftId, ...(outFile !== undefined ? { out_file: outFile } : {}) }, o),
-    draftImportUpr: (input, o) => run("draft_import_upr", input, o),
-    draftSave: (draftId, patch, snapshotVersion, o) => run("draft_save", { draft_id: draftId, patch, ...(snapshotVersion !== undefined ? { snapshot_version: snapshotVersion } : {}) }, o),
-    draftSubmit: (draftId, snapshotVersion, o) => run("draft_submit", { draft_id: draftId, ...(snapshotVersion !== undefined ? { snapshot_version: snapshotVersion } : {}) }, o),
-    draftDelete: (draftId, o) => run("draft_delete", { draft_id: draftId }, o),
+    draftShow: (input, o) => run("draft_show", input, o),
+    draftCreate: (input, o) => run("draft_create", input, o),
+    draftSave: (input, o) => run("draft_save", input, o),
+    draftSubmit: (input, o) => run("draft_submit", input, o),
+    draftDelete: (input, o) => run("draft_delete", input, o),
   };
 }

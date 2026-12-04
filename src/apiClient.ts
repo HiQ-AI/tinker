@@ -12,7 +12,6 @@ import { EditorClientError } from "./types.js";
 export const DEFAULT_API_URL = "https://x.hiqlcd.com/api/dataset";
 export const DEFAULT_SSO_USER_INFO_URL = "https://x.hiqlcd.com/api/sso/user/info/current";
 export const REQUEST_TIMEOUT_MS = 60_000;
-export const IMPORT_TIMEOUT_MS = 210_000;
 
 export interface EditorCredential {
   kind: "access-token" | "api-key";
@@ -27,8 +26,6 @@ export interface EditorTransportOptions {
   credential: EditorCredential;
   /** Per-request timeout for ordinary calls (default 60s). */
   requestTimeoutMs?: number;
-  /** Timeout for the UPR multipart import (default 210s). */
-  importTimeoutMs?: number;
   /** Host-level cancellation: aborts every in-flight and future request of this transport. */
   signal?: AbortSignal;
   /** Test seam / custom fetch; defaults to globalThis.fetch. */
@@ -72,7 +69,6 @@ export interface EditorTransport {
   identity(options?: RequestOptions): Promise<EditorIdentity>;
   get<T>(path: string, params?: QueryParams, options?: RequestOptions): Promise<NativeEnvelope<T>>;
   post<T>(path: string, body: unknown, options?: RequestOptions): Promise<NativeEnvelope<T>>;
-  postMultipart<T>(path: string, form: FormData, params?: QueryParams, options?: RequestOptions): Promise<NativeEnvelope<T>>;
 }
 
 /** Cortex task delegation JWTs wrap the real SSO credential in `sso_token`. */
@@ -153,7 +149,6 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
   const ssoUserInfoUrl = options.ssoUserInfoUrl?.trim() || DEFAULT_SSO_USER_INFO_URL;
   const credential = options.credential;
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
-  const importTimeoutMs = options.importTimeoutMs ?? IMPORT_TIMEOUT_MS;
   const doFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const token = unwrapSsoToken(credential.value);
   let identityPromise: Promise<EditorIdentity> | undefined;
@@ -257,6 +252,5 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }, opts?.timeoutMs ?? requestTimeoutMs, opts?.signal),
-    postMultipart: (path, form, params, opts) => request(pathWithQuery(path, params), { method: "POST", body: form }, opts?.timeoutMs ?? importTimeoutMs, opts?.signal),
   };
 }

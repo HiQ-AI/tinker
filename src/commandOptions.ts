@@ -1,4 +1,6 @@
 /** Generate yargs subcommands from the same command schemas used by call/MCP. */
+import { readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import type { Argv, Options } from "yargs";
 
 import { EditorClientError } from "./types.js";
@@ -7,7 +9,9 @@ export interface CatalogCommand {
   name: string;
   description?: string;
   inputSchema?: unknown;
+  outputSchema?: unknown;
   readOnly?: boolean;
+  example?: unknown;
 }
 
 /** `process_trial_calculate` becomes `process-trial-calculate`. */
@@ -53,10 +57,14 @@ export function schemaToOptions(schema: unknown): PropSpec[] {
       opt.type = "number";
     } else if (type === "boolean") {
       opt.type = "boolean";
-    } else if (type === "object" || type === "array") {
+    } else if (type === "array" && (p?.items as Record<string, unknown> | undefined)?.type === "string") {
+      opt.type = "array";
+      opt.string = true;
+      opt.coerce = (values: string[]) => values.flatMap((value) => value.split(",")).map((value) => value.trim()).filter(Boolean);
+    } else if (type === "object" || type === "array" || (!type && (p?.anyOf || p?.oneOf))) {
       opt.type = "string";
       json = true;
-      opt.describe = [opt.describe, "(JSON)"].filter(Boolean).join(" ");
+      opt.describe = [opt.describe, "(JSON, or @/absolute/path.json)"].filter(Boolean).join(" ");
     } else {
       opt.type = "string";
       if (Array.isArray(p?.enum)) {
@@ -69,10 +77,19 @@ export function schemaToOptions(schema: unknown): PropSpec[] {
 }
 
 function parseJsonFlag(flag: string, value: string): unknown {
+  if (value.startsWith("@")) {
+    const path = value.slice(1);
+    if (!isAbsolute(path)) throw new EditorClientError("validation", `--${flag} @file needs an absolute path, got '${path}'.`, "invalid_arguments");
+    try {
+      value = readFileSync(path, "utf-8");
+    } catch (e) {
+      throw new EditorClientError("validation", `--${flag}: cannot read ${path}: ${String(e)}`, "invalid_arguments");
+    }
+  }
   try {
     return JSON.parse(value);
   } catch (e) {
-    throw new EditorClientError("validation", `--${flag} must be valid JSON: ${String(e)}`);
+    throw new EditorClientError("validation", `--${flag} must be valid JSON: ${String(e)}`, "invalid_arguments");
   }
 }
 
@@ -88,6 +105,7 @@ export function registerDomainCommands(
     const alias = taken.has(commandAlias(t.name)) ? t.name : commandAlias(t.name);
     taken.add(alias);
     const specs = schemaToOptions(t.inputSchema);
+    const stdinProp = specs.find((sp) => sp.json && (sp.prop === "document" || sp.prop === "patch"))?.prop;
     y = y.command(
       alias,
       firstSentence(t.description),
@@ -99,11 +117,17 @@ export function registerDomainCommands(
         for (const sp of specs) {
           yy = yy.option(sp.flag, sp.opt);
         }
+        if (stdinProp) {
+          yy = yy.option("stdin", { type: "boolean", default: false, describe: `Read --${commandAlias(stdinProp)} JSON from stdin.` });
+        }
         return yy;
       },
       async (argv) => {
         try {
           const args: Record<string, unknown> = {};
+          if (stdinProp && (argv as Record<string, unknown>).stdin === true) {
+            args[stdinProp] = parseJsonFlag("stdin", readFileSync(0, "utf-8"));
+          }
           for (const sp of specs) {
             const v = (argv as Record<string, unknown>)[sp.flag];
             if (v === undefined) continue;

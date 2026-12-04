@@ -68,6 +68,8 @@ const run = (file, args, selectedEnv = env, timeout = 60_000) => new Promise((re
   const started = Date.now();
   const child = spawn(file, args, { env: selectedEnv, timeout, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
   child.stdout.on('data', data => { stdout += data; });
   child.stderr.on('data', data => { stderr += data; });
   child.once('error', reject);
@@ -80,7 +82,7 @@ const evidence = [];
 try {
   assert.equal((await run(cli, ['version'])).stdout.trim(), receipt.version);
   const catalog = await json(cli, ['list', '--json']);
-  assert.equal(catalog.length, 17);
+  assert.equal(catalog.length, 15);
   const doctor = await json(cli, ['doctor', '--offline', '--json'], { ...env, HIQ_EDITOR_API_KEY: 'synthetic-conflict' });
   assert.equal(doctor.bundle.payloadSha256, receipt.payloadSha256);
   assert.equal(requests.length, 0);
@@ -123,7 +125,7 @@ try {
     assert.deepEqual(tools.tools.map(({ name, inputSchema, annotations }) => ({ name, inputSchema, readOnly: annotations.readOnlyHint })),
       catalog.map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
     const result = await mcp.callTool({ name: 'datasources_list', arguments: {} });
-    assert.equal(result.structuredContent.datasources[0].id, 'fixture');
+    assert.equal(result.structuredContent.items[0].id, 'fixture');
   } finally { await mcp.close(); }
   evidence.push('actual compiled stdio MCP contracts and read-only operation against localhost synthetic SSO/Dataset');
   const upgradeArgs = ['upgrade', '--source', endpoint, '--target-version', receipt.version, '--install-root', runtime, '--json'];

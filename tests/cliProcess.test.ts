@@ -17,6 +17,8 @@ async function run(args: string[], endpoint: string, apiKey = "") {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "", stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
     child.stdout.on("data", (data) => { stdout += data; });
     child.stderr.on("data", (data) => { stderr += data; });
     const code = await new Promise<number | null>((resolve, reject) => {
@@ -79,7 +81,7 @@ test("credential conflicts produce a structured error before any request; metada
     assert.equal(JSON.parse(result.stderr).kind, "config");
     assert.equal(result.stderr.includes("synthetic"), false);
     const metadata = await run(["list", "--json"], endpoint, conflict);
-    assert.equal(metadata.code, 0); assert.equal(JSON.parse(metadata.stdout).length, 17);
+    assert.equal(metadata.code, 0); assert.equal(JSON.parse(metadata.stdout).length, 15);
     assert.equal(requests, 0);
   });
 });

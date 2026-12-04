@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import yargs from "yargs";
 import type { ArgumentsCamelCase } from "yargs";
-import { commandCatalog, executeCommand } from "./commands.js";
+import { commandCatalog, errorSchema, executeCommand } from "./commands.js";
 import { loadConfig } from "./config.js";
 import { registerDomainCommands, commandAlias, type CatalogCommand } from "./commandOptions.js";
 import { EditorClientError, exitCodeFor } from "./types.js";
@@ -19,7 +19,8 @@ function emitError(error: unknown): never {
     : { kind: "unknown", code: null, message: error instanceof Error ? error.message : String(error) };
   process.stderr.write(jsonMode
     ? `${JSON.stringify({ ok: false, ...normalized })}\n`
-    : `[${normalized.kind}${normalized.code ? `:${normalized.code}` : ""}] ${normalized.message}\n`);
+    : `[${normalized.kind}${normalized.code ? `:${normalized.code}` : ""}] ${normalized.message}\n${
+      error instanceof EditorClientError && Array.isArray(error.data?.next) ? error.data.next.map((line) => `next: ${String(line)}\n`).join("") : ""}`);
   process.exit(code);
 }
 
@@ -28,7 +29,9 @@ function catalog(): CatalogCommand[] {
     name: command.name,
     description: command.description,
     inputSchema: command.inputSchema,
+    outputSchema: command.outputSchema,
     readOnly: command.readOnly,
+    example: command.example,
   }));
 }
 
@@ -51,9 +54,16 @@ function runList(asJson: boolean): void {
 function runDescribe(name: string): void {
   const command = catalog().find((item) => item.name === name || commandAlias(item.name) === name);
   if (!command) throw new EditorClientError("validation", `Unknown command '${name}'.`);
+  if (jsonMode) {
+    process.stdout.write(`${JSON.stringify({ ...command, errorSchema: errorSchema() })}\n`);
+    return;
+  }
   process.stdout.write(
     `${commandAlias(command.name)} (native: ${command.name})\n${command.description ?? ""}\n\n` +
-    `Input schema:\n${JSON.stringify(command.inputSchema, null, 2)}\n`,
+    `Example input:\n${JSON.stringify(command.example)}\n\n` +
+    `Input schema:\n${JSON.stringify(command.inputSchema, null, 2)}\n\n` +
+    `Output schema (stdout with --json):\n${JSON.stringify(command.outputSchema, null, 2)}\n\n` +
+    `Error schema (stderr with --json):\n${JSON.stringify(errorSchema(), null, 2)}\n`,
   );
 }
 
@@ -88,7 +98,7 @@ async function runDoctor(offline = false): Promise<void> {
   try {
     const result = await executeCommand("datasources_list", {});
     identity = result.data.account as Record<string, unknown>;
-    datasources = Array.isArray(result.data.datasources) ? result.data.datasources.length : 0;
+    datasources = Array.isArray(result.data.items) ? result.data.items.length : 0;
   } catch (failure) {
     cause = failure;
     error = failure instanceof Error ? failure.message : String(failure);

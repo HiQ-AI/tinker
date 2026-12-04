@@ -1,10 +1,10 @@
 # Install the HiQ Editor expert
 
 The standalone distribution is a **complete native package**, not a resource-free
-single file. The `0.13.1` stable release is available through
+single file. The `1.0.0` stable release is available through
 [HiQ Downloads](https://download.hiq.earth/cli/hiq-editor/latest/latest.json).
 Install and upgrade use this public download service by default; neither
-requires access to the private source repository. npm `latest` is `0.13.1`;
+requires access to the private source repository. npm `latest` is `1.0.0`;
 `next` remains the separate `0.12.0-dev.1` preview.
 
 macOS/Linux installation uses:
@@ -35,19 +35,19 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-Use the archive and matching platform receipt below for `0.13.1`, or pass
-`--version 0.13.1` to the shell installer (`-Version 0.13.1` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/checksums.txt)
+Use the archive and matching platform receipt below for `1.0.0`, or pass
+`--version 1.0.0` to the shell installer (`-Version 1.0.0` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
 its SHA-256 and byte length before extracting.
 
 | Platform | Complete archive | Release receipt |
 | --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.13.1/hiq-editor-win32-x64.manifest.json) |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
@@ -85,7 +85,7 @@ Supply the same `--install-root` for a custom runtime root. Install, uninstall
 and installation status also accept `--directory` for a custom command directory;
 upgrade retains existing registration paths. Upgrade replaces the current complete version and removes verified
 obsolete owned payloads. Uninstall removes owned commands, host registrations
-and complete versions; it leaves credentials, configuration, workbooks, custom
+and complete versions; it leaves credentials, configuration, user files, custom
 commands/Skills and legacy program backups. Changed files inside a managed
 version cause a verification error and are preserved. No previous-version
 ledger, credential migration, shell edits or hidden runtime fallback is used.
@@ -97,7 +97,9 @@ The package inventory is:
 - `bin/hiq-editor` and `bin/hiq-editor-mcp`: Bun 1.4.2 compiled CLI and stdio MCP,
   sharing the same Editor operations. Windows additionally carries .exe/.cmd
   entries and its small native lifecycle PowerShell helper.
-- `app/assets/hiq-editor/SKILL.md`: the professional host Skill.
+- `app/assets/hiq-editor/SKILL.md` and `process-document.schema.json`: the
+  host Skill and the JSON Schema of the process document it teaches; host Skill
+  registrations link to this directory, so `upgrade` updates both with the program.
 - `app/package.json`, `app/package-lock.json`: exact package identity and
   dependency provenance, without an installed npm dependency tree.
 - `LICENSE`, `NOTICE`, `licenses/**`, `LICENSES.json`: project and compiled
@@ -110,10 +112,10 @@ the Bun/JavaScriptCore runtime, `RELINK.md`, archive release manifests and
 checksums. Those inputs are not installed runtime dependencies.
 The native package needs no system Node/Bun/npm, Java, Chromium or internal
 model credential. It contains no Editor backend, SSO server, customer database,
-credential or user workbook.
+credential or user file.
 
-UPR inspection uses ExcelJS 4.4.0's ordinary Workbook through its official bare
-entry. Unused streaming readers/writers and their `unzipper`, `binary` and
+`draft-create` encodes the validated document with ExcelJS 4.4.0's ordinary
+Workbook through its official bare entry. Unused streaming readers/writers and their `unzipper`, `binary` and
 `buffers` dependencies are excluded from the actual native compilation graph.
 The npm installation tree still includes those upstream dependencies. Native
 notice assembly follows the exact compiler inputs and fails if any compiled

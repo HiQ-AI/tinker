@@ -40,8 +40,8 @@ test("api: two clients with different tokens resolve different identities and ne
   const [ra, rb] = await Promise.all([a.datasourcesList(), b.datasourcesList()]);
   assert.equal((ra.data.account as { user_id: string }).user_id, "user-of-tok-a");
   assert.equal((rb.data.account as { user_id: string }).user_id, "user-of-tok-b");
-  assert.deepEqual((ra.data.datasources as { id: string }[])[0]?.id, "ds-user-of-tok-a");
-  assert.deepEqual((rb.data.datasources as { id: string }[])[0]?.id, "ds-user-of-tok-b");
+  assert.deepEqual((ra.data.items as { id: string }[])[0]?.id, "ds-user-of-tok-a");
+  assert.deepEqual((rb.data.items as { id: string }[])[0]?.id, "ds-user-of-tok-b");
   // identity resolved once per client even across two more calls
   await Promise.all([a.datasourcesList(), b.datasourcesList()]);
   assert.deepEqual(seenAuth.sort(), ["tok-a", "tok-b"]);
@@ -90,7 +90,7 @@ test("api: client-level signal aborts in-flight requests as a transport error; p
       init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
     }),
   });
-  const pending2 = client2.processShow("p-1", { signal: perCall.signal });
+  const pending2 = client2.processShow({ process_id: "p-1" }, { signal: perCall.signal });
   perCall.abort();
   await assert.rejects(pending2, (error: unknown) => error instanceof EditorClientError && error.kind === "transport");
 });
@@ -108,7 +108,7 @@ test("api: per-call timeout wins over the client default", async () => {
       }),
     });
     const started = Date.now();
-    await assert.rejects(client.datasourcesList({ timeoutMs: 50 }), (error: unknown) => error instanceof EditorClientError && error.kind === "transport");
+    await assert.rejects(client.datasourcesList({}, { timeoutMs: 50 }), (error: unknown) => error instanceof EditorClientError && error.kind === "transport");
     assert.ok(Date.now() - started < 5_000);
   } finally {
     clearTimeout(keepAlive);
@@ -126,9 +126,9 @@ test("api: input validation, unknown command and error kinds/codes match the CLI
     },
   });
   await assert.rejects(client.execute("nope", {}), (e: unknown) => e instanceof EditorClientError && e.kind === "validation");
-  await assert.rejects(client.uprPreflight({ file_path: "relative.xlsx", datasource: "GBA", product_category_code: "12" } as never), (e: unknown) => e instanceof EditorClientError && e.kind === "validation");
-  await assert.rejects(client.processShow("missing"), (e: unknown) => e instanceof EditorClientError && e.kind === "validation" && /not found or is not visible/u.test(e.message));
-  await assert.rejects(client.productCategoriesSearch("steel"), (e: unknown) => e instanceof EditorClientError && e.kind === "upstream" && e.code === "E_UP");
+  await assert.rejects(client.draftCreate({ file: "relative.json" }), (e: unknown) => e instanceof EditorClientError && e.kind === "validation");
+  await assert.rejects(client.processShow({ process_id: "missing" }), (e: unknown) => e instanceof EditorClientError && e.kind === "validation" && /not found or is not visible/u.test(e.message));
+  await assert.rejects(client.productCategoriesSearch({ keyword: "steel" }), (e: unknown) => e instanceof EditorClientError && e.kind === "upstream" && e.code === "E_UP");
 });
 
 test("api: credential rules — token/apiKey exclusive, missing credential is a config error, catalog equals CLI catalog", () => {
@@ -137,8 +137,8 @@ test("api: credential rules — token/apiKey exclusive, missing credential is a 
   const client = createEditorClient({ apiKey: "k" });
   assert.deepEqual(client.catalog().map((c) => c.name), [
     "datasources_list", "processes_list", "process_show", "flows_search", "product_categories_search",
-    "upr_preflight", "upr_import", "process_update", "process_item_update", "process_trial_calculate", "process_submit_review",
-    "drafts_list", "draft_show", "draft_import_upr", "draft_save", "draft_submit", "draft_delete",
+    "process_update", "process_item_update", "process_trial_calculate", "process_submit_review",
+    "drafts_list", "draft_show", "draft_create", "draft_save", "draft_submit", "draft_delete",
   ]);
 });
 

@@ -18,8 +18,8 @@ file handling. In-scope issues are those in **this code** — for example:
 
 - leakage of the SSO token (logs, error messages, telemetry);
 - a tool that performs a destructive write without the documented contract;
-- path traversal or arbitrary file read/write via the local file tools
-  (`parse_upr_template`, `export_process`).
+- path traversal or arbitrary file read/write via the commands that take local
+  paths (`draft-create --file`, `draft-show --out-file`).
 
 Vulnerabilities in the upstream editor server or the platform it talks to are
 out of scope here — report those to the platform operator.

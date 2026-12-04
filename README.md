@@ -1,7 +1,9 @@
 # @hiq-ai/hiq-editor
 
-HiQ Editor expert for a person or a host Agent working with the HiQ LCA Dataset Editor.
-Its physical Skill guides the Editor operations, including the draft box. The CLI calls the Editor's
+HiQ Editor expert for a host Agent working with the HiQ LCA Dataset Editor.
+Datasets go in as structured JSON (this tool's process document, or an openLCA
+JSON-LD Process) and land in the Editor draft box. Every command publishes its
+input and output JSON Schema. Its physical Skill guides the Editor operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
 its transport. An optional stdio MCP adapter exposes the same stable domain
 commands to third-party MCP hosts.
@@ -33,14 +35,14 @@ readback. CLI, API and MCP share one catalog and implementation.
 
 ## Install
 
-The **0.13.1 stable release** is available through HiQ Downloads. The
+The **1.0.0 stable release** is available through HiQ Downloads. The
 [installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
 describes native installation and mandatory release receipts.
 The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
 selects the default installation and upgrade version. No GitHub account or
 repository access is required to download or upgrade.
 See [INSTALL.md](INSTALL.md) for host registration, exact-version downloads and
-isolated installation. npm `latest` is 0.13.1; `next` remains the separate
+isolated installation. npm `latest` is 1.0.0; `next` remains the separate
 0.12.0-dev.1 preview.
 
 ```bash
@@ -89,74 +91,78 @@ Optional endpoint configuration:
 ```bash
 hiq-editor doctor
 hiq-editor doctor --offline --json
-hiq-editor list
-hiq-editor describe upr-import
+hiq-editor list --json
+hiq-editor describe draft-create --json
 
-hiq-editor datasources-list --json
-hiq-editor processes-list --datasource GBA --scope mine --json
+hiq-editor datasources-list --fields id,name --json
+hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
 hiq-editor process-show --process-id <id> --json
-hiq-editor flows-search --keyword carbon --flow-type ELEMENTARY_FLOW --json
+hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
 hiq-editor product-categories-search --keyword 4912 --json
 
-hiq-editor upr-preflight \
-  --file-path /absolute/path/UPR.xlsx \
-  --datasource GBA \
-  --product-category-code 4912 \
-  --json
+hiq-editor draft-create --file /absolute/path/process.json --validate-only --json
+hiq-editor draft-create --file /absolute/path/process.json --json
+cat process.json | hiq-editor draft-create --stdin --json
 
-hiq-editor upr-import \
-  --file-path /absolute/path/UPR.xlsx \
-  --datasource GBA \
-  --product-category-code 4912 \
-  --json
-
+hiq-editor draft-show --draft-id <id> --out-file /absolute/path/draft.json --json
+hiq-editor draft-save --draft-id <id> --snapshot-version 3 --patch @/absolute/path/patch.json --json
+hiq-editor draft-submit --draft-id <id> --validate-only --json
+hiq-editor draft-submit --draft-id <id> --json
 hiq-editor process-trial-calculate --process-id <id> --json
 hiq-editor process-submit-review --process-id <id> --json
 ```
 
-The stable domain surface is:
-
-| Command | Aggregated behavior |
+| Command | Behavior |
 |---|---|
-| `datasources-list` | Resolve SSO identity and list tenant datasources. |
-| `processes-list` | Resolve datasource and query personal or tenant workspace. |
-| `process-show` | Combine base info, management info, cores, and all item cards. |
-| `flows-search` | Normalize native flow results into stable id/type/unit fields. |
-| `product-categories-search` | Search CPC rows and read each category back to verify its code. |
-| `upr-preflight` | Read-only workbook/datasource/identity preflight; reports resources that `upr-import` will create and never writes any Editor resource. |
-| `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its backend-issued `processId`, and read that process back. |
-| `process-update` | Atomically patch five descriptive fields under the server lock and verify readback. |
-| `process-item-update` | Atomically patch an existing draft item quantity/description under the server lock, preserving its references, and verify readback. |
-| `process-trial-calculate` | Validate current process, run check + calculation, and poll readback until calculated. |
-| `process-submit-review` | Require calculated state, submit review, and confirm workflow state. |
-| `drafts-list` | List the current account's draft-box drafts with version, workspace association and item counts. |
-| `draft-show` | Read one draft's metadata and complete snapshot, or write `{draft_id, snapshot_version, data}` to `out_file`. |
-| `draft-import-upr` | Resolve data items and the reference flow like `upr-import`, then parse the workbook into a new draft through `/processDraft/import`; the workspace is not written. |
-| `draft-save` | Merge a partial patch into the latest snapshot and save it unvalidated through `/processDraft/saveOrSubmit` (`SAVE`), checking `snapshot_version`. |
-| `draft-submit` | Submit the current snapshot (`SUBMIT`): the server validates required fields, creates or updates the associated workspace process and returns its `process_id`. |
-| `draft-delete` | Soft-delete one of the current account's drafts and confirm it no longer lists. |
+| `datasources-list` | The signed-in account and its datasources. |
+| `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
+| `process-show` | Base info, management info, cores and all items of one process. |
+| `flows-search` | Flows by name with id, type, category and unit. |
+| `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
+| `drafts-list` | The account's drafts with version, workspace link and item counts. |
+| `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
+| `draft-create` | `POST /processDraft/create`: the Editor resolves every name and returns all problems at once; missing data items and the reference flow are created, the draft is saved idempotently by `request_id` and read back row by row. |
+| `draft-save` | Merge a partial patch into the latest snapshot and save it, checking `snapshot_version`. |
+| `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
+| `draft-delete` | Delete one draft and confirm it is gone. |
+| `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
+| `process-item-update` | Patch an item's value or description under the server lock and read back. |
+| `process-trial-calculate` | Check, calculate and poll until the process reads as calculated. |
+| `process-submit-review` | Submit a calculated process for review and confirm its state. |
 
-`call <command> --stdin` is available for trusted subprocess hosts that already
-have a typed wrapper. It only accepts the commands above; there is no
-arbitrary URL, SQL, or tool-name escape hatch.
+Conventions shared by every command:
 
-Before importing, `upr-import` resolves every process-row data-item name with the
-tenant-scoped exact-match API. Missing items are created through the Editor's native
-data-item endpoint and then read back; duplicate names, unconfirmed creation, or an
-import readback with a blank `elementId` stop the command. This keeps catalog writes
-behind the fixed command instead of exposing them as an agent-controlled primitive.
+- **Inputs.** Scalars are flags. Objects are JSON in the flag, `@/absolute/path.json`, or `--stdin` for the
+  command's `document` or `patch`. `call <command> --stdin` takes the whole input as one JSON object.
+- **Lists** return `items`, `total` and `next_cursor`; `--cursor` reads the next page, `--all` reads every page,
+  `--fields` selects item fields and `--where` keeps items whose fields equal the given values.
+- **Writes** take `--validate-only`, which runs every check and reports what would change
+  (`data.written: false`); a real write returns `data.written: true` with a readback.
+- **Errors** carry a machine `code`, every input problem in `data.issues` (JSON Pointer, code, message, `allowed`
+  values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
+  read-only command that shows what happened.
+- **describe** prints the input schema, output schema, error schema and a minimal example.
 
-`upr-import` fails closed unless the native import response contains
-`data.processId`. It never infers a new dataset from names, timestamps, or a
-workspace diff, so concurrent same-name imports cannot be confused.
+## Process document
 
-The CLI consumes the native `DatasourceInfoVo` wire fields
-`datasourceId`, `datasourceName`, `datasourceCode`. A malformed or unsupported
-server response is an explicit upstream contract error. The server must supply
-an authoritative `data.processId` before import readback can proceed.
-End-to-end SSO/API-key authentication, account/organization ACLs and business
-integration remain unverified. Verify the server contract and permissions in a
-separately authorized environment before enabling business imports.
+`draft-create` takes one JSON document: `datasource`, `product_category_code`,
+`basic` (the Editor's basic information), `modeling` (modeling and validation)
+and `exchanges` (one row per input or output: `data_item`, `category`, `value`,
+`unit`, optional uncertainty, description, quality and background references).
+The schema ships as `assets/hiq-editor/process-document.schema.json` beside the
+Skill and is published at
+`https://download.hiq.earth/cli/hiq-editor/schemas/process-document.schema.json`.
+The Editor resolves locations, units, data items and dictionary values by name
+with the same parser as its web import.
+
+An openLCA JSON-LD Process (`"@type": "Process"`, olca-schema 2) is also
+accepted. Name, description, location, validity dates, technology/geography
+descriptions, intended application, use advice, completeness description,
+`LCI_RESULT` type, Editor-label tags and the exchanges (flow name, amount, unit,
+description; category from direction, flow type and the elementary-flow
+compartment) are mapped. Every field without an Editor counterpart, and every
+exchange whose category cannot be decided, is listed in `data.unmapped`; the
+mapped document is returned in `data.document`.
 
 ## Machine contract
 
@@ -169,8 +175,11 @@ Global `--json` writes one envelope to stdout:
 Errors are written to stderr:
 
 ```json
-{"ok":false,"kind":"validation","code":null,"message":"..."}
+{"ok":false,"kind":"validation","code":"document_invalid","message":"...","data":{"issues":[{"pointer":"/exchanges/1/unit","code":"unit_not_found","message":"...","allowed":["kWh"]}],"next":["hiq-editor describe draft-create --json"]}}
 ```
+
+`list --json` and `describe COMMAND --json` return each command's `inputSchema`,
+`outputSchema` (the success envelope), `example` and the shared `errorSchema`.
 
 Exit codes: `0` success, `2` configuration/authentication, `3` validation,
 `4` upstream contract failure, `5` transport failure, `1` unknown failure.
@@ -189,12 +198,13 @@ import { createEditorClient, EditorClientError } from "@hiq-ai/hiq-editor/api";
 const editor = createEditorClient({
   token: delegatedSsoToken,          // SSO access token or a Cortex delegation JWT; or `apiKey`
   signal: caseAbortSignal,           // optional: cancels every request of this client
-  requestTimeoutMs: 60_000,          // optional (default 60s); importTimeoutMs defaults to 210s
+  requestTimeoutMs: 60_000,          // optional (default 60s)
 });
 
-const preflight = await editor.uprPreflight({ file_path, datasource: "GBA", product_category_code: "3421" });
-const imported = await editor.uprImport({ file_path, datasource: "GBA", product_category_code: "3421" }, { signal, timeoutMs });
-await editor.processTrialCalculate(imported.data.process_id as string);
+const checked = await editor.draftCreate({ document, validate_only: true });
+const created = await editor.draftCreate({ document }, { signal, timeoutMs });
+const submitted = await editor.draftSubmit({ draft_id: created.data.draft_id as string });
+await editor.processTrialCalculate({ process_id: submitted.data.process_id as string });
 ```
 
 API guarantees:
@@ -209,8 +219,9 @@ API guarantees:
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
 Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `productCategoriesSearch`,
-`uprPreflight`, `uprImport`, `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
-`draftsList`, `draftShow`, `draftImportUpr`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`.
+`processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
+`draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
+command's input object.
 
 ## MCP adapter
 
