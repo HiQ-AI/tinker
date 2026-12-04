@@ -124,11 +124,14 @@ The stable domain surface is:
 | `flows-search` | Normalize native flow results into stable id/type/unit fields. |
 | `product-categories-search` | Search CPC rows and read each category back to verify its code. |
 | `upr-preflight` | Read-only workbook/datasource/identity preflight; reports resources that `upr-import` will create and never writes any Editor resource. |
+
 | `upr-import` | Parse workbook, derive canonical process name, ensure tenant data-item identities and the reference product flow, import through the native API, require its backend-issued `processId`, and read that process back. |
 | `process-update` | Atomically patch five descriptive fields under the server lock and verify readback. |
 | `process-item-update` | Atomically patch an existing draft item quantity/description under the server lock, preserving its references, and verify readback. |
 | `process-trial-calculate` | Validate current process, run check + calculation, and poll readback until calculated. |
 | `process-submit-review` | Require calculated state, submit review, and confirm workflow state. |
+
+Preflight checks each server-recognized process row for decimal Value and official Exchange type and reports its value, unit, category and expected category group. Empty values are reported as unset. Non-server columns are reported as ignored: use 数值 / Value for amounts and 数据项分类 / Exchange type for classification; emissions media are represented by the category, not a separate direction or emission-type column. After import, read back and compare each row’s value, unit, category and UI input/output grouping; preflight does not confirm the imported inventory.
 
 `call <command> --stdin` is available for trusted subprocess hosts that already
 have a typed wrapper. It only accepts the eleven commands above; there is no

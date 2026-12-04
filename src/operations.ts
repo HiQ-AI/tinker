@@ -499,7 +499,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   async function preflightUpr(input: UprPreflightInput): Promise<CommandResult> {
     const bytes = await readBytes(input.file_path);
-    const workbook = await inspectUprWorkbook(bytes);
+    const workbook = await inspectUprWorkbook(bytes, true);
     const [datasource, dataItems, referencePlan] = await Promise.all([
       resolveDatasource(input.datasource),
       inspectDataItems(api.transport, workbook.dataItemNames, api.options),
@@ -514,6 +514,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
         `Datasource: ${datasource.name} (${datasource.id})`,
         `Reference flow: ${referenceFlowId ?? "will be created by upr_import"}`,
         `Data items: ${dataItems.length - missingDataItems} existing; ${missingDataItems} will be created by upr_import`,
+        ...workbook.rows.map((row) => `${row.sheet} row ${row.row}: ${row.name} | ${row.value ?? "(empty)"} | ${row.unit} | ${row.category} | ${row.group}`),
+        ...workbook.warnings.map((warning) => `Warning: ${warning}`),
       ].join("\n"),
       data: {
         process_created: false,
@@ -523,6 +525,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
           reference_product: workbook.referenceProduct,
           reference_unit: workbook.referenceUnit,
           data_item_names: workbook.dataItemNames,
+          rows: workbook.rows,
+          warnings: workbook.warnings,
         },
         datasource: { id: datasource.id, name: datasource.name },
         reference_flow_id: referenceFlowId,

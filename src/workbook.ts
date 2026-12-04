@@ -27,11 +27,23 @@ const ITEM_CATEGORY_FIELDS = new Set(["数据项分类", "Data item classificati
 const UNIT_FIELDS = new Set(["单位名称", "Unit name", "Unit"]);
 const PRODUCT_VALUES = new Set(["产品", "Product"]);
 
+const CATEGORIES = new Map<string, string>([
+  ["能源及能源介质（热电）", "input"], ["Energy and energy carriers (heat and electricity)", "input"],
+  ["原材料和燃料", "input"], ["Raw materials and fuels", "input"], ["辅助材料", "input"], ["Auxiliary materials", "input"],
+  ["自然资源（基本流输入）", "input"], ["Natural resources (elementary flow input)", "input"], ["服务", "input"], ["Services", "input"],
+  ["产品", "product"], ["Product", "product"], ["副产品", "product"], ["By-product", "product"],
+  ["废弃物（不可回收）", "output"], ["Waste (non-recyclable)", "output"], ["废弃物（可回收）", "output"], ["Waste (recyclable)", "output"],
+  ["大气排放", "output"], ["Air emissions", "output"], ["水体排放", "output"], ["Water emissions", "output"], ["土壤排放", "output"], ["Soil emissions", "output"],
+]);
+const SERVER_FIELDS = new Set(["数据项名称", "Material name", "数据项分类", "Exchange type", "数值", "Value", "单位组名称", "Unit Group", "单位名称", "Unit", "描述", "Exchange description", "产量", "Yield", "流名称", "Flow Name", "化学式", "Formula", "变量名称", "Variable", "基础不确定性", "Basic Uncertainty", "中间流分类", "Middle Type", "来源名称", "Source", "基本流ID", "Elementary flow ID", "背景数据唯一ID", "Background data unique ID", "活动数据质量", "Activity data quality", "背景数据质量", "Background data quality"]);
+
 export interface UprWorkbookIdentity {
   processName: string;
   referenceProduct: string;
   referenceUnit: string;
   dataItemNames: string[];
+  rows: { sheet: string; row: number; name: string; value: string | null; unit: string; category: string; group: string }[];
+  warnings: string[];
 }
 
 function cellText(cell: ExcelJS.Cell): string {
@@ -54,7 +66,7 @@ function firstValue(values: ReadonlyMap<string, string>, labels: readonly string
   return "";
 }
 
-export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbookIdentity> {
+export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): Promise<UprWorkbookIdentity> {
   if (bytes.byteLength < 100 || bytes.byteLength > MAX_WORKBOOK_BYTES) {
     throw new EditorClientError(
       "validation",
@@ -87,7 +99,35 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
 
   const units = new Set<string>();
   const dataItemNames = new Set<string>();
+  const rows: UprWorkbookIdentity["rows"] = [];
+  const warnings: string[] = [];
   for (const sheet of workbook.worksheets.filter((item) => item.name.toUpperCase().startsWith("P-"))) {
+    if (preflight) {
+      const columns = new Map<string, number>();
+      const mapped: number[] = [];
+      sheet.getRow(1).eachCell((cell, column) => {
+        const name = cellText(cell).replace(/\u00a0/g, " ");
+        if (SERVER_FIELDS.has(name)) { columns.set(name, column); mapped.push(column); }
+        else if (name) warnings.push(`${sheet.name} row 1: '${name}' is not read by the server. Use 数值 / Value and 数据项分类 / Exchange type.`);
+      });
+      const valueColumn = columns.get("数值") ?? columns.get("Value");
+      const categoryColumn = columns.get("数据项分类") ?? columns.get("Exchange type");
+      if (!valueColumn) throw new EditorClientError("validation", `${sheet.name} row 1: missing 数值 / Value column.`);
+      if (!categoryColumn) throw new EditorClientError("validation", `${sheet.name} row 1: missing 数据项分类 / Exchange type column.`);
+      const nameColumn = columns.get("数据项名称") ?? columns.get("Material name");
+      const unitColumn = columns.get("单位名称") ?? columns.get("Unit");
+      sheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1 || !mapped.some((column) => cellText(row.getCell(column)))) return;
+        const value = cellText(row.getCell(valueColumn));
+        const category = cellText(row.getCell(categoryColumn));
+        const group = CATEGORIES.get(category);
+        if (!group) throw new EditorClientError("validation", `${sheet.name} row ${rowNumber}: 数据项分类 / Exchange type '${category}' is not an official category.`);
+        const decimal = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(value);
+        if (value && (!decimal || BigInt(decimal[5] || "0") > 2147483647n || BigInt(decimal[5] || "0") < -2147483648n || BigInt((decimal[3] ?? decimal[4] ?? "").length) - BigInt(decimal[5] || "0") > 2147483647n || BigInt((decimal[3] ?? decimal[4] ?? "").length) - BigInt(decimal[5] || "0") < -2147483648n)) throw new EditorClientError("validation", `${sheet.name} row ${rowNumber}: 数值 / Value '${value}' is not a valid decimal.`);
+        if (!value) warnings.push(`${sheet.name} row ${rowNumber}: 数值 / Value is empty; the server leaves it unset.`);
+        rows.push({ sheet: sheet.name, row: rowNumber, name: nameColumn ? cellText(row.getCell(nameColumn)) : "", value: value || null, unit: unitColumn ? cellText(row.getCell(unitColumn)) : "", category, group });
+      });
+    }
     let headerRow = 0;
     let nameColumn = 0;
     let categoryColumn = 0;
@@ -128,5 +168,7 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
     referenceProduct,
     referenceUnit: [...units][0]!,
     dataItemNames: [...dataItemNames].sort((left, right) => left.localeCompare(right)),
+    rows,
+    warnings,
   };
 }
