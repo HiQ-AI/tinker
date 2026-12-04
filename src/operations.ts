@@ -144,6 +144,10 @@ function outputSchemas() {
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
     sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
+    persons: page(z.object({
+      id: text, name: text, type: z.literal("person"), company_name: nullableText,
+      address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
+    })),
     processUpdate: written(
       { process_id: text, item_id: text.optional(), changes: z.array(change) },
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
@@ -323,7 +327,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const kept = items.filter((row) => Object.entries(input.where ?? {}).every(([key, value]) => (row[key] ?? null) === value));
     const shown = input.fields ? kept.map((row) => Object.fromEntries(input.fields!.map((key) => [key, row[key] ?? null]))) : kept;
     return {
-      text: [...(kept.length ? kept.map(line) : ["Nothing matched on this page."]), ...(next ? [`More: --cursor ${next}`] : [])].join("\n"),
+      text: [...(shown.length ? shown.map(input.fields ? (row) => JSON.stringify(row) : line) : ["Nothing matched on this page."]), ...(next ? [`More: --cursor ${next}`] : [])].join("\n"),
       data: { ...context, total: total ?? null, next_cursor: next, items: shown },
     };
   }
@@ -1262,6 +1266,27 @@ function buildOperations(api: BoundApi): CommandDef[] {
           total: parsed.data.total,
         };
       }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+    }),
+    defineCommand({
+      name: "persons_search",
+      description: "Search person contacts by name without modifying a draft.",
+      schema: { name: z.string().trim().min(1), ...listShape },
+      output: out.persons,
+      readOnly: true,
+      example: { name: "Example" },
+      run: (input) => paged(input, out.persons, async (page, size) => {
+        const response = await api.post<Array<{
+          id: string; name: string; companyName?: string | null; address?: string | null;
+          telephone?: string | null; telefax?: string | null; email?: string | null;
+        }>>("/actors/getPage", { name: input.name, page, size });
+        return {
+          items: response.data!.map((row) => ({
+            id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
+            address: row.address ?? null, telephone: row.telephone ?? null, telefax: row.telefax ?? null, email: row.email ?? null,
+          })),
+          total: response.total,
+        };
+      }, (row) => `[${String(row.id)}] ${String(row.name)} | person | ${String(row.company_name ?? "-")} | ${String(row.address ?? "-")} | ${String(row.telephone ?? "-")} | ${String(row.telefax ?? "-")} | ${String(row.email ?? "-")}`),
     }),
     defineCommand({
       name: "datasources_list",
