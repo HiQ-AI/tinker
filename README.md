@@ -33,14 +33,14 @@ readback. CLI, API and MCP share one catalog and implementation.
 
 ## Install
 
-The **0.13.0 stable release** is available through HiQ Downloads. The
+The **0.13.1 stable release** is available through HiQ Downloads. The
 [installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
 describes native installation and mandatory release receipts.
 The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
 selects the default installation and upgrade version. No GitHub account or
 repository access is required to download or upgrade.
 See [INSTALL.md](INSTALL.md) for host registration, exact-version downloads and
-isolated installation. npm `latest` is 0.13.0; `next` remains the separate
+isolated installation. npm `latest` is 0.13.1; `next` remains the separate
 0.12.0-dev.1 preview.
 
 ```bash

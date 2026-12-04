@@ -9,7 +9,8 @@
 #   2. npm  — `npm publish` via **Trusted Publishing (OIDC)**, so hosts can
 #             `npx @hiq-ai/hiq-editor` or depend on the package. NO npm token
 #             and NO repo secret: GitHub Actions proves its identity to npm over
-#             OIDC (`id-token: write`), and npm generates provenance automatically.
+#             OIDC (`id-token: write`). The source repository is private, so npm
+#             accepts no provenance statement for it.
 #             One-time setup: the package must already exist (do a single manual
 #             first publish), then add this repo + workflow as a Trusted Publisher
 #             in the package's npmjs.com settings.
@@ -162,7 +163,7 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `prerelease=${prerelease}\nnpm_tag=${prerelease ? 'next' : 'latest'}\n`);
           JS
       - name: Publish to npm (Trusted Publishing — no token)
-        run: npm publish --access public --provenance --tag "${{ steps.metadata.outputs.npm_tag }}"
+        run: npm publish --access public --tag "${{ steps.metadata.outputs.npm_tag }}"
       - name: Pack tarball for the GitHub Release
         id: pack
         run: echo "tgz=$(npm pack --silent)" >> "$GITHUB_OUTPUT"
