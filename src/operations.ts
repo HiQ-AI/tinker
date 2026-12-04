@@ -887,7 +887,9 @@ export function createEditorOperations(transport: EditorTransport): EditorOperat
     async execute(name, rawInput, options) {
       const contract = STATIC_DEFS.find((command) => command.name === name);
       if (!contract) throw new EditorClientError("validation", `Unknown Editor command '${name}'.`);
-      const parsed = contract.parser.safeParse(rawInput);
+      const parsed = contract.parser.safeParse(rawInput, {
+        error: (issue) => issue.input === undefined ? "Required" : undefined,
+      });
       if (!parsed.success) {
         const details = parsed.error.issues.map((issue) => `${issue.path.join(".") || "<root>"}: ${issue.message}`).join("; ");
         throw new EditorClientError("validation", `Invalid arguments for '${name}': ${details}`);
