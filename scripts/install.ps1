@@ -58,5 +58,5 @@ try {
     & $launcher @arguments
     if ($LASTEXITCODE -ne 0) { throw 'CLI install failed; inspect its structured error above.' }
     Write-Host "Complete package installed. Add $Directory to PATH if needed; open a new host session."
-    Write-Host 'Next: hiq-editor doctor --offline; hiq-editor login; hiq-editor doctor. Backend access is a separate check.'
+    Write-Host 'Next: run the installed command with doctor --offline, then doctor. Existing credentials are reused; run login only if you need to sign in.'
 } finally { Remove-Item -LiteralPath $temporary -Recurse -Force }

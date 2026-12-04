@@ -320,7 +320,7 @@ export async function installBundle(options: InstallationOptions = {}) {
       skills: items.filter(item => item.path.endsWith(`${sep}hiq-editor`) && item.kind === "directory").map(item => item.path), removed,
       ...(backups.length ? { legacyProgramBackup: backupRoot } : {}),
       pathConfigured: (process.env.PATH ?? "").split(delimiter).some(value => samePath(resolve(value), commands)),
-      next: "Open a new host session and run doctor --offline, then login/doctor for actual Editor access. Installation does not prove backend integration." };
+      next: "Open a new host session and run doctor --offline, then doctor for Editor access. Existing credentials are reused; run login only if you need to sign in." };
   });
 }
 /** An explicit copy is useful for other native Skill hosts. Never merge edits. */

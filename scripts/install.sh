@@ -111,4 +111,4 @@ set -- install --directory "$directory" --install-root "$install_root" --agent "
 if [ "$yes" = true ]; then set -- "$@" --yes; fi
 "$launcher" "$@"
 printf 'Complete package installed. Add %s to PATH if needed, then open a new host session.\n' "$directory"
-printf 'Next: hiq-editor doctor --offline; hiq-editor login; hiq-editor doctor. Backend access is a separate check.\n'
+printf 'Next: run the installed command with doctor --offline, then doctor. Existing credentials are reused; run login only if you need to sign in.\n'

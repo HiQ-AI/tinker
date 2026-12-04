@@ -112,8 +112,9 @@ curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh -s -- \
 
 Replace `ILCD` with the desired title. Use the absolute command path to select
 this copy regardless of PATH. It uses the same user's existing login and
-configuration; environment credentials still take precedence. Run this copy's
-`installation --json` or `upgrade --check --json` to inspect it and
+configuration; environment credentials still take precedence. An older installer
+may suggest running `login`; existing users can continue without signing in again.
+Run this copy's `installation --json` or `upgrade --check --json` to inspect it and
 `upgrade --target-version VERSION --yes --json` to upgrade it when its managed
 root is writable by that user.
 
@@ -146,7 +147,8 @@ notice assembly follows the exact compiler inputs and fails if any compiled
 dependency lacks its notice; release/CDN checks also require a complete receipt.
 A complete resource inventory alone is not proof of redistribution permission.
 
-After component verification, use `hiq-editor login` and `hiq-editor doctor`.
+After component verification, use `hiq-editor doctor` to check Editor access.
+Existing credentials are reused; run `hiq-editor login` only if you need to sign in.
 Business calls still require the external SSO and native Editor API plus
 existing account/organization/data permissions. The login yields a full SSO
 login; `scope=editor` is purpose disclosure, not technical token confinement.
