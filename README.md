@@ -159,7 +159,7 @@ submitting an existing workspace process reconciles the complete snapshot and
 can delete omitted groups and rows. Changing a flow can also remove existing flow
 property associations.
 
-The following Bash example requires `python3` and an editor. Use your own draft
+The following Bash example requires `python3` and `vi`. Use your own draft
 and a flow ID you have verified for each target row. Use the pointers from
 `draft-submit --validate-only` to locate rows, not to infer their flows. The
 example saves the draft but does not submit it.
@@ -182,7 +182,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
     f.write("\n")
 ' "$SNAPSHOT" "$PATCH"
 printf '%s\n' 'Edit the target rows and retain the complete arrays.'
-"${EDITOR:-vi}" "$PATCH"
+vi "$PATCH"
 VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["snapshot_version"])' "$SNAPSHOT")"
 hiq-editor draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
   --patch "@$PATCH" --validate-only --json
