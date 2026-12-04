@@ -91,6 +91,32 @@ ledger, credential migration, shell edits or hidden runtime fallback is used.
 `install-skill --directory HOST_SKILLS` copies the same Skill into an explicit
 host directory and rejects different content rather than merging it.
 
+## System-managed installations
+
+An upgrade writes to the managed root shown by `hiq-editor installation --json`.
+If access to its installation lock is denied, ask the system installation
+maintainer to perform the upgrade through the existing maintenance process.
+An older CLI may show the underlying `EACCES` error instead of this guidance.
+
+To use a separate copy without changing the system command or its installation,
+run the installer as the same login user with separate command and runtime
+directories in your home directory:
+
+```sh
+curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh -s -- \
+  --directory "$HOME/.local/hiq-editor-user/bin" \
+  --install-root "$HOME/.local/hiq-editor-user/runtime" --agent none
+"$HOME/.local/hiq-editor-user/bin/hiq-editor" version
+"$HOME/.local/hiq-editor-user/bin/hiq-editor" sources-search --title "ILCD" --classification DATA_SET_FORMATS --json
+```
+
+Replace `ILCD` with the desired title. Use the absolute command path to select
+this copy regardless of PATH. It uses the same user's existing login and
+configuration; environment credentials still take precedence. Run this copy's
+`installation --json` or `upgrade --check --json` to inspect it and
+`upgrade --target-version VERSION --yes --json` to upgrade it when its managed
+root is writable by that user.
+
 The package inventory is:
 
 - `bin/hiq-editor` and `bin/hiq-editor-mcp`: Bun 1.4.2 compiled CLI and stdio MCP,

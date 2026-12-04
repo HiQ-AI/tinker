@@ -183,6 +183,7 @@ async function withLock<T>(root: string, work: () => Promise<T>) {
   let handle;
   try { handle = await open(path, "wx", 0o600); } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "EEXIST") throw new InstallationError("INSTALLATION_BUSY", `Another installation is active. Verify it has exited before removing ${path}`);
+    if ((cause as NodeJS.ErrnoException).code === "EACCES") throw new InstallationError("INSTALLATION_PERMISSION_DENIED", `Write access denied for the installation lock in ${root}. Run installation --json to inspect the installation; include --install-root if you specified a custom root. For a system-managed installation, contact its maintainer; otherwise use a user-writable installation. See https://download.hiq.earth/cli/hiq-editor/install.md`);
     throw cause;
   }
   const cleanup = () => { try { unlinkSync(path); } catch { /* Only this operation's exclusive lock. */ } };
