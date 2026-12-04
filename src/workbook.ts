@@ -85,7 +85,9 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
     const rawLabel = row.getCell(1).text;
     if (LCI_METHOD_FIELDS.some((field) => field === rawLabel)) lciValues.set(rawLabel, row.getCell(2).text);
   });
-  const lciMethod = LCI_METHOD_FIELDS.map((field) => lciValues.get(field)).find((value) => value?.trim());
+  const lciMethod = LCI_METHOD_FIELDS.map((field) => lciValues.get(field)).find(
+    (value) => value !== undefined && /[^\u0009-\u000d\u001c- \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/u.test(value),
+  );
   if (!LCI_METHOD_VALUES.some((value) => value === lciMethod)) {
     throw new EditorClientError(
       "validation",
