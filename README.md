@@ -42,8 +42,7 @@ The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/la
 selects the default installation and upgrade version. No GitHub account or
 repository access is required to download or upgrade.
 See [INSTALL.md](INSTALL.md) for host registration, exact-version downloads and
-isolated installation. npm `latest` is 1.0.1; `next` remains the separate
-0.12.0-dev.1 preview.
+isolated installation.
 
 ```bash
 curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
@@ -51,12 +50,6 @@ curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
 
 ```powershell
 irm https://download.hiq.earth/cli/hiq-editor/install.ps1 | iex
-```
-
-With Node.js installed:
-
-```bash
-npx @hiq-ai/hiq-editor doctor
 ```
 
 ## Authentication
@@ -241,8 +234,7 @@ remote `/mcp/editor` endpoint and cannot expose arbitrary server tools.
 ```
 
 Use the complete native candidate's installed MCP entry for a host without
-Node.js. On Windows this is `hiq-editor-mcp.cmd`. The npm entry continues to
-require Node >=20. No external Agent, MCP settings, browser, JVM or backend is
+Node.js. On Windows this is `hiq-editor-mcp.cmd`. No external Agent, MCP settings, browser, JVM or backend is
 bundled or silently configured; copy the Skill to another host with
 `hiq-editor install-skill --directory /path/to/skills`.
 

@@ -4,8 +4,7 @@ The standalone distribution is a **complete native package**, not a resource-fre
 single file. The `1.0.1` stable release is available through
 [HiQ Downloads](https://download.hiq.earth/cli/hiq-editor/latest/latest.json).
 Install and upgrade use this public download service by default; neither
-requires access to the private source repository. npm `latest` is `1.0.1`;
-`next` remains the separate `0.12.0-dev.1` preview.
+requires access to the private source repository.
 
 macOS/Linux installation uses:
 
@@ -116,8 +115,7 @@ credential or user file.
 
 `draft-create` encodes the validated document with ExcelJS 4.4.0's ordinary
 Workbook through its official bare entry. Unused streaming readers/writers and their `unzipper`, `binary` and
-`buffers` dependencies are excluded from the actual native compilation graph.
-The npm installation tree still includes those upstream dependencies. Native
+`buffers` dependencies are excluded from the actual native compilation graph. Native
 notice assembly follows the exact compiler inputs and fails if any compiled
 dependency lacks its notice; release/CDN checks also require a complete receipt.
 A complete resource inventory alone is not proof of redistribution permission.
