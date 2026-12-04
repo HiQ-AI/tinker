@@ -9,13 +9,14 @@ concurrency:
 jobs:
   refresh-install-docs:
     if: github.ref == 'refs/heads/main' && github.repository == 'HiQ-AI/hiq-editor'
-    runs-on: ubuntu-latest
+    runs-on: hiq-linux-x64
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+      - run: scripts/ensure-runner-tools.sh
       - name: Refresh the public installation guide and process-document schema
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.DOWNLOAD_AWS_ACCESS_KEY_ID }}
