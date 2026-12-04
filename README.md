@@ -148,8 +148,10 @@ and use only the contact confirmed by the user; identical names remain separate
 candidates. The query uses the current account and preserves upstream errors.
 
 Creating a contact is a separate write, not a link to an existing account. Only
-create one when the person explicitly decides to do so and supplies the fields.
-Validate input without writing, then explicitly confirm the creation:
+create one when the person explicitly decides to do so, supplies the fields,
+and executes the production write with their own identity. This command is not
+available as an MCP tool. Validate input without writing, then explicitly
+confirm the creation:
 
 ```sh
 hiq-editor person-create --name NAME --company-name COMPANY --validate-only --json
@@ -329,7 +331,7 @@ API guarantees:
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
-Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `personCreate`, `productCategoriesSearch`,
+Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
 `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
 `draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
 command's input object.

@@ -1328,9 +1328,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
             throw new EditorClientError("upstream", "Editor did not provide a confirmed creation receipt.");
           }
         } catch (error) {
-          if (!(error instanceof EditorClientError)) throw error;
-          throw new EditorClientError(error.kind, `${error.message} Creation result is not confirmed. Do not retry; first check persons-search.`, error.code,
-            { ...error.data, next: ["hiq-editor persons-search --name <name> --json"] });
+          const message = error instanceof Error ? error.message : String(error);
+          throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
+            `${message} Creation result is not confirmed. Do not retry; first check persons-search.`,
+            error instanceof EditorClientError ? error.code : undefined,
+            { ...(error instanceof EditorClientError ? error.data : {}), next: ["hiq-editor persons-search --name <name> --json"] });
         }
         const prefix = "Editor reported creation success without a contact ID. Verify candidates yourself; no contact was selected.";
         try {
