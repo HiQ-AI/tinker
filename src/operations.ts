@@ -327,7 +327,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const kept = items.filter((row) => Object.entries(input.where ?? {}).every(([key, value]) => (row[key] ?? null) === value));
     const shown = input.fields ? kept.map((row) => Object.fromEntries(input.fields!.map((key) => [key, row[key] ?? null]))) : kept;
     return {
-      text: [...(kept.length ? kept.map(line) : ["Nothing matched on this page."]), ...(next ? [`More: --cursor ${next}`] : [])].join("\n"),
+      text: [...(shown.length ? shown.map(input.fields ? (row) => JSON.stringify(row) : line) : ["Nothing matched on this page."]), ...(next ? [`More: --cursor ${next}`] : [])].join("\n"),
       data: { ...context, total: total ?? null, next_cursor: next, items: shown },
     };
   }
