@@ -111,6 +111,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
+| `sources-search` | Read-only format-source candidates by title and explicit classification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
@@ -137,6 +138,19 @@ Conventions shared by every command:
   values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
   read-only command that shows what happened.
 - **describe** prints the input schema, output schema, error schema and a minimal example.
+
+To find a format source for `managementInformation.dataSetFormatSourceId`, search by
+title and explicitly specify the classification:
+
+```sh
+hiq-editor sources-search --title "ILCD" --classification DATA_SET_FORMATS --json
+```
+
+The results include the source ID, title, classification, source reference
+(`first_author`) and publication type to distinguish candidates. Check all
+pages and select the confirmed source yourself; the command never selects an ID
+or modifies a draft. The query uses the signed-in account and preserves the
+Editor API's access decisions and errors.
 
 ## Complete a draft's flow
 
@@ -280,7 +294,7 @@ API guarantees:
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
-Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `productCategoriesSearch`,
+Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `productCategoriesSearch`,
 `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
 `draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
 command's input object.
