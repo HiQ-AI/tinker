@@ -13,7 +13,6 @@ jobs:
     runs-on: hiq-linux-x64
     outputs:
       prerelease: ${{ steps.metadata.outputs.prerelease }}
-      npm_tag: ${{ steps.metadata.outputs.npm_tag }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -21,7 +20,7 @@ jobs:
         with: { node-version: '22' }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: '1.4.2' }
-      - name: Bind tag and publication channel to the package version
+      - name: Bind tag to the package version
         id: metadata
         if: github.event_name == 'push'
         run: |
@@ -29,8 +28,7 @@ jobs:
           import { readFileSync, appendFileSync } from 'node:fs';
           const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
           if (`v${version}` !== process.env.GITHUB_REF_NAME) throw new Error('Tag and package version differ');
-          const prerelease = version.includes('-');
-          appendFileSync(process.env.GITHUB_OUTPUT, `prerelease=${prerelease}\nnpm_tag=${prerelease ? 'next' : 'latest'}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `prerelease=${version.includes('-')}\n`);
           JS
       - name: Install rcodesign for ad-hoc Darwin signatures
         run: |
@@ -99,22 +97,3 @@ jobs:
           "$HOME/.local/bin/hiq-editor" --json list
           "$HOME/.local/bin/hiq-editor" --json describe draft-create
 
-  npm:
-    if: github.event_name == 'push'
-    needs: binaries
-    runs-on: hiq-linux-x64
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
-      - run: npm ci
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_TAG: ${{ needs.binaries.outputs.npm_tag }}
-        run: |
-          test -n "$NODE_AUTH_TOKEN" || { echo '::error::Repository secret NPM_TOKEN is not configured'; exit 1; }
-          npm publish --access public --tag "$NPM_TAG"
