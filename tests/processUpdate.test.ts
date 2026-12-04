@@ -29,8 +29,8 @@ function fixture(options: { status?: string; itemProcess?: string; noOp?: boolea
 
 test("process update sends only the finite patch and verifies readback", async () => {
   const { client, writes } = fixture();
-  const result = await client.processUpdate("p", { descriptionGeneral: "new" });
-  assert.equal(result.data.updated, true);
+  const result = await client.processUpdate({ process_id: "p", patch: { descriptionGeneral: "new" } });
+  assert.equal(result.data.written, true);
   assert.equal(writes.length, 1);
   assert.deepEqual(writes[0]?.body, { process_id: "p", patch: { descriptionGeneral: "new" } });
   assert.equal((result.data.readback as {base_info: {middleFlowId: string}}).base_info.middleFlowId, "flow");
@@ -38,10 +38,10 @@ test("process update sends only the finite patch and verifies readback", async (
 
 test("item update preserves core, unit, flow, upstream and reference identity", async () => {
   const { client, writes } = fixture();
-  await client.processItemUpdate("p", "i", { val: 4, description: "new" });
+  await client.processItemUpdate({ process_id: "p", item_id: "i", patch: { val: 4, description: "new" } });
   assert.equal(writes.length, 1);
   assert.deepEqual(writes[0]?.body, { process_id: "p", item_id: "i", patch: { val: 4, description: "new" } });
-  const shown = await client.processShow("p");
+  const shown = await client.processShow({ process_id: "p" });
   assert.equal((shown.data.items as {unitId: string}[])[0]?.unitId, "kg");
 });
 
@@ -54,28 +54,28 @@ test("unsupported identity fields and empty patches fail before network", async 
 test("cross-process items and non-drafts are never written", async () => {
   for (const options of [{ itemProcess: "other" }, { status: "process02" }]) {
     const { client, writes } = fixture(options);
-    await assert.rejects(client.processItemUpdate("p", "i", { val: 4 }));
+    await assert.rejects(client.processItemUpdate({ process_id: "p", item_id: "i", patch: { val: 4 } }));
     assert.equal(writes.length, 0);
   }
 });
 
 test("a success response with unchanged readback fails without retrying", async () => {
   const { client, writes } = fixture({ noOp: true });
-  await assert.rejects(client.processItemUpdate("p", "i", { val: 4 }), (error: unknown) => error instanceof EditorClientError && error.code === "update_readback_mismatch" && error.data?.process_id === "p");
+  await assert.rejects(client.processItemUpdate({ process_id: "p", item_id: "i", patch: { val: 4 } }), (error: unknown) => error instanceof EditorClientError && error.code === "update_readback_mismatch" && error.data?.process_id === "p");
   assert.equal(writes.length, 1);
 });
 
 test("server authorization failure is propagated without retrying", async () => {
   const { client, writes } = fixture({ reject: true });
-  await assert.rejects(client.processUpdate("p", { descriptionGeneral: "new" }));
+  await assert.rejects(client.processUpdate({ process_id: "p", patch: { descriptionGeneral: "new" } }));
   assert.equal(writes.length, 1);
 });
 
 
 test("editing a calculated item invalidates its result and trial performs a fresh calculation", async () => {
  const { client, writes, calculations } = fixture({ calculated: true });
- await client.processItemUpdate("p", "i", { val: 7 });
- const result = await client.processTrialCalculate("p");
+ await client.processItemUpdate({ process_id: "p", item_id: "i", patch: { val: 7 } });
+ const result = await client.processTrialCalculate({ process_id: "p" });
  assert.equal(writes.length, 1);
  assert.equal(result.data.calculated, true);
  assert.equal(result.data.reused, undefined);

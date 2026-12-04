@@ -38,9 +38,9 @@ test("the actual stdio MCP adapter exposes the shared contracts and executes the
       commandCatalog().map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
     const result = await client.callTool({ name: "datasources_list", arguments: {} });
     assert.equal(result.isError, undefined);
-    const data = result.structuredContent as { datasources: { id: string; name: string }[] };
-    assert.equal(data.datasources[0]?.id, "synthetic-ds");
-    assert.equal(data.datasources[0]?.name, "Fixture");
+    const data = result.structuredContent as { items: { id: string; name: string }[] };
+    assert.equal(data.items[0]?.id, "synthetic-ds");
+    assert.equal(data.items[0]?.name, "Fixture");
     assert.deepEqual(requests, ["/api/sso/user/info/current?productCode=hiq_square", "/api/dataset/datasourceInfo/getTenantDatasource"]);
   } finally {
     await client.close();

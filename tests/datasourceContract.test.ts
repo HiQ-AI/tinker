@@ -14,8 +14,8 @@ function client(data: unknown) {
 test("DatasourceInfoVo is normalized once into the stable domain response", async () => {
   const result = await client([{ datasourceId: "ds-1", datasourceName: "User Datasource", datasourceCode: "USER",
     tenantId: "synthetic-tenant", datasourceVersionId: "version-1" }]).datasourcesList();
-  assert.deepEqual(result.data.datasources, [{ id: "ds-1", name: "User Datasource", code: "USER", description: null }]);
-  assert.deepEqual((await client([]).datasourcesList()).data.datasources, []);
+  assert.deepEqual(result.data.items, [{ id: "ds-1", name: "User Datasource", code: "USER", description: null }]);
+  assert.deepEqual((await client([]).datasourcesList()).data.items, []);
 });
 
 test("old DTOs, partial rows and non-array responses cannot masquerade as no access", async () => {

@@ -95,7 +95,7 @@ test("actual read-only CLI uses only the explicitly bound localhost fixture with
     const env = fixtureEnvironment(`http://127.0.0.1:${address.port}`, home, poison);
     const result = await execute(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
       "datasources-list", "--json"], { env });
-    assert.deepEqual(JSON.parse(result.stdout).data.datasources, []);
+    assert.deepEqual(JSON.parse(result.stdout).data.items, []);
     assert.equal(result.stderr, "");
     assert.deepEqual(requests, ["/api/sso/user/info/current?productCode=hiq_square", "/api/dataset/datasourceInfo/getTenantDatasource"]);
   } finally {

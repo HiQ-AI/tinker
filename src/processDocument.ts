@@ -121,6 +121,7 @@ export type ProcessDocument = z.infer<typeof processDocumentSchema>;
 
 export interface DocumentIssue {
   pointer: string;
+  code?: string;
   message: string;
   allowed?: string[];
 }
@@ -155,7 +156,7 @@ function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-function crossFieldIssues(raw: unknown, locationCodes: ReadonlySet<string>): DocumentIssue[] {
+function crossFieldIssues(raw: unknown): DocumentIssue[] {
   const issues: DocumentIssue[] = [];
   const basic = record(record(raw).basic);
   const exchanges = Array.isArray(record(raw).exchanges) ? (record(raw).exchanges as unknown[]).map(record) : [];
@@ -169,10 +170,6 @@ function crossFieldIssues(raw: unknown, locationCodes: ReadonlySet<string>): Doc
   const start = trimmed(basic.start_date);
   const end = trimmed(basic.end_date);
   if (start && end && end < start) issues.push({ pointer: "/basic/end_date", message: "end_date is earlier than start_date" });
-  const geography = trimmed(basic.geography);
-  if (geography && !locationCodes.has(geography)) {
-    issues.push({ pointer: "/basic/geography", message: `Unknown location_code '${geography}'; use an Editor code such as CN, GLO, RER` });
-  }
   const reference = trimmed(basic.reference_product);
   if (reference) {
     const rows = exchanges.filter((row) => row.category === "产品" && trimmed(row.data_item) === reference);
@@ -186,10 +183,10 @@ function crossFieldIssues(raw: unknown, locationCodes: ReadonlySet<string>): Doc
   return issues;
 }
 
-export function validateProcessDocument(raw: unknown, locationCodes: ReadonlySet<string>):
+export function validateProcessDocument(raw: unknown):
   { document: ProcessDocument; issues: [] } | { document?: undefined; issues: DocumentIssue[] } {
   const parsed = processDocumentSchema.safeParse(raw, { error: requiredMessage });
-  const issues = [...(parsed.success ? [] : issuesFromZod(parsed.error.issues)), ...crossFieldIssues(raw, locationCodes)];
+  const issues = [...(parsed.success ? [] : issuesFromZod(parsed.error.issues)), ...crossFieldIssues(raw)];
   return parsed.success && issues.length === 0 ? { document: parsed.data, issues: [] } : { issues };
 }
 

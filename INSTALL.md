@@ -1,10 +1,10 @@
 # Install the HiQ Editor expert
 
 The standalone distribution is a **complete native package**, not a resource-free
-single file. The `0.14.0` stable release is available through
+single file. The `1.0.0` stable release is available through
 [HiQ Downloads](https://download.hiq.earth/cli/hiq-editor/latest/latest.json).
 Install and upgrade use this public download service by default; neither
-requires access to the private source repository. npm `latest` is `0.14.0`;
+requires access to the private source repository. npm `latest` is `1.0.0`;
 `next` remains the separate `0.12.0-dev.1` preview.
 
 macOS/Linux installation uses:
@@ -35,19 +35,19 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-Use the archive and matching platform receipt below for `0.14.0`, or pass
-`--version 0.14.0` to the shell installer (`-Version 0.14.0` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/checksums.txt)
+Use the archive and matching platform receipt below for `1.0.0`, or pass
+`--version 1.0.0` to the shell installer (`-Version 1.0.0` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
 its SHA-256 and byte length before extracting.
 
 | Platform | Complete archive | Release receipt |
 | --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v0.14.0/hiq-editor-win32-x64.manifest.json) |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.0/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
@@ -100,8 +100,6 @@ The package inventory is:
 - `app/assets/hiq-editor/SKILL.md` and `process-document.schema.json`: the
   host Skill and the JSON Schema of the process document it teaches; host Skill
   registrations link to this directory, so `upgrade` updates both with the program.
-- `app/assets/templates/`: the Editor's official import template, used only
-  inside `draft-create` to hand a validated document to the Editor's draft import.
 - `app/package.json`, `app/package-lock.json`: exact package identity and
   dependency provenance, without an installed npm dependency tree.
 - `LICENSE`, `NOTICE`, `licenses/**`, `LICENSES.json`: project and compiled

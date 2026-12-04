@@ -125,7 +125,7 @@ try {
     assert.deepEqual(tools.tools.map(({ name, inputSchema, annotations }) => ({ name, inputSchema, readOnly: annotations.readOnlyHint })),
       catalog.map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
     const result = await mcp.callTool({ name: 'datasources_list', arguments: {} });
-    assert.equal(result.structuredContent.datasources[0].id, 'fixture');
+    assert.equal(result.structuredContent.items[0].id, 'fixture');
   } finally { await mcp.close(); }
   evidence.push('actual compiled stdio MCP contracts and read-only operation against localhost synthetic SSO/Dataset');
   const upgradeArgs = ['upgrade', '--source', endpoint, '--target-version', receipt.version, '--install-root', runtime, '--json'];

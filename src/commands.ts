@@ -23,7 +23,6 @@ const withoutCredential = createEditorOperations({
   identity: missingCredential,
   get: missingCredential,
   post: missingCredential,
-  postMultipart: missingCredential,
 });
 
 function defaultOperations(): EditorOperations {

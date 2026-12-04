@@ -111,7 +111,7 @@ test("datasources_list resolves SSO once and calls the native API with userId", 
   });
   try {
     const result = await executeCommand("datasources_list", {});
-    assert.deepEqual(result.data.datasources, [{ id: "ds-1", name: "HiQ", description: null, code: "HIQ" }]);
+    assert.deepEqual(result.data.items, [{ id: "ds-1", name: "HiQ", description: null, code: "HIQ" }]);
     assert.equal(calls[1]!.headers.get("userId"), "user-1");
     assert.equal(calls[1]!.headers.get("Authorization"), "opaque-credential");
     assert.equal(calls[1]!.headers.get("X-API-Key"), "opaque-credential");
@@ -134,11 +134,11 @@ test("datasource id remains unambiguous when the account has duplicate display n
   });
   try {
     const result = await executeCommand("processes_list", {
-      datasource: "ds-2", page: 1, page_size: 20, scope: "mine",
+      datasource: "ds-2", page_size: 20, scope: "mine",
     });
     assert.deepEqual(result.data.datasource, { id: "ds-2", name: "HiQ" });
     await assert.rejects(() => executeCommand("processes_list", {
-      datasource: "HiQ", page: 1, page_size: 20, scope: "mine",
+      datasource: "HiQ", page_size: 20, scope: "mine",
     }), /ambiguous/);
   } finally {
     restore();
