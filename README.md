@@ -134,6 +134,16 @@ The stable domain surface is:
 have a typed wrapper. It only accepts the eleven commands above; there is no
 arbitrary URL, SQL, or tool-name escape hatch.
 
+Use the official UPR template's `基本信息` / `Basic information` sheet: row 1 is
+a header and is skipped, field labels go in column A, and values go in column B.
+The required product name belongs in the `产品` / `Product` field (A2/B2 in the
+Chinese template); the legacy `数据集名称` / `Process name` labels also work.
+The process name joins nonempty name fields in template order with commas: for
+example, product `硼酸`, technology route `湿法`, and source `工厂` become
+`硼酸,湿法,工厂`. `参考产品` / `Reference product` identifies the reference flow
+and does not replace the required product name. Both preflight and import validate
+this before creating any Editor resources.
+
 Before importing, `upr-import` resolves every process-row data-item name with the
 tenant-scoped exact-match API. Missing items are created through the Editor's native
 data-item endpoint and then read back; duplicate names, unconfirmed creation, or an

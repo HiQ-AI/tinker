@@ -80,8 +80,11 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
     const label = cellText(row.getCell(1));
     if (label) values.set(label, cellText(row.getCell(2)));
   });
-  const processParts = NAME_FIELDS.map((labels) => firstValue(values, labels)).filter(Boolean);
-  const processName = clean(processParts.join(","), "UPR process name");
+  const processParts = NAME_FIELDS.map((labels) => firstValue(values, labels));
+  if (!processParts[0]) {
+    throw new EditorClientError("validation", "UPR product name is required. Row 1 is skipped as a header; use the official template's product field in column A and enter its value in column B.");
+  }
+  const processName = clean(processParts.filter(Boolean).join(","), "UPR process name");
   const referenceLabel = [...REFERENCE_PRODUCT_FIELDS].find((label) => values.get(label)?.trim());
   const referenceProduct = clean(referenceLabel ? values.get(referenceLabel) ?? "" : "", "UPR reference product", 80);
 
