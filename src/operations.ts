@@ -1233,7 +1233,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "sources_search",
       description: "Search visible format sources by title and classification without modifying a draft.",
       schema: {
-        title: z.string().trim().min(1).max(240),
+        title: z.string().trim().min(1),
         classification: z.enum(["DATA_SET_FORMATS"]),
         ...listShape,
       },
