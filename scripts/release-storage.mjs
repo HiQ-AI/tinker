@@ -16,6 +16,44 @@ export const RETAINED_TRANSFER = Object.freeze({
   tag: 'native-transfer-38339303974-1', releaseId: '411208880',
   receiptSha256: 'd835dcd5d88ebc5f332f75041471f55f608182900dca013a183f6e7951421725',
 });
+// Fixed repair for the completed v0.12.1 run whose publication jobs were skipped.
+// This is not a selector for arbitrary retained artifacts or versions.
+export const PUBLICATION_RECOVERY = Object.freeze({
+  runId: '38420010279', attempt: '1',
+  sourceCommit: 'b61cc08a9cf7719421e3e4d59571b298e2afee93', version: '0.12.1',
+  tag: 'native-transfer-38420010279-1', releaseId: '411814997',
+  receiptSha256: '419dad0e36ceec4212e9f659a0a61f9afe78dfd8b73a2ca583ef5bc20a45d852',
+  publicationTag: 'v0.12.1',
+});
+export function validateRecoveryProducer(run, jobs, reference) {
+  const selected = PUBLICATION_RECOVERY;
+  assert.equal(String(run.id), selected.runId);
+  assert.equal(String(run.run_attempt), selected.attempt);
+  assert.equal(run.head_sha, selected.sourceCommit);
+  assert.equal(run.head_branch, selected.publicationTag);
+  assert.equal(run.event, 'push');
+  assert.equal(run.status, 'completed');
+  assert.equal(run.conclusion, 'success');
+  assert.equal(reference.ref, `refs/tags/${selected.publicationTag}`);
+  assert.equal(reference.object.type, 'commit');
+  assert.equal(reference.object.sha, selected.sourceCommit, 'the published git tag must not move');
+  const names = ['binaries', ...['ubuntu-latest', 'macos-latest', 'macos-15-intel', 'windows-latest', 'ubuntu-24.04-arm'].map(os => `native-reception (${os})`)];
+  for (const name of names) {
+    const matched = jobs.filter(job => job.name === name);
+    assert.equal(matched.length, 1, `exactly one original ${name} gate is required`);
+    assert.equal(matched[0].status, 'completed');
+    assert.equal(matched[0].conclusion, 'success', `original ${name} gate must succeed`);
+  }
+}
+export function recoveryInfo(env) {
+  context(env, PUBLICATION_RECOVERY.version);
+  assert.equal(env.PUBLISH_RECOVERY, 'true');
+  assert.equal(env.TRANSFER_ONLY, 'false');
+  assert.notEqual(env.TRANSFER_RETAINED, 'true', 'the old storage drill is not a publication source');
+  for (const [name, expected] of [['TRANSFER_TAG', PUBLICATION_RECOVERY.tag], ['TRANSFER_RELEASE_ID', PUBLICATION_RECOVERY.releaseId], ['TRANSFER_RECEIPT_SHA256', PUBLICATION_RECOVERY.receiptSha256]]) assert.equal(env[name], expected, 'publication recovery differs from its reviewed producer tuple: ' + name);
+  const { runId, attempt, sourceCommit, version } = PUBLICATION_RECOVERY;
+  return { runId, attempt, sourceCommit, version };
+}
 export function validateRepository(metadata) {
   assert.equal(metadata.full_name, repository);
   assert.equal(metadata.private, true, 'candidate transfer requires the verified private source repository');
@@ -31,7 +69,12 @@ export function context(env, declaredVersion) {
   assert.equal(env.GITHUB_REPOSITORY, repository, 'transfer is restricted to its source repository');
   let version;
   if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
-    assert.equal(env.TRANSFER_ONLY, 'true', 'manual transfer never publishes a product');
+    const publicationRecovery = env.PUBLISH_RECOVERY === 'true';
+    assert.equal(env.TRANSFER_ONLY, publicationRecovery ? 'false' : 'true', 'only the fixed reviewed publication recovery may publish from manual control');
+    if (publicationRecovery) {
+      assert.equal(declaredVersion, PUBLICATION_RECOVERY.version);
+      assert.notEqual(env.TRANSFER_RETAINED, 'true');
+    }
     assert.equal(env.GITHUB_REF, 'refs/heads/main', 'manual transfer requires trusted main');
     assert.equal(env.GITHUB_WORKFLOW_REF, `${repository}/.github/workflows/release.yml@refs/heads/main`);
     assert.equal(env.GITHUB_WORKFLOW_SHA, env.GITHUB_SHA, 'manual source and control workflow must be the same trusted commit');
@@ -149,11 +192,24 @@ export async function main(phase, env = process.env, invoke = gh) {
     console.log(JSON.stringify({ retainedCandidate: RETAINED_TRANSFER, control }));
     return;
   }
-  const info = env.TRANSFER_RETAINED === 'true' ? retainedInfo(env) : control;
+  if (phase === 'recovery-output') {
+    recoveryInfo({ ...env, TRANSFER_TAG: PUBLICATION_RECOVERY.tag, TRANSFER_RELEASE_ID: PUBLICATION_RECOVERY.releaseId, TRANSFER_RECEIPT_SHA256: PUBLICATION_RECOVERY.receiptSha256 });
+    assert(env.GH_TOKEN); assert(env.GITHUB_OUTPUT);
+    validateRepository(JSON.parse(invoke(['api', `repos/${repository}`])));
+    const run = JSON.parse(invoke(['api', `repos/${repository}/actions/runs/${PUBLICATION_RECOVERY.runId}`]));
+    const jobs = JSON.parse(invoke(['api', `repos/${repository}/actions/runs/${PUBLICATION_RECOVERY.runId}/attempts/1/jobs?per_page=100`]));
+    const reference = JSON.parse(invoke(['api', `repos/${repository}/git/ref/tags/${PUBLICATION_RECOVERY.publicationTag}`]));
+    validateRecoveryProducer(run, jobs.jobs, reference);
+    await appendFile(env.GITHUB_OUTPUT, `tag=${PUBLICATION_RECOVERY.tag}\nrelease_id=${PUBLICATION_RECOVERY.releaseId}\nreceipt_sha256=${PUBLICATION_RECOVERY.receiptSha256}\npublication_tag=${PUBLICATION_RECOVERY.publicationTag}\nsource_commit=${PUBLICATION_RECOVERY.sourceCommit}\n`);
+    console.log(JSON.stringify({ fixedPublicationRecovery: PUBLICATION_RECOVERY, control }));
+    return;
+  }
+  const info = env.PUBLISH_RECOVERY === 'true' ? recoveryInfo(env) : env.TRANSFER_RETAINED === 'true' ? retainedInfo(env) : control;
   assert(env.GH_TOKEN, 'the existing repository Actions token is required');
   validateRepository(JSON.parse(invoke(['api', `repos/${repository}`])));
   if (phase === 'upload') {
     assert.notEqual(env.TRANSFER_RETAINED, 'true', 'retained candidate must never be rebuilt or uploaded');
+    assert.notEqual(env.PUBLISH_RECOVERY, 'true', 'the fixed publication recovery must never rebuild/upload');
     const tag = transferTag(info), files = await inventory(directory, info);
     const receipt = { schemaVersion: 1, repository, ...info, tag, files };
     const receiptPath = resolve('transfer-receipt.json');
