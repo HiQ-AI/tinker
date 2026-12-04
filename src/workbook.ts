@@ -77,7 +77,7 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
   basic.eachRow((row, rowNumber) => {
     // Dataset's analysisBasicInformation skips the template's first header row.
     if (rowNumber === 1) return;
-    const label = cellText(row.getCell(1));
+    const label = row.getCell(1).text;
     if (label) values.set(label, cellText(row.getCell(2)));
   });
   const processParts = NAME_FIELDS.map((labels) => firstValue(values, labels));

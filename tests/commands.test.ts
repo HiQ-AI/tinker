@@ -133,7 +133,7 @@ test("UPR with product only in the skipped header row fails before any HTTP requ
   const restore = installFetch(() => { requests++; throw new Error("No HTTP request is expected"); });
   try {
     await assert.rejects(() => executeCommand("upr_import", { file_path: path, datasource: "ds", product_category_code: "123" }),
-      /UPR process name must be a non-empty/);
+      /UPR product name is required/);
     assert.equal(requests, 0);
   } finally { restore(); await rm(directory, { recursive: true, force: true }); }
 });

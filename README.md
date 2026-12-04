@@ -135,7 +135,8 @@ have a typed wrapper. It only accepts the eleven commands above; there is no
 arbitrary URL, SQL, or tool-name escape hatch.
 
 Use the official UPR template's `基本信息` / `Basic information` sheet: row 1 is
-a header and is skipped, field labels go in column A, and values go in column B.
+a header and is skipped, field labels go in column A exactly as in the template,
+and values go in column B.
 The required product name belongs in the `产品` / `Product` field (A2/B2 in the
 Chinese template); the legacy `数据集名称` / `Process name` labels also work.
 The process name joins nonempty name fields in template order with commas: for
