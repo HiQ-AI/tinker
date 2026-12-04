@@ -1523,7 +1523,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       },
       output: out.draftSave,
       readOnly: false,
-      example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e", snapshot_version: 1, patch: { basicInformation: { description: "更新说明" } } },
+      example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e", snapshot_version: 1, patch: { basicInformation: { descriptionGeneral: "更新说明" } } },
       verify: (input) => `hiq-editor draft-show --draft-id ${input.draft_id} --json`,
       run: (input) => saveDraft(input.draft_id, input.patch, input.snapshot_version, input.validate_only),
     }),
