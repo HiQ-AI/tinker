@@ -81,8 +81,8 @@ async function workbookBytes(extraRows: string[][] = []): Promise<Buffer> {
   basic.addRow(["参考产品", "聚丙烯"]);
   basic.addRow(["LCI方法", "CUT_OFF"]);
   const process = workbook.addWorksheet("P-生产");
-  process.addRow(["数据项名称", "数据项分类", "单位名称"]);
-  process.addRow(["聚丙烯", "产品", "kg"]);
+  process.addRow(["数据项名称", "数据项分类", "单位名称", "数值"]);
+  process.addRow(["聚丙烯", "产品", "kg", "1"]);
   for (const row of extraRows) process.addRow(row);
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
@@ -275,7 +275,7 @@ test("upr_preflight resolves every import prerequisite without creating a datase
   testCredential();
   const work = await mkdtemp(join(tmpdir(), "hiq-editor-test-"));
   const path = join(work, "upr.xlsx");
-  await writeFile(path, await workbookBytes([["电力", "能源", "kWh"]]));
+  await writeFile(path, await workbookBytes([["电力", "能源及能源介质（热电）", "kWh", "1"]]));
   const calls: string[] = [];
   const restore = installFetch(async (url, init) => {
     calls.push(url.pathname);

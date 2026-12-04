@@ -42,12 +42,15 @@ export interface UprWorkbookIdentity {
   referenceProduct: string;
   referenceUnit: string;
   dataItemNames: string[];
+}
+
+export interface UprWorkbookPreflight extends UprWorkbookIdentity {
   rows: { sheet: string; row: number; name: string; value: string | null; unit: string; category: string; group: string }[];
   warnings: string[];
 }
 
 function cellText(cell: ExcelJS.Cell): string {
-  return cell.text.trim();
+  return cell.result === 0 ? "0" : cell.text.trim();
 }
 
 function clean(value: string, label: string, max = 240): string {
@@ -66,7 +69,9 @@ function firstValue(values: ReadonlyMap<string, string>, labels: readonly string
   return "";
 }
 
-export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): Promise<UprWorkbookIdentity> {
+export function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbookIdentity>;
+export function inspectUprWorkbook(bytes: Uint8Array, preflight: true): Promise<UprWorkbookPreflight>;
+export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): Promise<UprWorkbookIdentity | UprWorkbookPreflight> {
   if (bytes.byteLength < 100 || bytes.byteLength > MAX_WORKBOOK_BYTES) {
     throw new EditorClientError(
       "validation",
@@ -99,14 +104,19 @@ export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): 
 
   const units = new Set<string>();
   const dataItemNames = new Set<string>();
-  const rows: UprWorkbookIdentity["rows"] = [];
+  const rows: UprWorkbookPreflight["rows"] = [];
   const warnings: string[] = [];
   for (const sheet of workbook.worksheets.filter((item) => item.name.toUpperCase().startsWith("P-"))) {
     if (preflight) {
       const columns = new Map<string, number>();
       const mapped: number[] = [];
+      const aliases = new Map([["数值", "Value"], ["Value", "Value"], ["数据项分类", "Exchange type"], ["Exchange type", "Exchange type"], ["数据项名称", "Material name"], ["Material name", "Material name"], ["单位名称", "Unit"], ["Unit", "Unit"]]);
+      const seen = new Set<string>();
       sheet.getRow(1).eachCell((cell, column) => {
         const name = cellText(cell).replace(/\u00a0/g, " ");
+        const field = aliases.get(name);
+        if (field && seen.has(field)) throw new EditorClientError("validation", `${sheet.name} row 1: duplicate column for ${field}.`);
+        if (field) seen.add(field);
         if (SERVER_FIELDS.has(name)) { columns.set(name, column); mapped.push(column); }
         else if (name) warnings.push(`${sheet.name} row 1: '${name}' is not read by the server. Use 数值 / Value and 数据项分类 / Exchange type.`);
       });
@@ -168,7 +178,6 @@ export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): 
     referenceProduct,
     referenceUnit: [...units][0]!,
     dataItemNames: [...dataItemNames].sort((left, right) => left.localeCompare(right)),
-    rows,
-    warnings,
+    ...(preflight ? { rows, warnings } : {}),
   };
 }
