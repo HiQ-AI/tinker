@@ -6,6 +6,8 @@ import { EditorClientError } from "./types.js";
 
 const MAX_WORKBOOK_BYTES = 200 * 1024 * 1024;
 const BASIC_INFO_SHEETS = new Set(["基本信息", "Basic information", "Basic Information"]);
+const LCI_METHOD_FIELDS = ["LCI方法", "System Model", "System model"] as const;
+const LCI_METHOD_VALUES = ["CUT_OFF", "CONSEQUENTIAL", "CONSEQUENTIAL_LONG", "APOS", "EN_15804"] as const;
 
 const NAME_FIELDS: readonly (readonly string[])[] = [
   ["数据集名称", "Process name", "产品", "Product"],
@@ -74,12 +76,22 @@ export async function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbook
   if (!basic) throw new EditorClientError("validation", "UPR workbook is missing the basic-information sheet.");
 
   const values = new Map<string, string>();
+  const lciValues = new Map<string, string>();
   basic.eachRow((row, rowNumber) => {
     // Dataset's analysisBasicInformation skips the template's first header row.
     if (rowNumber === 1) return;
     const label = cellText(row.getCell(1));
     if (label) values.set(label, cellText(row.getCell(2)));
+    const rawLabel = row.getCell(1).text;
+    if (LCI_METHOD_FIELDS.some((field) => field === rawLabel)) lciValues.set(rawLabel, row.getCell(2).text);
   });
+  const lciMethod = LCI_METHOD_FIELDS.map((field) => lciValues.get(field)).find((value) => value?.trim());
+  if (!LCI_METHOD_VALUES.some((value) => value === lciMethod)) {
+    throw new EditorClientError(
+      "validation",
+      `Sheet '${basic.name}': LCI方法 / System Model / System model is required and must be one of: ${LCI_METHOD_VALUES.join(", ")}.`,
+    );
+  }
   const processParts = NAME_FIELDS.map((labels) => firstValue(values, labels)).filter(Boolean);
   const processName = clean(processParts.join(","), "UPR process name");
   const referenceLabel = [...REFERENCE_PRODUCT_FIELDS].find((label) => values.get(label)?.trim());
