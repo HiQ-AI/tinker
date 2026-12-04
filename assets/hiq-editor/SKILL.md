@@ -6,7 +6,8 @@ description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI o
 # HiQ Editor expert
 
 Work through the installed `hiq-editor` CLI or the matching `hiq-editor-mcp`
-tools; both run the same commands with the same inputs and results.
+tools; shared commands have the same inputs and results. `person-create` is not
+available through MCP.
 
 ## Installation and account
 
@@ -114,6 +115,12 @@ validated, so a draft can be completed over many saves and submitted once.
   `dataSetGenerator` or `dataSetDocumentorId` / `dataSetDocumentor`, with the
   corresponding type set to `"0"`. For owners, `ownerContactId` and
   `ownerContactName` are JSON array strings with matching order.
+- Only the person decides whether to create a contact, supplies the fields and
+  executes the production write using their own identity. `person-create
+  --validate-only` checks input; `--confirm` creates the contact. This does not
+  link an account or modify a draft. The receipt has no contact ID; the person
+  must inspect and confirm the read-only candidates. If the result is uncertain,
+  do not retry; search first and verify the candidates.
 - For `managementInformation.dataSetFormatSourceId`, search with
   `sources-search --title TITLE --classification DATA_SET_FORMATS --json`.
   Inspect all pages and use only the source confirmed by the user; this lookup
