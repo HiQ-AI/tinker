@@ -108,8 +108,14 @@ validated, so a draft can be completed over many saves and submitted once.
 
 - For `managementInformation.dataSetFormatSourceId`, search with
   `sources-search --title TITLE --classification DATA_SET_FORMATS --json`.
-  Inspect all pages and use only the source confirmed by the user; this lookup
-  does not select a candidate or modify a draft.
+  Inspect all pages, including `first_author` (source reference), `details`,
+  `reference_to_digital_file` and the nullable source record `version`. The
+  record version is not a format standard version; an unconfirmed format
+  version is unknown. `source_format` is the input document type, and the basic
+  information dataset version is not a format standard version. Confirm the
+  actual format using source details and known facts; use only a source confirmed
+  by the user. This lookup does not infer or select a format, version or source,
+  or modify a draft.
 
 - `draft-show` returns four sections in the Editor's own field names:
   `basicInformation`, `modelingAndValidation`, `managementInformation` and

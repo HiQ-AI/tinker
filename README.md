@@ -147,10 +147,16 @@ hiq-editor sources-search --title "ILCD" --classification DATA_SET_FORMATS --jso
 ```
 
 The results include the source ID, title, classification, source reference
-(`first_author`) and publication type to distinguish candidates. Check all
-pages and select the confirmed source yourself; the command never selects an ID
-or modifies a draft. The query uses the signed-in account and preserves the
-Editor API's access decisions and errors.
+(`first_author`), publication type, `details`, document link
+(`reference_to_digital_file`) and source record `version`. These three fields
+are null in JSON and unknown in text when missing. The source record version is
+not a format standard version; an unconfirmed format version is unknown. `source_format`
+describes the input document type, while the basic information dataset version
+identifies the dataset, not its format standard. Check all pages and use the
+source details and confirmed facts to select a source only after confirming the
+actual format. The command never infers or selects a format, version or source,
+and does not modify a draft. The query uses the signed-in account and preserves
+the Editor API's access decisions and errors.
 
 ## Complete a draft's flow
 

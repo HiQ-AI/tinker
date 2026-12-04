@@ -143,7 +143,11 @@ function outputSchemas() {
       unit: nullableText, reference_flow_property_id: nullableText, synonyms: nullableText, cas: nullableText,
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
-    sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
+    sources: page(z.object({
+      id: text, title: text, classification: text, first_author: nullableText.describe("Source reference"),
+      publication_type: nullableText, details: nullableText, reference_to_digital_file: nullableText,
+      version: count.nullable().describe("Source record version, not a format standard version"),
+    })),
     processUpdate: written(
       { process_id: text, item_id: text.optional(), changes: z.array(change) },
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
@@ -1248,6 +1252,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
           data: z.array(z.object({
             id: z.string().min(1), title: z.string(), classification: z.string(),
             firstAuthor: z.string().nullable().optional(), publicationType: z.string().nullable().optional(),
+            details: z.string().nullable().optional(), referenceToDigitalFile: z.string().nullable().optional(),
+            version: z.number().int().nullable().optional(),
           })),
           total: z.number().int().nonnegative(),
         }).safeParse(response);
@@ -1258,10 +1264,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
           items: parsed.data.data.map((row) => ({
             id: row.id, title: row.title, classification: row.classification,
             first_author: row.firstAuthor ?? null, publication_type: row.publicationType ?? null,
+            details: row.details ?? null, reference_to_digital_file: row.referenceToDigitalFile ?? null,
+            version: row.version ?? null,
           })),
           total: parsed.data.total,
         };
-      }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+      }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}\n  details: ${String(row.details ?? "unknown")}\n  reference_to_digital_file: ${String(row.reference_to_digital_file ?? "unknown")}\n  source record version: ${String(row.version ?? "unknown")}`),
     }),
     defineCommand({
       name: "datasources_list",
