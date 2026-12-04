@@ -11,7 +11,6 @@
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 import type { EditorTransport, NativeEnvelope, QueryParams, RequestOptions } from "./apiClient.js";
 import { ensureDataItems, inspectDataItems } from "./dataItems.js";
 import { readBytes } from "./files.js";
@@ -31,7 +30,7 @@ export interface CommandDef {
   name: string;
   description: string;
   schema: z.ZodRawShape;
-  parser: z.AnyZodObject;
+  parser: z.ZodObject;
   readOnly: boolean;
   run: (input: Record<string, unknown>, options?: RequestOptions) => Promise<CommandResult>;
 }
@@ -869,10 +868,7 @@ export function commandCatalog(): CommandContract[] {
   return STATIC_DEFS.map((command) => ({
     name: command.name,
     description: command.description,
-    inputSchema: zodToJsonSchema(command.parser, {
-      $refStrategy: "none",
-      target: "jsonSchema7",
-    }) as JsonObject,
+    inputSchema: z.toJSONSchema(command.parser, { target: "draft-7", io: "input" }) as JsonObject,
     readOnly: command.readOnly,
   }));
 }
