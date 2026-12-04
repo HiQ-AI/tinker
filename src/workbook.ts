@@ -1,6 +1,9 @@
 /** Deterministic inspection of the official UPR workbook before any remote write. */
 
 import type ExcelJS from "exceljs";
+import JSZip from "jszip";
+import { SaxesParser } from "saxes";
+import { posix } from "node:path";
 import ExcelJSBare from "exceljs/lib/exceljs.bare.js";
 import { EditorClientError } from "./types.js";
 
@@ -69,6 +72,49 @@ function firstValue(values: ReadonlyMap<string, string>, labels: readonly string
   return "";
 }
 
+async function rawNumericValues(bytes: Uint8Array): Promise<Map<string, Map<string, string>>> {
+  const zip = await JSZip.loadAsync(bytes);
+  const relationships = new Map<string, string>();
+  const relationParser = new SaxesParser();
+  relationParser.on("opentag", (tag) => {
+    if (tag.name === "Relationship") relationships.set(String(tag.attributes.Id), String(tag.attributes.Target));
+  });
+  relationParser.write(await zip.file("xl/_rels/workbook.xml.rels")!.async("string")).close();
+  const sheets = new Map<string, string>();
+  const workbookParser = new SaxesParser();
+  workbookParser.on("opentag", (tag) => {
+    if (tag.name === "sheet") sheets.set(String(tag.attributes.name), relationships.get(String(tag.attributes["r:id"]))!);
+  });
+  workbookParser.write(await zip.file("xl/workbook.xml")!.async("string")).close();
+  const result = new Map<string, Map<string, string>>();
+  for (const [name, target] of sheets) {
+    if (!name.toUpperCase().startsWith("P-")) continue;
+    const values = new Map<string, string>();
+    let address = "";
+    let numeric = false;
+    let inValue = false;
+    let value = "";
+    const parser = new SaxesParser();
+    parser.on("opentag", (tag) => {
+      if (tag.name === "c") {
+        address = String(tag.attributes.r);
+        numeric = tag.attributes.t === undefined || tag.attributes.t === "n";
+      } else if (tag.name === "v" && numeric) {
+        inValue = true;
+        value = "";
+      }
+    });
+    parser.on("text", (text) => { if (inValue) value += text; });
+    parser.on("closetag", (tag) => {
+      if (tag.name === "v" && inValue) { values.set(address, value); inValue = false; }
+    });
+    const path = posix.resolve("/xl", target).slice(1);
+    parser.write(await zip.file(path)!.async("string")).close();
+    result.set(name, values);
+  }
+  return result;
+}
+
 export function inspectUprWorkbook(bytes: Uint8Array): Promise<UprWorkbookIdentity>;
 export function inspectUprWorkbook(bytes: Uint8Array, preflight: true): Promise<UprWorkbookPreflight>;
 export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): Promise<UprWorkbookIdentity | UprWorkbookPreflight> {
@@ -102,6 +148,7 @@ export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): 
   const referenceLabel = [...REFERENCE_PRODUCT_FIELDS].find((label) => values.get(label)?.trim());
   const referenceProduct = clean(referenceLabel ? values.get(referenceLabel) ?? "" : "", "UPR reference product", 80);
 
+  const numericValues = preflight ? await rawNumericValues(bytes) : new Map<string, Map<string, string>>();
   const units = new Set<string>();
   const dataItemNames = new Set<string>();
   const rows: UprWorkbookPreflight["rows"] = [];
@@ -128,7 +175,8 @@ export async function inspectUprWorkbook(bytes: Uint8Array, preflight = false): 
       const unitColumn = columns.get("单位名称") ?? columns.get("Unit");
       sheet.eachRow((row, rowNumber) => {
         if (rowNumber === 1 || !mapped.some((column) => cellText(row.getCell(column)))) return;
-        const value = cellText(row.getCell(valueColumn));
+        const valueCell = row.getCell(valueColumn);
+        const value = numericValues.get(sheet.name)!.get(valueCell.address) ?? cellText(valueCell);
         const category = cellText(row.getCell(categoryColumn));
         const group = CATEGORIES.get(category);
         if (!group) throw new EditorClientError("validation", `${sheet.name} row ${rowNumber}: 数据项分类 / Exchange type '${category}' is not an official category.`);
