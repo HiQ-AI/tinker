@@ -116,7 +116,10 @@ try {
       const runtimePath = platform === `${process.platform}-${process.arch}` ? [`--compile-executable-path=${bunBinary}`] : [];
       execFileSync(bun, ['build', '--compile', '--target', targets[platform], ...runtimePath, '--no-env-file', '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig', application.path, '--outfile', binary], { cwd: scratch, stdio: 'inherit' });
       await chmod(binary, 0o755);
-      if (platform.startsWith('darwin-') && process.platform === 'darwin') execFileSync('codesign', ['--force', '--sign', '-', binary]);
+      if (platform.startsWith('darwin-')) {
+        if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--sign', '-', binary]);
+        else execFileSync('rcodesign', ['sign', binary], { stdio: 'inherit' });
+      }
     }
     if (win) {
       await writeFile(path.join(bundle, 'bin/hiq-editor.cmd'), '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0runtime-lifecycle.ps1" %*\r\n');

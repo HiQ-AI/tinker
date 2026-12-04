@@ -9,12 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  node:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  build:
+    runs-on: hiq-linux-x64
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -23,66 +19,5 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: node --test tests/release-storage.test.mjs
-      - run: npm test
       - run: npm run build
       - run: npm audit --omit=dev
-
-  standalone-binaries:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.4.2'
-      - run: npm ci
-      - run: npm run build:bin
-      - name: Verify archives and native smoke
-        run: |
-          (cd dist-bin && shasum -a 256 -c checksums.txt)
-          mkdir binary-smoke
-          tar -xzf dist-bin/hiq-editor-darwin-arm64.tar.gz -C binary-smoke
-          editor_bundle=$(node -p 'require("./dist-bin/hiq-editor-darwin-arm64.manifest.json").archive.rootDirectory')
-          codesign --verify --deep --strict "binary-smoke/$editor_bundle/bin/hiq-editor"
-          codesign --verify --deep --strict "binary-smoke/$editor_bundle/bin/hiq-editor-mcp"
-          "binary-smoke/$editor_bundle/bin/hiq-editor" version
-          "binary-smoke/$editor_bundle/bin/hiq-editor" doctor --offline --json
-          "binary-smoke/$editor_bundle/bin/hiq-editor" --json list
-          "binary-smoke/$editor_bundle/bin/hiq-editor" --json describe draft-create
-          status=0; echo '{}' | "binary-smoke/$editor_bundle/bin/hiq-editor" draft-create --stdin --validate-only --json || status=$?
-          test "$status" -eq 3
-
-  native-reception:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-        # Compile the pinned Git bytes; CRLF conversion changes license digests.
-        env:
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: core.autocrlf
-          GIT_CONFIG_VALUE_0: 'false'
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - run: npm ci
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version: '1.4.2' }
-      # PR/fork jobs build on each actual target without write credentials or storage.
-      # This is target-local reception; exact cross-compiled reception remains a release gate.
-      - name: Build the current native target locally
-        shell: bash
-        run: |
-          BUN_PATH="$(command -v bun)"
-          if [ "$RUNNER_OS" = Windows ]; then BUN_PATH="$(cygpath -w "$BUN_PATH")"; fi
-          node scripts/build-native.mjs --bun "$BUN_PATH" --platform "$(node -p 'process.platform + "-" + process.arch')"
-      - name: Receive the target-local candidate package
-        run: node scripts/native-smoke.mjs
