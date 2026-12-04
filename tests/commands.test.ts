@@ -75,6 +75,7 @@ test("command catalog is explicit and agent-oriented", () => {
   assert.deepEqual(commands.map((command) => command.name), [
     "sources_search",
     "persons_search",
+    "person_create",
     "datasources_list",
     "processes_list",
     "process_show",

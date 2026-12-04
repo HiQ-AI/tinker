@@ -148,6 +148,14 @@ function outputSchemas() {
       id: text, name: text, type: z.literal("person"), company_name: nullableText,
       address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
     })),
+    personCreate: z.object({
+      written: z.boolean(),
+      candidates: page(z.object({
+        id: text, name: text, type: z.literal("person"), company_name: nullableText,
+        address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
+      })).nullable(),
+      search_error: text.optional(),
+    }),
     processUpdate: written(
       { process_id: text, item_id: text.optional(), changes: z.array(change) },
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
@@ -1232,6 +1240,22 @@ function buildOperations(api: BoundApi): CommandDef[] {
       .describe("Keep items whose fields equal these values"),
   };
 
+  async function searchPersons(input: { name: string } & ListInput): Promise<CommandResult> {
+    return paged(input, out.persons, async (page, size) => {
+      const response = await api.post<Array<{
+        id: string; name: string; companyName?: string | null; address?: string | null;
+        telephone?: string | null; telefax?: string | null; email?: string | null;
+      }>>("/actors/getPage", { name: input.name, page, size });
+      return {
+        items: response.data!.map((row) => ({
+          id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
+          address: row.address ?? null, telephone: row.telephone ?? null, telefax: row.telefax ?? null, email: row.email ?? null,
+        })),
+        total: response.total,
+      };
+    }, (row) => `[${String(row.id)}] ${String(row.name)} | person | ${String(row.company_name ?? "-")} | ${String(row.address ?? "-")} | ${String(row.telephone ?? "-")} | ${String(row.telefax ?? "-")} | ${String(row.email ?? "-")}`);
+  }
+
   const defs: CommandDef[] = [
     defineCommand({
       name: "sources_search",
@@ -1274,19 +1298,50 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.persons,
       readOnly: true,
       example: { name: "Example" },
-      run: (input) => paged(input, out.persons, async (page, size) => {
-        const response = await api.post<Array<{
-          id: string; name: string; companyName?: string | null; address?: string | null;
-          telephone?: string | null; telefax?: string | null; email?: string | null;
-        }>>("/actors/getPage", { name: input.name, page, size });
-        return {
-          items: response.data!.map((row) => ({
-            id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
-            address: row.address ?? null, telephone: row.telephone ?? null, telefax: row.telefax ?? null, email: row.email ?? null,
-          })),
-          total: response.total,
-        };
-      }, (row) => `[${String(row.id)}] ${String(row.name)} | person | ${String(row.company_name ?? "-")} | ${String(row.address ?? "-")} | ${String(row.telephone ?? "-")} | ${String(row.telefax ?? "-")} | ${String(row.email ?? "-")}`),
+      run: (input) => searchPersons(input),
+    }),
+    defineCommand({
+      name: "person_create",
+      description: "Create a person contact only with explicit confirmation; then list unselected candidates.",
+      schema: {
+        name: z.string().trim().min(1).max(50),
+        company_name: z.string().trim().min(1).max(50),
+        address: z.string().max(255).optional(),
+        telephone: z.string().max(11).optional(),
+        telefax: z.string().max(811).optional(),
+        email: z.string().max(40).optional(),
+        confirm: z.boolean().default(false).describe("Explicitly confirm creating a new contact"),
+        validate_only: validateOnly,
+      },
+      output: out.personCreate,
+      readOnly: false,
+      example: { name: "Example", company_name: "Example company", validate_only: true },
+      run: async (input) => {
+        if (input.validate_only) return { text: "Input valid; no contact was created.", data: { written: false, candidates: null } };
+        if (!input.confirm) throw new EditorClientError("validation", "Creating a contact requires --confirm.", "confirmation_required");
+        try {
+          const response = await api.post<unknown>("/actors/addOrUp", {
+            name: input.name, companyName: input.company_name, address: input.address,
+            telephone: input.telephone, telefax: input.telefax, email: input.email,
+          });
+          if (response.success !== true || (response.code !== "200" && response.code !== 200)) {
+            throw new EditorClientError("upstream", "Editor did not provide a confirmed creation receipt.");
+          }
+        } catch (error) {
+          if (!(error instanceof EditorClientError)) throw error;
+          throw new EditorClientError(error.kind, `${error.message} Creation result is not confirmed. Do not retry; first check persons-search.`, error.code,
+            { ...error.data, next: ["hiq-editor persons-search --name <name> --json"] });
+        }
+        const prefix = "Editor reported creation success without a contact ID. Verify candidates yourself; no contact was selected.";
+        try {
+          const candidates = await searchPersons({ name: input.name, page_size: 20, all: false });
+          return { text: `${prefix}\n${candidates.text}`, data: { written: true, candidates: candidates.data } };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return { text: `${prefix}\nCandidate search failed: ${message}. Run persons-search before taking further action.`,
+            data: { written: true, candidates: null, search_error: message } };
+        }
+      },
     }),
     defineCommand({
       name: "datasources_list",

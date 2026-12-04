@@ -113,6 +113,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
 | `persons-search` | Read-only person contact candidates by name with selector details. |
+| `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
@@ -145,6 +146,24 @@ The read-only result contains each candidate's ID, name, `person` type,
 company, address, telephone, fax and email, plus pagination. Examine all pages
 and use only the contact confirmed by the user; identical names remain separate
 candidates. The query uses the current account and preserves upstream errors.
+
+Creating a contact is a separate write, not a link to an existing account. Only
+create one when the person explicitly decides to do so and supplies the fields.
+Validate input without writing, then explicitly confirm the creation:
+
+```sh
+hiq-editor person-create --name NAME --company-name COMPANY --validate-only --json
+hiq-editor person-create --name NAME --company-name COMPANY --confirm --json
+```
+
+Optional fields are `--address`, `--telephone`, `--telefax` and `--email`.
+The current account is used; an upstream refusal is reported without changing
+identity. The creation receipt contains no contact ID. The command shows the
+first page of read-only search candidates, not a selected or proven new ID;
+use `persons-search` and its pagination to inspect all candidates. Only the
+person can confirm which contact corresponds to them. If a request times out
+or its result is uncertain, do not repeat it; first search and verify the
+candidates. Creation and searching do not modify a draft.
 
 For a confirmed person, the Editor maps the ID and name to
 `managementInformation.dataSetGeneratorId` / `dataSetGenerator` or
@@ -310,7 +329,7 @@ API guarantees:
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
-Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
+Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `personCreate`, `productCategoriesSearch`,
 `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
 `draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
 command's input object.
