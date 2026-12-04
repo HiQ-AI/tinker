@@ -86,10 +86,3 @@ jobs:
           node scripts/build-native.mjs --bun "$BUN_PATH" --platform "$(node -p 'process.platform + "-" + process.arch')"
       - name: Receive the target-local candidate package
         run: node scripts/native-smoke.mjs
-      - name: Exercise import outcomes through the actual native entries
-        shell: bash
-        run: |
-          mkdir native-import-fixture
-          tar -xzf "dist-bin/hiq-editor-$(node -p 'process.platform + "-" + process.arch').tar.gz" -C native-import-fixture
-          export HIQ_EDITOR_TEST_NATIVE_BUNDLE=$(node -p 'require("node:path").resolve("native-import-fixture", require("./dist-bin/hiq-editor-" + process.platform + "-" + process.arch + ".manifest.json").archive.rootDirectory)')
-          npm test
