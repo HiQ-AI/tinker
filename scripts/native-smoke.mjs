@@ -82,7 +82,7 @@ const evidence = [];
 try {
   assert.equal((await run(cli, ['version'])).stdout.trim(), receipt.version);
   const catalog = await json(cli, ['list', '--json']);
-  assert.equal(catalog.length, 16);
+  assert.equal(catalog.length, 17);
   const doctor = await json(cli, ['doctor', '--offline', '--json'], { ...env, HIQ_EDITOR_API_KEY: 'synthetic-conflict' });
   assert.equal(doctor.bundle.payloadSha256, receipt.payloadSha256);
   assert.equal(requests.length, 0);

@@ -112,6 +112,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
+| `persons-search` | Read-only person contact candidates by name and company. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
@@ -138,6 +139,22 @@ Conventions shared by every command:
   values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
   read-only command that shows what happened.
 - **describe** prints the input schema, output schema, error schema and a minimal example.
+
+To find a person contact, run `hiq-editor persons-search --name NAME --json`.
+The read-only result contains each candidate's ID, name, `person` type and
+company name, plus pagination. Examine all pages and use only the contact
+confirmed by the user; identical names remain separate candidates. The query
+uses the current account and preserves upstream errors. The person endpoint
+has no explicit tenant filter; do not assume its scope matches other directories.
+
+For a confirmed person, the Editor maps the ID and name to
+`managementInformation.dataSetGeneratorId` / `dataSetGenerator` or
+`dataSetDocumentorId` / `dataSetDocumentor`, with the corresponding
+`dataSetGeneratorType` or `dataSetDocumentorType` set to `"0"` for a person.
+For owners, `ownerContactId` and `ownerContactName` are JSON array strings in
+matching order, for example `"[\"id1\",\"id2\"]"` and
+`"[\"name1\",\"name2\"]"`. Searching neither selects a candidate nor modifies a
+draft; a result does not establish who is responsible for a dataset.
 
 To find a format source for `managementInformation.dataSetFormatSourceId`, search by
 title and explicitly specify the classification:
@@ -294,7 +311,7 @@ API guarantees:
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
-Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `productCategoriesSearch`,
+Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
 `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
 `draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
 command's input object.

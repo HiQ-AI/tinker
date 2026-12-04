@@ -144,6 +144,7 @@ function outputSchemas() {
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
     sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
+    persons: page(z.object({ id: text, name: text, type: z.literal("person"), company_name: nullableText })),
     processUpdate: written(
       { process_id: text, item_id: text.optional(), changes: z.array(change) },
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
@@ -1262,6 +1263,32 @@ function buildOperations(api: BoundApi): CommandDef[] {
           total: parsed.data.total,
         };
       }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+    }),
+    defineCommand({
+      name: "persons_search",
+      description: "Search person contacts by name without modifying a draft.",
+      schema: { name: z.string().trim().min(1), ...listShape },
+      output: out.persons,
+      readOnly: true,
+      example: { name: "Example" },
+      run: (input) => paged(input, out.persons, async (page, size) => {
+        const response = await api.post<unknown>("/actors/getPage", { name: input.name, page, size });
+        const parsed = z.object({
+          data: z.array(z.object({
+            id: z.string().min(1), name: z.string(), companyName: z.string().nullable().optional(),
+          })),
+          total: z.number().int().nonnegative(),
+        }).safeParse(response);
+        if (!parsed.success) {
+          throw new EditorClientError("upstream", "Editor person response does not match the person list contract.", "person_contract_mismatch");
+        }
+        return {
+          items: parsed.data.data.map((row) => ({
+            id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
+          })),
+          total: parsed.data.total,
+        };
+      }, (row) => `[${String(row.id)}] ${String(row.name)} | person | ${String(row.company_name ?? "-")}`),
     }),
     defineCommand({
       name: "datasources_list",
