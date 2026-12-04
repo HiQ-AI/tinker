@@ -144,7 +144,10 @@ function outputSchemas() {
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
     sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
-    persons: page(z.object({ id: text, name: text, type: z.literal("person"), company_name: nullableText })),
+    persons: page(z.object({
+      id: text, name: text, type: z.literal("person"), company_name: nullableText,
+      address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
+    })),
     processUpdate: written(
       { process_id: text, item_id: text.optional(), changes: z.array(change) },
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
@@ -1272,23 +1275,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { name: "Example" },
       run: (input) => paged(input, out.persons, async (page, size) => {
-        const response = await api.post<unknown>("/actors/getPage", { name: input.name, page, size });
-        const parsed = z.object({
-          data: z.array(z.object({
-            id: z.string().min(1), name: z.string(), companyName: z.string().nullable().optional(),
-          })),
-          total: z.number().int().nonnegative(),
-        }).safeParse(response);
-        if (!parsed.success) {
-          throw new EditorClientError("upstream", "Editor person response does not match the person list contract.", "person_contract_mismatch");
-        }
+        const response = await api.post<Array<{
+          id: string; name: string; companyName?: string | null; address?: string | null;
+          telephone?: string | null; telefax?: string | null; email?: string | null;
+        }>>("/actors/getPage", { name: input.name, page, size });
         return {
-          items: parsed.data.data.map((row) => ({
+          items: response.data!.map((row) => ({
             id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
+            address: row.address ?? null, telephone: row.telephone ?? null, telefax: row.telefax ?? null, email: row.email ?? null,
           })),
-          total: parsed.data.total,
+          total: response.total,
         };
-      }, (row) => `[${String(row.id)}] ${String(row.name)} | person | ${String(row.company_name ?? "-")}`),
+      }, (row) => `[${String(row.id)}] ${String(row.name)} | person | ${String(row.company_name ?? "-")} | ${String(row.address ?? "-")} | ${String(row.telephone ?? "-")} | ${String(row.telefax ?? "-")} | ${String(row.email ?? "-")}`),
     }),
     defineCommand({
       name: "datasources_list",

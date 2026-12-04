@@ -107,8 +107,9 @@ The draft box holds unfinished datasets outside the workspace. Saves are not
 validated, so a draft can be completed over many saves and submitted once.
 
 - For a confirmed person contact, use `persons-search --name NAME --json`,
-  inspect all pages, and ask the user to resolve ambiguous candidates. The
-  result does not establish who is responsible and does not modify a draft.
+  inspect all pages and use the returned selector details to distinguish
+  candidates. Ask the user to resolve ambiguity. The result does not establish
+  who is responsible and does not modify a draft.
   The Editor uses the person ID and name for `dataSetGeneratorId` /
   `dataSetGenerator` or `dataSetDocumentorId` / `dataSetDocumentor`, with the
   corresponding type set to `"0"`. For owners, `ownerContactId` and
