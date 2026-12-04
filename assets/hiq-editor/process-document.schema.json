@@ -13,9 +13,9 @@
       "description": "目标数据源名称或 ID（datasources-list）"
     },
     "product_category_code": {
+      "description": "参考产品中间流的 CPC 分类代码（product-categories-search）；编辑器里还没有参考流时必填",
       "type": "string",
-      "pattern": "^\\d{1,5}$",
-      "description": "参考产品中间流的 CPC 分类代码（product-categories-search）"
+      "pattern": "^\\d{1,5}$"
     },
     "basic": {
       "type": "object",
@@ -76,6 +76,7 @@
           "minLength": 1
         },
         "dataset_classification": {
+          "description": "数据集分类",
           "type": "string",
           "enum": [
             "能源类",
@@ -84,16 +85,15 @@
             "废物处理",
             "运输类",
             "过程类"
-          ],
-          "description": "数据集分类"
+          ]
         },
         "activity_type": {
+          "description": "活动类型",
           "type": "string",
           "enum": [
             "生产混合",
             "消费混合"
-          ],
-          "description": "活动类型"
+          ]
         },
         "reference_product": {
           "type": "string",
@@ -109,34 +109,34 @@
           ]
         },
         "dataset_boundary": {
+          "description": "数据集边界",
           "type": "string",
           "enum": [
             "摇篮到大门",
             "摇篮到消费",
             "大门到大门",
             "摇篮到大门+EOL"
-          ],
-          "description": "数据集边界"
+          ]
         },
         "product_process_description": {
+          "description": "产品/过程说明信息",
           "type": "string",
-          "minLength": 1,
-          "description": "产品/过程说明信息"
+          "minLength": 1
         },
         "activity_description": {
+          "description": "活动说明信息",
           "type": "string",
-          "minLength": 1,
-          "description": "活动说明信息"
+          "minLength": 1
         },
         "activity_start": {
+          "description": "活动开始边界",
           "type": "string",
-          "minLength": 1,
-          "description": "活动开始边界"
+          "minLength": 1
         },
         "activity_end": {
+          "description": "活动结束边界",
           "type": "string",
-          "minLength": 1,
-          "description": "活动结束边界"
+          "minLength": 1
         },
         "synonyms": {
           "description": "同义词",
@@ -147,11 +147,12 @@
           }
         },
         "description": {
+          "description": "描述：数据来源、建模方式、边界外内容",
           "type": "string",
-          "minLength": 1,
-          "description": "描述：数据来源、建模方式、边界外内容"
+          "minLength": 1
         },
         "labels": {
+          "description": "标签",
           "minItems": 1,
           "type": "array",
           "items": {
@@ -198,8 +199,7 @@
               "供水",
               "运输"
             ]
-          },
-          "description": "标签"
+          }
         },
         "start_date": {
           "type": "string",
@@ -212,9 +212,9 @@
           "description": "结束时间（代表期止）"
         },
         "geography": {
+          "description": "地理位置：编辑器 location_code，例如 CN",
           "type": "string",
-          "minLength": 1,
-          "description": "地理位置：编辑器 location_code，例如 CN"
+          "minLength": 1
         },
         "geography_description": {
           "description": "地理位置描述",
@@ -222,6 +222,7 @@
           "minLength": 1
         },
         "technology_level": {
+          "description": "技术水平",
           "type": "string",
           "enum": [
             "前沿技术",
@@ -230,13 +231,12 @@
             "过期技术",
             "当前技术",
             "未定义"
-          ],
-          "description": "技术水平"
+          ]
         },
         "technical_purpose": {
+          "description": "产品/过程技术目的",
           "type": "string",
-          "minLength": 1,
-          "description": "产品/过程技术目的"
+          "minLength": 1
         },
         "technology_description": {
           "description": "技术描述",
@@ -255,19 +255,20 @@
           "description": "LCI方法（系统模型）：按本数据集建模方法选"
         },
         "quality_method": {
+          "description": "评价方法（数据质量评价矩阵）",
           "type": "string",
           "enum": [
             "HiQLCD评价矩阵",
             "Ecoinvent评价矩阵"
-          ],
-          "description": "评价方法（数据质量评价矩阵）"
+          ]
         },
         "intended_application": {
+          "description": "预期应用",
           "type": "string",
-          "minLength": 1,
-          "description": "预期应用"
+          "minLength": 1
         },
         "license_type": {
+          "description": "许可类型",
           "type": "string",
           "enum": [
             "对所有用户与用途免费",
@@ -275,39 +276,23 @@
             "仅对会员免费",
             "许可费用",
             "其他"
-          ],
-          "description": "许可类型"
+          ]
         }
       },
       "required": [
         "product",
-        "dataset_classification",
-        "activity_type",
         "reference_product",
-        "dataset_boundary",
-        "product_process_description",
-        "activity_description",
-        "activity_start",
-        "activity_end",
-        "description",
-        "labels",
-        "start_date",
-        "end_date",
-        "geography",
-        "technology_level",
-        "technical_purpose",
-        "lci_method",
-        "quality_method",
-        "intended_application",
-        "license_type"
+        "lci_method"
       ],
       "additionalProperties": false,
       "description": "基本信息"
     },
     "modeling": {
+      "description": "建模与验证；草稿可以先不填，提交前补齐",
       "type": "object",
       "properties": {
         "dataset_type": {
+          "description": "数据集类型",
           "type": "string",
           "enum": [
             "UPR-单一操作",
@@ -315,10 +300,10 @@
             "LCI结果",
             "部分终止系统",
             "避免的产品系统"
-          ],
-          "description": "数据集类型"
+          ]
         },
         "lci_method_principle": {
+          "description": "LCI 方法原则",
           "type": "string",
           "enum": [
             "归因型",
@@ -326,15 +311,15 @@
             "带有归因特征的后果型",
             "不适用",
             "其他"
-          ],
-          "description": "LCI 方法原则"
+          ]
         },
         "lci_method_principle_deviation": {
+          "description": "LCI 方法原则的偏差/解释；无偏离写「无」",
           "type": "string",
-          "minLength": 1,
-          "description": "LCI 方法原则的偏差/解释；无偏离写「无」"
+          "minLength": 1
         },
         "lci_method_approach": {
+          "description": "LCI 建模方法",
           "type": "string",
           "enum": [
             "分配 - 市场价值",
@@ -360,60 +345,46 @@
             "后果效应 - 其他",
             "不适用",
             "其他"
-          ],
-          "description": "LCI 建模方法"
+          ]
         },
         "lci_method_approach_deviation": {
+          "description": "LCI 建模方法的偏差/解释；无偏离写「无」",
           "type": "string",
-          "minLength": 1,
-          "description": "LCI 建模方法的偏差/解释；无偏离写「无」"
+          "minLength": 1
         },
         "cutoff_principles": {
+          "description": "数据取舍与完整性原则",
           "type": "string",
-          "minLength": 1,
-          "description": "数据取舍与完整性原则"
+          "minLength": 1
         },
         "cutoff_deviation": {
+          "description": "数据取舍与完整性原则的偏差/解释；无偏离写「无」",
           "type": "string",
-          "minLength": 1,
-          "description": "数据取舍与完整性原则的偏差/解释；无偏离写「无」"
+          "minLength": 1
         },
         "use_advice": {
+          "description": "数据集使用建议",
           "type": "string",
-          "minLength": 1,
-          "description": "数据集使用建议"
+          "minLength": 1
         },
         "coverage_ratio": {
+          "description": "生产或供应的覆盖比例，0-100，单位 %",
           "type": "number",
           "minimum": 0,
-          "maximum": 100,
-          "description": "生产或供应的覆盖比例，0-100，单位 %"
+          "maximum": 100
         },
         "completeness": {
+          "description": "产品模型完整性",
           "type": "string",
           "enum": [
             "所有相关流已量化",
             "相关流存在缺失",
             "不适用",
             "未声明"
-          ],
-          "description": "产品模型完整性"
+          ]
         }
       },
-      "required": [
-        "dataset_type",
-        "lci_method_principle",
-        "lci_method_principle_deviation",
-        "lci_method_approach",
-        "lci_method_approach_deviation",
-        "cutoff_principles",
-        "cutoff_deviation",
-        "use_advice",
-        "coverage_ratio",
-        "completeness"
-      ],
-      "additionalProperties": false,
-      "description": "建模与验证"
+      "additionalProperties": false
     },
     "exchanges": {
       "minItems": 1,
@@ -559,9 +530,7 @@
   },
   "required": [
     "datasource",
-    "product_category_code",
     "basic",
-    "modeling",
     "exchanges"
   ],
   "additionalProperties": false

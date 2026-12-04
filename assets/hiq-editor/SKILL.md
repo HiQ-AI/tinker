@@ -65,9 +65,14 @@ write's outcome is unknown, run the command in `data.next` before repeating it.
 2. Write the process document: one JSON file following
    [process-document.schema.json](process-document.schema.json) beside this
    Skill (`"$schema": "https://download.hiq.earth/cli/hiq-editor/schemas/process-document.schema.json"`).
-   - `basic` and `modeling` are the Editor's basic-information and
-     modeling-and-validation fields. `lci_method` is the system model the
-     dataset was built with; choose it from the modeling approach, never by default.
+   - A draft may be incomplete. Only `datasource`, `basic.product`,
+     `basic.reference_product`, `basic.lci_method` and the exchanges are
+     required; `product_category_code` only when the reference flow does not
+     exist yet. Fill the other `basic` and `modeling` fields you have; what is
+     still missing is listed by `draft-submit --validate-only` and filled with
+     `draft-save` before submitting.
+   - `lci_method` is the system model the dataset was built with; choose it
+     from the modeling approach, never by default.
    - `exchanges`: one row per input or output with `data_item`, `category`,
      `value` (a number per reference-product output) and `unit`. Emissions are
      expressed by category (大气排放, 水体排放, 土壤排放).

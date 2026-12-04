@@ -564,7 +564,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   async function ensureReferenceProduct(
     reference: ReferenceProduct,
-    categoryCode: string,
+    categoryCode: string | undefined,
   ): Promise<{ flowId: string; created: boolean }> {
     const plan = await referenceProductPlan(reference, categoryCode);
     if (plan.existing) return { flowId: string(plan.existing.id), created: false };
@@ -614,12 +614,17 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   async function referenceProductPlan(
     reference: ReferenceProduct,
-    categoryCode: string,
+    categoryCode: string | undefined,
   ): Promise<{ existing?: JsonObject; category?: JsonObject; property?: JsonObject }> {
     const existing = await findReferenceProduct(reference);
     if (existing) {
       await assertCompatibleReferenceFlow(existing, reference);
       return { existing };
+    }
+    if (!categoryCode) {
+      throw new EditorClientError("validation",
+        `Required: the Editor has no reference flow '${reference.referenceProduct}' yet; give its CPC code to create it (product-categories-search).`,
+        "required", { pointer: "/product_category_code" });
     }
     const categories = (await categoryPage(categoryCode, 1, 50)).items.filter((row) => string(row.code) === categoryCode);
     if (categories.length !== 1) {
@@ -671,7 +676,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       return await work;
     } catch (error) {
       if (!(error instanceof EditorClientError) || error.kind === "config" || error.kind === "transport") throw error;
-      issues.push({ pointer, message: error.message });
+      issues.push({ pointer: typeof error.data?.pointer === "string" ? error.data.pointer : pointer, message: error.message });
       return undefined;
     }
   }
