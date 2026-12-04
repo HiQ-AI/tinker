@@ -80,9 +80,9 @@ export interface EditorClient {
   productCategoriesSearch(keyword: string, limit?: number, options?: RequestOptions): Promise<CommandResult>;
   uprPreflight(input: UprPreflightInput, options?: RequestOptions): Promise<CommandResult>;
   uprImport(input: UprImportInput, options?: RequestOptions): Promise<CommandResult>;
-  processUpdate(processId: string, patch: { descriptionGeneral?: string; productProcessDescription?: string; activityDescription?: string; descriptionTechnology?: string; descriptionLocation?: string }, options?: RequestOptions): Promise<CommandResult>;
+  processUpdate(processId: string, patch: { descriptionGeneral?: string; productProcessDescription?: string; activityDescription?: string; descriptionTechnology?: string; descriptionLocation?: string }, expectedSnapshot: string, options?: RequestOptions): Promise<CommandResult>;
   processItemUpdate(processId: string, itemId: string, patch: { val?: number; description?: string }, options?: RequestOptions): Promise<CommandResult>;
-  processTrialCalculate(processId: string, options?: RequestOptions): Promise<CommandResult>;
+  processTrialCalculate(processId: string, options?: RequestOptions & { force?: boolean; allowWarnings?: boolean }): Promise<CommandResult>;
   processSubmitReview(processId: string, options?: RequestOptions): Promise<CommandResult>;
 }
 
@@ -119,9 +119,9 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     productCategoriesSearch: (keyword, limit, o) => run("product_categories_search", { keyword, ...(limit !== undefined ? { limit } : {}) }, o),
     uprPreflight: (input, o) => run("upr_preflight", input, o),
     uprImport: (input, o) => run("upr_import", input, o),
-    processUpdate: (processId, patch, o) => run("process_update", { process_id: processId, patch }, o),
+    processUpdate: (processId, patch, expectedSnapshot, o) => run("process_update", { process_id: processId, patch, expected_snapshot: expectedSnapshot }, o),
     processItemUpdate: (processId, itemId, patch, o) => run("process_item_update", { process_id: processId, item_id: itemId, patch }, o),
-    processTrialCalculate: (processId, o) => run("process_trial_calculate", { process_id: processId }, o),
+    processTrialCalculate: (processId, o) => run("process_trial_calculate", { process_id: processId, force: o?.force ?? false, allow_warnings: o?.allowWarnings ?? false }, o),
     processSubmitReview: (processId, o) => run("process_submit_review", { process_id: processId }, o),
   };
 }
