@@ -148,6 +148,10 @@ function outputSchemas() {
       id: text, name: text, type: z.literal("person"), company_name: nullableText,
       address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
     })),
+    companies: page(z.object({
+      id: text, name: text, type: z.literal("company"), short_name: nullableText,
+      social_credit_code: nullableText, address: nullableText, description: nullableText,
+    })),
     personCreate: z.object({
       written: z.boolean(),
       candidates: page(z.object({
@@ -1299,6 +1303,35 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { name: "Example" },
       run: (input) => searchPersons(input),
+    }),
+    defineCommand({
+      name: "companies_search",
+      description: "Search company contacts by name without modifying a draft.",
+      schema: { name: z.string().trim().min(1), ...listShape },
+      output: out.companies,
+      readOnly: true,
+      example: { name: "Example" },
+      run: (input) => paged(input, out.companies, async (page, size) => {
+        const response = await api.get<unknown>("/basicInfo/company/manage/list", { name: input.name, page, size });
+        const parsed = z.object({
+          data: z.array(z.object({
+            id: z.string().min(1), name: z.string(), shortName: z.string().nullable().optional(),
+            socialCreditCode: z.string().nullable().optional(), address: z.string().nullable().optional(),
+            description: z.string().nullable().optional(),
+          })),
+          total: z.number().int().nonnegative(),
+        }).safeParse(response);
+        if (!parsed.success) {
+          throw new EditorClientError("upstream", "Editor company response does not match the company list contract.", "company_contract_mismatch");
+        }
+        return {
+          items: parsed.data.data.map((row) => ({
+            id: row.id, name: row.name, type: "company", short_name: row.shortName ?? null,
+            social_credit_code: row.socialCreditCode ?? null, address: row.address ?? null, description: row.description ?? null,
+          })),
+          total: parsed.data.total,
+        };
+      }, (row) => `[${String(row.id)}] ${String(row.name)} | company | ${String(row.short_name ?? "-")} | ${String(row.social_credit_code ?? "-")} | ${String(row.address ?? "-")} | ${String(row.description ?? "-")}`),
     }),
     defineCommand({
       name: "person_create",

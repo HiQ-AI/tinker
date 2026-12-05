@@ -44,7 +44,7 @@ either is ambiguous.
 ## Families
 
 **Lists** — `datasources-list`, `processes-list`, `flows-search`,
-`product-categories-search`, `sources-search`, `persons-search`, `drafts-list`. Each returns `data.items`,
+`product-categories-search`, `sources-search`, `persons-search`, `companies-search`, `drafts-list`. Each returns `data.items`,
 `data.total` and `data.next_cursor`. Pass `--cursor` for the next page or
 `--all` for every page. `--fields id,name` keeps only those fields;
 `--where '{"calculated":false}'` keeps items whose fields equal those values.
@@ -115,6 +115,13 @@ validated, so a draft can be completed over many saves and submitted once.
   `dataSetGenerator` or `dataSetDocumentorId` / `dataSetDocumentor`, with the
   corresponding type set to `"0"`. For owners, `ownerContactId` and
   `ownerContactName` are JSON array strings with matching order.
+- For a confirmed company contact, use `companies-search --name NAME --json`,
+  inspect all pages and distinguish candidates by selector details. Use its ID
+  and name for `dataSetGeneratorId` / `dataSetGenerator` or
+  `dataSetDocumentorId` / `dataSetDocumentor`, with the corresponding type
+  set to `"1"`; owners use matching `ownerContactId` and `ownerContactName`
+  JSON array strings. Searching does not select a candidate, establish who is
+  responsible, or modify a draft.
 - Only the person decides whether to create a contact, supplies the fields and
   executes the production write using their own identity. `person-create
   --validate-only` checks input; `--confirm` creates the contact. This does not

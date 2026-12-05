@@ -114,6 +114,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
 | `persons-search` | Read-only person contact candidates by name with selector details. |
+| `companies-search` | Read-only company contact candidates by name with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link and item counts. |
@@ -147,6 +148,18 @@ The read-only result contains each candidate's ID, name, `person` type,
 company, address, telephone, fax and email, plus pagination. Examine all pages
 and use only the contact confirmed by the user; identical names remain separate
 candidates. The query uses the current account and preserves upstream errors.
+
+To find a company contact, run `hiq-editor companies-search --name NAME --json`.
+The read-only result includes each candidate's ID, name, `company` type, short
+name, social credit code, address and description, plus pagination. Inspect all
+pages and distinguish same-name candidates before using an ID. The query uses
+the current account, preserves upstream errors and does not modify a draft.
+For a confirmed company, map its ID and name to
+`managementInformation.dataSetGeneratorId` / `dataSetGenerator` or
+`dataSetDocumentorId` / `dataSetDocumentor`, with the corresponding type set
+to `"1"`. Company owners use the matching `ownerContactId` and
+`ownerContactName` JSON array strings described below. A result does not establish
+who is responsible for a dataset.
 
 Creating a contact is a separate write, not a link to an existing account. Only
 create one when the person explicitly decides to do so, supplies the fields,

@@ -106,6 +106,7 @@ export interface EditorClient {
   flowsSearch(input: FlowsSearchInput, options?: RequestOptions): Promise<CommandResult>;
   sourcesSearch(input: { title: string; classification: "DATA_SET_FORMATS" } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   personsSearch(input: { name: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
+  companiesSearch(input: { name: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   productCategoriesSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processItemUpdate(input: { process_id: string; item_id: string; patch: { val?: number; description?: string } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
@@ -150,6 +151,7 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     flowsSearch: (input, o) => run("flows_search", input, o),
     sourcesSearch: (input, o) => run("sources_search", input, o),
     personsSearch: (input, o) => run("persons_search", input, o),
+    companiesSearch: (input, o) => run("companies_search", input, o),
     productCategoriesSearch: (input, o) => run("product_categories_search", input, o),
     processUpdate: (input, o) => run("process_update", input, o),
     processItemUpdate: (input, o) => run("process_item_update", input, o),
