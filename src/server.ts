@@ -17,12 +17,13 @@ function errorText(error: unknown): string {
 
 async function main(): Promise<void> {
   const config = loadConfig();
+  const commands = commandCatalog().filter((command) => command.name !== "person_create");
   process.stderr.write(
-    `hiq-editor-mcp ${VERSION} starting (native_api=${config.apiUrl}, commands=${commandCatalog().length}, credential=${config.credential?.kind ?? "MISSING"})\n`,
+    `hiq-editor-mcp ${VERSION} starting (native_api=${config.apiUrl}, commands=${commands.length}, credential=${config.credential?.kind ?? "MISSING"})\n`,
   );
   const server = new Server({ name: "hiq-editor", version: VERSION }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: commandCatalog().map((command) => ({
+    tools: commands.map((command) => ({
       name: command.name,
       description: command.description,
       inputSchema: command.inputSchema,
@@ -35,6 +36,9 @@ async function main(): Promise<void> {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
     try {
+      if (!commands.some((command) => command.name === name)) {
+        throw new EditorClientError("validation", `Unknown MCP tool '${name}'.`, "unknown_command");
+      }
       const result = await executeCommand(name, args);
       return {
         content: [{ type: "text" as const, text: result.text }],

@@ -82,7 +82,7 @@ const evidence = [];
 try {
   assert.equal((await run(cli, ['version'])).stdout.trim(), receipt.version);
   const catalog = await json(cli, ['list', '--json']);
-  assert.equal(catalog.length, 16);
+  assert.equal(catalog.length, 18);
   const doctor = await json(cli, ['doctor', '--offline', '--json'], { ...env, HIQ_EDITOR_API_KEY: 'synthetic-conflict' });
   assert.equal(doctor.bundle.payloadSha256, receipt.payloadSha256);
   assert.equal(requests.length, 0);
@@ -123,7 +123,7 @@ try {
     await mcp.connect(transport);
     const tools = await mcp.listTools();
     assert.deepEqual(tools.tools.map(({ name, inputSchema, annotations }) => ({ name, inputSchema, readOnly: annotations.readOnlyHint })),
-      catalog.map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
+      catalog.filter(({ name }) => name !== 'person_create').map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
     const result = await mcp.callTool({ name: 'datasources_list', arguments: {} });
     assert.equal(result.structuredContent.items[0].id, 'fixture');
   } finally { await mcp.close(); }

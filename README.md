@@ -5,8 +5,8 @@ Datasets go in as structured JSON (this tool's process document, or an openLCA
 JSON-LD Process) and land in the Editor draft box. Every command publishes its
 input and output JSON Schema. Its physical Skill guides the Editor operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
-its transport. An optional stdio MCP adapter exposes the same stable domain
-commands to third-party MCP hosts.
+its transport. An optional stdio MCP adapter exposes the stable domain commands
+except `person-create` to third-party MCP hosts.
 
 ## Architecture
 
@@ -31,11 +31,12 @@ Editor native application API
 
 The host Agent owns the conversation and decides when to invoke each operation.
 `hiq-editor` owns input validation, its native API sequence and authoritative
-readback. CLI, API and MCP share one catalog and implementation.
+readback. CLI and API share a catalog and implementation; MCP exposes the same
+implementation for its subset of that catalog.
 
 ## Install
 
-The **1.0.5 stable release** is available through HiQ Downloads. The
+The **1.0.9 stable release** is available through HiQ Downloads. The
 [installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
 describes native installation and mandatory release receipts.
 The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
@@ -112,6 +113,8 @@ hiq-editor process-submit-review --process-id <id> --json
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
+| `persons-search` | Read-only person contact candidates by name with selector details. |
+| `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
@@ -138,6 +141,41 @@ Conventions shared by every command:
   values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
   read-only command that shows what happened.
 - **describe** prints the input schema, output schema, error schema and a minimal example.
+
+To find a person contact, run `hiq-editor persons-search --name NAME --json`.
+The read-only result contains each candidate's ID, name, `person` type,
+company, address, telephone, fax and email, plus pagination. Examine all pages
+and use only the contact confirmed by the user; identical names remain separate
+candidates. The query uses the current account and preserves upstream errors.
+
+Creating a contact is a separate write, not a link to an existing account. Only
+create one when the person explicitly decides to do so, supplies the fields,
+and executes the production write with their own identity. This command is not
+available as an MCP tool. Validate input without writing, then explicitly
+confirm the creation:
+
+```sh
+hiq-editor person-create --name NAME --company-name COMPANY --validate-only --json
+hiq-editor person-create --name NAME --company-name COMPANY --confirm --json
+```
+
+Optional fields are `--address`, `--telephone`, `--telefax` and `--email`.
+The current account is used; an upstream refusal is reported without changing
+identity. The creation receipt contains no contact ID. The command shows the
+first page of read-only search candidates, not a selected or proven new ID;
+use `persons-search` and its pagination to inspect all candidates. Only the
+person can confirm which contact corresponds to them. If a request times out
+or its result is uncertain, do not repeat it; first search and verify the
+candidates. Creation and searching do not modify a draft.
+
+For a confirmed person, the Editor maps the ID and name to
+`managementInformation.dataSetGeneratorId` / `dataSetGenerator` or
+`dataSetDocumentorId` / `dataSetDocumentor`, with the corresponding
+`dataSetGeneratorType` or `dataSetDocumentorType` set to `"0"` for a person.
+For owners, `ownerContactId` and `ownerContactName` are JSON array strings in
+matching order, for example `"[\"id1\",\"id2\"]"` and
+`"[\"name1\",\"name2\"]"`. Searching neither selects a candidate nor modifies a
+draft; a result does not establish who is responsible for a dataset.
 
 To find a format source for `managementInformation.dataSetFormatSourceId`, search by
 title and explicitly specify the classification:
@@ -300,16 +338,17 @@ API guarantees:
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
-Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `productCategoriesSearch`,
+Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
 `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
 `draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
 command's input object.
 
 ## MCP adapter
 
-`hiq-editor-mcp` is an optional local adapter. It exposes the same command
-schemas and calls the same local implementations. It does not connect to the
-remote `/mcp/editor` endpoint and cannot expose arbitrary server tools.
+`hiq-editor-mcp` is an optional local adapter. Its tools use the same command
+schemas and local implementations as the CLI, except that `person_create` is
+not exposed or callable through MCP. It does not connect to the remote
+`/mcp/editor` endpoint and cannot expose arbitrary server tools.
 
 ```json
 {
