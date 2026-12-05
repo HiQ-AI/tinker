@@ -138,6 +138,7 @@ function outputSchemas() {
       { account: z.object({ user_id: text, user_name: text, tenant_id: text }) }),
     processes: page(processRow, { datasource }),
     processShow,
+    dataItems: page(z.object({ id: text.describe("Data item ID, not a flow or process ID"), name: text })),
     flows: page(z.object({
       id: text, name: text, type: text, category_id: nullableText, category: nullableText, unit_id: nullableText,
       unit: nullableText, reference_flow_property_id: nullableText, synonyms: nullableText, cas: nullableText,
@@ -1257,6 +1258,31 @@ function buildOperations(api: BoundApi): CommandDef[] {
   }
 
   const defs: CommandDef[] = [
+    defineCommand({
+      name: "data_items_search",
+      description: "Search data items: string id and name, total and next_cursor; pass --cursor for the next page.",
+      schema: {
+        keyword: z.string().trim().min(1).describe("Data item name to search"),
+        ...listShape,
+        page_size: listShape.page_size.describe("Items per page (default 20, maximum 100)"),
+      },
+      output: out.dataItems,
+      readOnly: true,
+      example: { keyword: "Example", page_size: 20 },
+      run: (input, options) => paged(input, out.dataItems, async (page, size) => {
+        const response = await api.post<unknown>("/mElement/getPageElementBykeyword", {
+          keyword: input.keyword, page, size,
+        }, options);
+        const parsed = z.object({
+          data: z.array(z.object({ id: z.string(), name: z.string() })),
+          total: z.number().int().nonnegative(),
+        }).safeParse(response);
+        if (!parsed.success) {
+          throw new EditorClientError("upstream", "Editor data item response does not match the data item list contract.", "data_item_contract_mismatch");
+        }
+        return { items: parsed.data.data, total: parsed.data.total };
+      }, (row) => `[${String(row.id)}] ${String(row.name)}`),
+    }),
     defineCommand({
       name: "sources_search",
       description: "Search visible format sources by title and classification without modifying a draft.",
