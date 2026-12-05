@@ -948,23 +948,13 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const process = object(before.data.process)!;
     const processName = string(process.name);
     const items = integer(object(before.data.counts)?.items) ?? 0;
-    if (!before.data.calculated && items === 0) {
-      throw new EditorClientError("validation", `Process '${processName}' has no process items.`, "process_empty",
-        { next: [`hiq-editor process-show --process-id ${processId} --json`] });
-    }
     const body = { processId, processName };
-    let warning: string | undefined;
-    if (before.data.calculated !== true) {
-      const response = await api.post<unknown>("/calculation/check", body, { timeoutMs: 180_000 });
-      const check = z.object({ message: z.string(), ignored: z.boolean() }).nullish().safeParse(response.data);
-      if (!check.success) {
-        throw new EditorClientError("upstream", "Editor calculation check response does not match its contract.", "calculation_check_contract_mismatch");
-      }
-      if (check.data && !check.data.ignored) {
-        throw new EditorClientError("validation", check.data.message, "calculation_check_failed");
-      }
-      warning = check.data?.message;
+    const response = await api.post<{ message: string; ignored: boolean } | null>("/calculation/check", body, { timeoutMs: 180_000 });
+    const check = response.data;
+    if (check && !check.ignored) {
+      throw new EditorClientError("validation", check.message, "calculation_check_failed");
     }
+    const warning = check?.message;
     const warningData = warning === undefined ? {} : { check_warning: warning };
     const warningText = warning === undefined ? "" : `\nCheck warning:\n${warning}`;
     if (validateOnly) {
@@ -972,7 +962,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         data: { written: false, process_id: processId, process_name: processName, calculated: before.data.calculated === true, items, ...warningData } };
     }
     if (before.data.calculated === true) {
-      return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1`, data: { written: true, process_id: processId, calculated: true, reused: true } };
+      return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1${warningText}`, data: { written: true, process_id: processId, calculated: true, reused: true, ...warningData } };
     }
     await api.post<unknown>("/calculation/add", body, { timeoutMs: 180_000 });
     for (let attempt = 0; attempt < 10; attempt += 1) {
