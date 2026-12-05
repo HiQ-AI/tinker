@@ -1312,24 +1312,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { name: "Example" },
       run: (input) => paged(input, out.companies, async (page, size) => {
-        const response = await api.get<unknown>("/basicInfo/company/manage/list", { name: input.name, page, size });
-        const parsed = z.object({
-          data: z.array(z.object({
-            id: z.string().min(1), name: z.string(), shortName: z.string().nullable().optional(),
-            socialCreditCode: z.string().nullable().optional(), address: z.string().nullable().optional(),
-            description: z.string().nullable().optional(),
-          })),
-          total: z.number().int().nonnegative(),
-        }).safeParse(response);
-        if (!parsed.success) {
-          throw new EditorClientError("upstream", "Editor company response does not match the company list contract.", "company_contract_mismatch");
-        }
+        const response = await api.get<Array<{
+          id: string; name: string; shortName?: string | null; socialCreditCode?: string | null;
+          address?: string | null; description?: string | null;
+        }>>("/basicInfo/company/manage/list", { name: input.name, page, size });
         return {
-          items: parsed.data.data.map((row) => ({
+          items: response.data!.map((row) => ({
             id: row.id, name: row.name, type: "company", short_name: row.shortName ?? null,
             social_credit_code: row.socialCreditCode ?? null, address: row.address ?? null, description: row.description ?? null,
           })),
-          total: parsed.data.total,
+          total: response.total,
         };
       }, (row) => `[${String(row.id)}] ${String(row.name)} | company | ${String(row.short_name ?? "-")} | ${String(row.social_credit_code ?? "-")} | ${String(row.address ?? "-")} | ${String(row.description ?? "-")}`),
     }),
