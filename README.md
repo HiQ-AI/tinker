@@ -6,7 +6,7 @@ JSON-LD Process) and land in the Editor draft box. Every command publishes its
 input and output JSON Schema. Its physical Skill guides the Editor operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
 its transport. An optional stdio MCP adapter exposes the stable domain commands
-except `person-create` to third-party MCP hosts.
+except `person-create`, `source-create` and `source-attach` to third-party MCP hosts.
 
 ## Architecture
 
@@ -112,7 +112,10 @@ hiq-editor process-submit-review --process-id <id> --json
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
-| `sources-search` | Read-only format-source candidates by title and explicit classification. |
+| `source-search` / `sources-search` | Read-only source candidates by title and optional classification. |
+| `source-create` | Create a source after explicit confirmation. |
+| `source-attach` | Upload a local evidence file to a source after explicit confirmation. |
+| `source-show` | Show source details and its attachment. |
 | `persons-search` | Read-only person contact candidates by name with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
@@ -177,8 +180,8 @@ matching order, for example `"[\"id1\",\"id2\"]"` and
 `"[\"name1\",\"name2\"]"`. Searching neither selects a candidate nor modifies a
 draft; a result does not establish who is responsible for a dataset.
 
-To find a format source for `managementInformation.dataSetFormatSourceId`, search by
-title and explicitly specify the classification:
+Find exchange sources by title, or specify a classification to narrow the results.
+For a format source for `managementInformation.dataSetFormatSourceId`, specify its classification:
 
 ```sh
 hiq-editor sources-search --title "ILCD" --classification DATA_SET_FORMATS --json
@@ -188,7 +191,24 @@ The results include the source ID, title, classification, source reference
 (`first_author`) and publication type to distinguish candidates. Check all
 pages and select the confirmed source yourself; the command never selects an ID
 or modifies a draft. The query uses the signed-in account and preserves the
-Editor API's access decisions and errors.
+Editor API's access decisions and errors. Use the confirmed source ID as each
+exchange's `source_id`. When a source is missing, create it with your own identity:
+
+```sh
+hiq-editor source-create --title TITLE --classification REFERENCE_CITATION --first-author REFERENCE --publication-type MONOGRAPH --validate-only --json
+hiq-editor source-create --title TITLE --classification REFERENCE_CITATION --first-author REFERENCE --publication-type MONOGRAPH --confirm --json
+```
+
+The returned ID identifies the created source. Download the original evidence to a
+local file, then upload it and check the source details:
+
+```sh
+hiq-editor source-attach --source-id ID --file /absolute/path/evidence.pdf --confirm --json
+hiq-editor source-show --source-id ID --json
+```
+
+The Editor accepts one attachment per source, up to 30 MiB, in PDF, DOC, DOCX,
+XLSX, PNG, JPG or JPEG format. Search or show the source before repeating an uncertain write.
 
 ## Complete a draft's flow
 
@@ -262,7 +282,10 @@ read the draft and compare its version and fields before retrying. Actual
 `draft-create` takes one JSON document: `datasource`, `product_category_code`,
 `basic` (the Editor's basic information), `modeling` (modeling and validation)
 and `exchanges` (one row per input or output: `data_item`, `category`, `value`,
-`unit`, optional uncertainty, description, quality and background references).
+`unit`, `source_id`, optional uncertainty, description, quality and background references).
+Fill `source_id` on every exchange; `data.readback.rows` compares each supplied ID
+with the saved draft and `data.readback.source_infos` compares the distinct IDs with
+`modelingAndValidation.sourceInfos`. Existing documents without `source_id` remain accepted.
 The schema ships as `assets/hiq-editor/process-document.schema.json` beside the
 Skill and is published at
 `https://download.hiq.earth/cli/hiq-editor/schemas/process-document.schema.json`.

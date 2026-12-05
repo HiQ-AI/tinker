@@ -35,7 +35,7 @@ test("the actual stdio MCP adapter exposes the shared contracts and executes the
     await client.connect(transport);
     const listing = await client.listTools();
     assert.deepEqual(listing.tools.map(({ name, inputSchema, annotations }) => ({ name, inputSchema, readOnly: annotations?.readOnlyHint })),
-      commandCatalog().filter(({ name }) => name !== "person_create").map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
+      commandCatalog().filter(({ name }) => !["person_create", "source_create", "source_attach"].includes(name)).map(({ name, inputSchema, readOnly }) => ({ name, inputSchema, readOnly })));
     const result = await client.callTool({ name: "datasources_list", arguments: {} });
     assert.equal(result.isError, undefined);
     const data = result.structuredContent as { items: { id: string; name: string }[] };

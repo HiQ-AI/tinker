@@ -6,8 +6,8 @@ description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI o
 # HiQ Editor expert
 
 Work through the installed `hiq-editor` CLI or the matching `hiq-editor-mcp`
-tools; shared commands have the same inputs and results. `person-create` is not
-available through MCP.
+tools; shared commands have the same inputs and results. `person-create`,
+`source-create` and `source-attach` are not available through MCP.
 
 ## Installation and account
 
@@ -64,7 +64,15 @@ When a write's outcome is unknown, read it back before repeating it.
 
 1. `doctor`, `datasources-list`, and `product-categories-search` for the
    reference product's CPC code.
-2. Write the process document: one JSON file following
+2. Download each original evidence file to a local path. Use
+   `source-search --title TITLE --json` to find its source. If needed, create one
+   with `source-create --title TITLE --classification REFERENCE_CITATION
+   --first-author REFERENCE --publication-type MONOGRAPH --confirm --json`.
+   Use `source-attach --source-id ID --file ABS_PATH --confirm --json` to upload
+   the original file and `source-show --source-id ID --json` to verify its attachment.
+   The Editor accepts one file per source, up to 30 MiB, in PDF, DOC, DOCX, XLSX,
+   PNG, JPG or JPEG format.
+3. Write the process document: one JSON file following
    [process-document.schema.json](process-document.schema.json) beside this
    Skill (`"$schema": "https://download.hiq.earth/cli/hiq-editor/schemas/process-document.schema.json"`).
    - A draft may be incomplete. Only `datasource`, `basic.product`,
@@ -76,26 +84,29 @@ When a write's outcome is unknown, read it back before repeating it.
    - `lci_method` is the system model the dataset was built with; choose it
      from the modeling approach, never by default.
    - `exchanges`: one row per input or output with `data_item`, `category`,
-     `value` (a number per reference-product output) and `unit`. Emissions are
-     expressed by category (大气排放, 水体排放, 土壤排放).
+     `value` (a number per reference-product output), `unit` and the evidence
+     source's `source_id`. Every exchange needs a source with an uploaded original;
+     `description` is for calculation details. Emissions are expressed by
+     category (大气排放, 水体排放, 土壤排放).
    - `basic.reference_product` equals the `data_item` of one 产品 row.
    - An openLCA JSON-LD Process can be passed instead. The result carries the
      mapped document in `data.document` and every field it could not map in
      `data.unmapped`; save `data.document`, complete it, continue with it.
-3. `draft-create --file ABS_PATH --validate-only --json`. Fix every issue and
+4. `draft-create --file ABS_PATH --validate-only --json`. Fix every issue and
    validate again until it passes. `data.data_items_missing` lists data items
    the write will create.
-4. `draft-create --file ABS_PATH --json` creates those data items and the
-   reference flow, saves the draft and compares each exchange with it in
-   `data.readback.rows`. Keep `data.draft_id`. The write is idempotent:
+5. `draft-create --file ABS_PATH --json` creates those data items and the
+   reference flow, saves the draft and compares each exchange in
+   `data.readback.rows` and the aggregate sources in `data.readback.source_infos`.
+   Keep `data.draft_id`. The write is idempotent:
    `data.request_id` (pass `--request-id` to choose it) returns the same draft
    when run again, with `data.replayed: true`. After a failure, rerun the same
    command; it never creates a second draft for the same request.
-5. Fix rows with `matches: false` in the draft (below), then
+6. Fix rows with `matches: false` in the draft (below), then
    `draft-submit --validate-only` shows the Editor's submit problems as
    pointers into the draft. `draft-submit` writes the workspace process and
    returns `process_id`.
-6. `process-trial-calculate`, then, only with authorization that names the
+7. `process-trial-calculate`, then, only with authorization that names the
    process, `process-submit-review`. Review submission can notify reviewers;
    it does not approve or publish.
 

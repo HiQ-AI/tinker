@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { EditorTransport, NativeEnvelope, QueryParams, RequestOptions } from "./apiClient.js";
@@ -144,6 +145,9 @@ function outputSchemas() {
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
     sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
+    sourceCreate: written({}, { id: text, title: text }),
+    sourceShow: z.object({ source: anyObject }),
+    sourceAttach: written({}, { attachment: anyObject }),
     persons: page(z.object({
       id: text, name: text, type: z.literal("person"), company_name: nullableText,
       address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
@@ -183,9 +187,10 @@ function outputSchemas() {
         reference_flow_id: text, reference_flow_created: z.boolean(), data_items_created: z.array(text),
         readback: z.object({
           all_match: z.boolean(), matched: count, extra_rows: count,
+          source_infos: z.object({ expected: z.array(text), actual: z.array(text), matches: z.boolean() }),
           rows: z.array(z.object({
-            index: count, data_item: text, category: text, value: z.number(), unit: text,
-            draft: z.object({ data_item: nullableText, element_id: nullableText, value: z.unknown(), unit: nullableText, category_id: nullableText }).nullable(),
+            index: count, data_item: text, category: text, value: z.number(), unit: text, source_id: nullableText,
+            draft: z.object({ data_item: nullableText, element_id: nullableText, value: z.unknown(), unit: nullableText, category_id: nullableText, source_id: nullableText }).nullable(),
             matches: z.boolean(), differences: z.array(text),
           })),
         }),
@@ -774,6 +779,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         if (Number(draft.val) !== input.value) differences.push(`value reads back as '${String(draft.val ?? "")}'`);
         if (string(draft.unitName) !== input.unit || !string(draft.unitId)) differences.push(`unit reads back as '${string(draft.unitName)}'`);
         if (!string(draft.categoryId)) differences.push("category was not recognized");
+        if (input.source_id !== undefined && string(draft.sourceId) !== input.source_id) differences.push(`source_id reads back as '${string(draft.sourceId)}'`);
       }
       return {
         index,
@@ -781,12 +787,14 @@ function buildOperations(api: BoundApi): CommandDef[] {
         category: input.category,
         value: input.value,
         unit: input.unit,
+        source_id: input.source_id ?? null,
         draft: draft ? {
           data_item: string(draft.materialName) || null,
           element_id: string(draft.elementId) || null,
           value: draft.val ?? null,
           unit: string(draft.unitName) || null,
           category_id: string(draft.categoryId) || null,
+          source_id: string(draft.sourceId) || null,
         } : null,
         matches: differences.length === 0,
         differences,
@@ -866,7 +874,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }
     const summary = draftSummary(record);
     const readback = readbackRows(document, object(record.data));
-    const allMatch = readback.matched === document.exchanges.length && readback.extra === 0;
+    const expectedSources = [...new Set(document.exchanges.flatMap((row) => (row.source_id ?? "").split(",").map((id) => id.trim()).filter(Boolean)))].sort();
+    const actualSources = array(object(object(record.data)?.modelingAndValidation)?.sourceInfos).map((item) => string(item.id)).sort();
+    const sourcesMatch = JSON.stringify(expectedSources) === JSON.stringify(actualSources);
+    const allMatch = readback.matched === document.exchanges.length && readback.extra === 0 && sourcesMatch;
     return {
       text: [
         `Draft ${server.replayed ? "already existed for this request_id" : "created"}: ${draftId}; the workspace was not changed.`,
@@ -875,7 +886,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         `Data items created: ${written.data_items_created.length}`,
         allMatch
           ? `Readback: all ${document.exchanges.length} exchanges match.`
-          : `Readback: ${readback.matched}/${document.exchanges.length} exchanges match${readback.extra ? `, ${readback.extra} extra rows` : ""}; see data.readback.`,
+          : `Readback: ${readback.matched}/${document.exchanges.length} exchanges match${readback.extra ? `, ${readback.extra} extra rows` : ""}${sourcesMatch ? "" : ", process sources differ"}; see data.readback.`,
       ].join("\n"),
       data: {
         written: true,
@@ -890,7 +901,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
         reference_flow_id: referenceFlow.flowId,
         reference_flow_created: referenceFlow.created,
         data_items_created: written.data_items_created,
-        readback: { all_match: allMatch, matched: readback.matched, extra_rows: readback.extra, rows: readback.rows },
+        readback: { all_match: allMatch, matched: readback.matched, extra_rows: readback.extra,
+          source_infos: { expected: expectedSources, actual: actualSources, matches: sourcesMatch }, rows: readback.rows },
         ...(olca ? { unmapped } : {}),
       },
     };
@@ -1256,13 +1268,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }, (row) => `[${String(row.id)}] ${String(row.name)} | person | ${String(row.company_name ?? "-")} | ${String(row.address ?? "-")} | ${String(row.telephone ?? "-")} | ${String(row.telefax ?? "-")} | ${String(row.email ?? "-")}`);
   }
 
-  const defs: CommandDef[] = [
-    defineCommand({
+  const sourcesSearch = defineCommand({
       name: "sources_search",
-      description: "Search visible format sources by title and classification without modifying a draft.",
+      description: "Search visible sources by title and optional classification without modifying a draft.",
       schema: {
         title: z.string().trim().min(1),
-        classification: z.enum(["DATA_SET_FORMATS"]),
+        classification: z.string().trim().min(1).optional(),
         ...listShape,
       },
       output: out.sources,
@@ -1290,6 +1301,73 @@ function buildOperations(api: BoundApi): CommandDef[] {
           total: parsed.data.total,
         };
       }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+    });
+
+  const defs: CommandDef[] = [
+    sourcesSearch,
+    { ...sourcesSearch, name: "source_search" },
+    defineCommand({
+      name: "source_create",
+      description: "Create a source only with explicit confirmation.",
+      schema: {
+        title: z.string().trim().min(1),
+        classification: z.enum(["PUBLICATIONS_AND_COMMUNICATIONS", "COMPLIANCE_SYSTEMS", "DATA_SET_FORMATS", "DATABASES", "IMAGES", "REFERENCE_CITATION", "OTHER_SOURCE_TYPE"]),
+        first_author: z.string().trim().min(1).describe("Source reference"),
+        publication_type: z.enum(["UNDEFINED", "ARTICLE_IN_PERIODICAL", "CHAPTER_IN_ANTHOLOGY", "MONOGRAPH", "DIRECT_MEASUREMENT", "ORAL_COMMUNICATION", "PERSONAL_WRITTEN_COMMUNICATION", "QUESTIONNAIRE", "SOFTWARE_OR_DATABASE", "OTHER_UNPUBLISHED_AND_GREY_LITERATURE"]),
+        reference_to_digital_file: z.string().optional(),
+        details: z.string().optional(),
+        confirm: z.boolean().default(false).describe("Explicitly confirm creating a new source"),
+        validate_only: validateOnly,
+      },
+      output: out.sourceCreate,
+      readOnly: false,
+      example: { title: "Example", classification: "REFERENCE_CITATION", first_author: "Example reference", publication_type: "MONOGRAPH", validate_only: true },
+      run: async (input) => {
+        if (input.validate_only) return { text: "Input valid; no source was created.", data: { written: false } };
+        if (!input.confirm) throw new EditorClientError("validation", "Creating a source requires --confirm.", "confirmation_required");
+        const response = await api.post<unknown>("/basicInfo/source/manage/add", {
+          title: input.title, classification: input.classification, firstAuthor: input.first_author,
+          publicationType: input.publication_type, referenceToDigitalFile: input.reference_to_digital_file, details: input.details,
+        });
+        const source = z.object({ id: z.string().min(1), title: z.string() }).parse(response.data);
+        return { text: `Source created: [${source.id}] ${source.title}`, data: { written: true, id: source.id, title: source.title } };
+      },
+    }),
+    defineCommand({
+      name: "source_show",
+      description: "Show a source and its attachment.",
+      schema: { source_id: z.string().trim().min(1) },
+      output: out.sourceShow,
+      readOnly: true,
+      example: { source_id: "source-id" },
+      run: async (input) => {
+        const response = await api.post<unknown>(`/basicInfo/source/manage/detail/${encodeURIComponent(input.source_id)}`, {});
+        const source = z.record(z.string(), z.unknown()).parse(response.data);
+        return { text: JSON.stringify(source, null, 2), data: { source } };
+      },
+    }),
+    defineCommand({
+      name: "source_attach",
+      description: "Upload a local evidence file to a source only with explicit confirmation.",
+      schema: {
+        source_id: z.string().trim().min(1),
+        file: z.string().min(1).describe("Absolute path of the evidence file"),
+        confirm: z.boolean().default(false),
+        validate_only: validateOnly,
+      },
+      output: out.sourceAttach,
+      readOnly: false,
+      example: { source_id: "source-id", file: "/path/evidence.pdf", validate_only: true },
+      run: async (input) => {
+        const bytes = await readBytes(input.file);
+        if (input.validate_only) return { text: "File read; no attachment was uploaded.", data: { written: false } };
+        if (!input.confirm) throw new EditorClientError("validation", "Uploading an attachment requires --confirm.", "confirmation_required");
+        const form = new FormData();
+        form.append("file", new Blob([new Uint8Array(bytes)]), basename(input.file));
+        const response = await api.post<unknown>(`/basicInfo/source/manage/${encodeURIComponent(input.source_id)}/attachment/upload`, form);
+        const attachment = z.record(z.string(), z.unknown()).parse(response.data);
+        return { text: `Attachment uploaded to source ${input.source_id}.`, data: { written: true, attachment } };
+      },
     }),
     defineCommand({
       name: "persons_search",

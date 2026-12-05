@@ -136,7 +136,7 @@ test("api: credential rules — token/apiKey exclusive, missing credential is a 
   assert.throws(() => createEditorClient({}), (e: unknown) => e instanceof EditorClientError && e.kind === "config");
   const client = createEditorClient({ apiKey: "k" });
   assert.deepEqual(client.catalog().map((c) => c.name), [
-    "sources_search", "persons_search", "person_create", "datasources_list", "processes_list", "process_show", "flows_search", "product_categories_search",
+    "sources_search", "source_search", "source_create", "source_show", "source_attach", "persons_search", "person_create", "datasources_list", "processes_list", "process_show", "flows_search", "product_categories_search",
     "process_update", "process_item_update", "process_trial_calculate", "process_submit_review",
     "drafts_list", "draft_show", "draft_create", "draft_save", "draft_submit", "draft_delete",
   ]);
