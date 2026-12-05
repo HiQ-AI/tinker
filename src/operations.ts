@@ -1342,6 +1342,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       example: { source_id: "source-id" },
       run: async (input) => {
         const response = await api.post<unknown>(`/basicInfo/source/manage/detail/${encodeURIComponent(input.source_id)}`, {});
+        if (response.data === null) throw new EditorClientError("validation", `Source '${input.source_id}' was not found.`, "source_not_found");
         const source = z.record(z.string(), z.unknown()).parse(response.data);
         return { text: JSON.stringify(source, null, 2), data: { source } };
       },
