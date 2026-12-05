@@ -161,8 +161,8 @@ function outputSchemas() {
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
     ),
     trialCalculate: written(
-      { process_id: text, process_name: text, calculated: z.boolean(), items: count },
-      { process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional() },
+      { process_id: text, process_name: text, calculated: z.boolean(), items: count, check_warning: text.optional() },
+      { process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional(), check_warning: text.optional() },
     ),
     submitReview: written(
       { process_id: text, process_name: text, calculated: z.boolean(), submitted: z.boolean() },
@@ -952,30 +952,44 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("validation", `Process '${processName}' has no process items.`, "process_empty",
         { next: [`hiq-editor process-show --process-id ${processId} --json`] });
     }
+    const body = { processId, processName };
+    let warning: string | undefined;
+    if (before.data.calculated !== true) {
+      const response = await api.post<unknown>("/calculation/check", body, { timeoutMs: 180_000 });
+      const check = z.object({ message: z.string(), ignored: z.boolean() }).nullish().safeParse(response.data);
+      if (!check.success) {
+        throw new EditorClientError("upstream", "Editor calculation check response does not match its contract.", "calculation_check_contract_mismatch");
+      }
+      if (check.data && !check.data.ignored) {
+        throw new EditorClientError("validation", check.data.message, "calculation_check_failed");
+      }
+      warning = check.data?.message;
+    }
+    const warningData = warning === undefined ? {} : { check_warning: warning };
+    const warningText = warning === undefined ? "" : `\nCheck warning:\n${warning}`;
     if (validateOnly) {
-      return { text: `Process '${processName}' (${processId}) ${before.data.calculated ? "is already calculated" : `can be calculated (${items} items)`}; nothing was written.`,
-        data: { written: false, process_id: processId, process_name: processName, calculated: before.data.calculated === true, items } };
+      return { text: `Process '${processName}' (${processId}) ${before.data.calculated ? "is already calculated" : `can be calculated (${items} items)`}; nothing was written.${warningText}`,
+        data: { written: false, process_id: processId, process_name: processName, calculated: before.data.calculated === true, items, ...warningData } };
     }
     if (before.data.calculated === true) {
       return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1`, data: { written: true, process_id: processId, calculated: true, reused: true } };
     }
-    const body = { processId, processName };
-    await api.post<unknown>("/calculation/check", body, { timeoutMs: 180_000 });
     await api.post<unknown>("/calculation/add", body, { timeoutMs: 180_000 });
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const readback = await showProcess(processId);
       if (readback.data.calculated === true) {
         return {
-          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1`,
-          data: { written: true, process_id: processId, process_name: processName, calculated: true, readback: readback.data },
+          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1${warningText}`,
+          data: { written: true, process_id: processId, process_name: processName, calculated: true, readback: readback.data, ...warningData },
         };
       }
       await delay(1_000);
     }
     throw new EditorClientError(
       "upstream",
-      `Calculation was accepted but process '${processId}' was not confirmed as calculated within the readback window.`,
+      `Calculation was accepted but process '${processId}' was not confirmed as calculated within the readback window.${warningText}`,
       "calculation_readback_pending",
+      warningData,
     );
   }
 
@@ -1440,7 +1454,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_trial_calculate",
-      description: "Trial-calculate one workspace process and confirm it reads as calculated.",
+      description: "Check one workspace process, report warnings, calculate and confirm it reads as calculated.",
       schema: { process_id: processIdSchema, validate_only: validateOnly },
       output: out.trialCalculate,
       readOnly: false,

@@ -124,7 +124,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `draft-delete` | Delete one draft and confirm it is gone. |
 | `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
 | `process-item-update` | Patch an item's value or description under the server lock and read back. |
-| `process-trial-calculate` | Check, calculate and poll until the process reads as calculated. |
+| `process-trial-calculate` | Check before calculation; report blocking problems and return ignorable messages as `check_warning`, then poll until calculated. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
 
 Conventions shared by every command:
