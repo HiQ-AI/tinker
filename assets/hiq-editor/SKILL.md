@@ -134,6 +134,17 @@ validated, so a draft can be completed over many saves and submitted once.
   `snapshot_version` you read; `snapshot_conflict` means someone saved since,
   so read again and reapply. When several sub-agents gather data for one
   dataset, one coordinator saves.
+- Snapshot `managementInformation.createTime` and `updateTime` are management
+  fields, not draft `metadata` timestamps. Their backend Jackson format is
+  `yyyy-MM-dd HH:mm:ss` in GMT+8. Web draft save/submit fills an empty
+  `createTime` and overwrites `updateTime` with the current UTC time as a
+  timezone-less string. The backend parses those digits as GMT+8: for example,
+  `12:00:00Z` becomes `12:00:00` and is parsed as `04:00:00Z`, eight hours
+  earlier. A nonempty `createTime` is retained. `draft-save` recursively
+  merges the patch into the latest snapshot and does not assign these fields;
+  omitted values remain and explicit values are sent as supplied. Workspace
+  management readback uses the process creation time and a server-generated
+  last-change time, not these two submitted request values.
 - `draft-submit` creates the workspace process on first submission and updates
   it afterwards. `draft-delete` removes the draft only; its process stays.
 

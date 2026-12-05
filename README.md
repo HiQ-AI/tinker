@@ -190,6 +190,30 @@ pages and select the confirmed source yourself; the command never selects an ID
 or modifies a draft. The query uses the signed-in account and preserves the
 Editor API's access decisions and errors.
 
+## Management information times
+
+`data.managementInformation.createTime` and `updateTime` are management
+information fields in the draft snapshot, distinct from draft `metadata`
+timestamps (including the `saved_at` summary derived from `metadata.updateTime`).
+The backend declares both management fields as dates with Jackson format
+`yyyy-MM-dd HH:mm:ss` and timezone `GMT+8`.
+
+When the web draft editor saves or submits, it fills a missing or empty
+`createTime` and overwrites `updateTime` with the current UTC time formatted
+to seconds, without a timezone suffix. The backend parses that string as
+GMT+8: for example, `2026-12-05T12:00:00Z` becomes `2026-12-05 12:00:00`,
+which represents `2026-12-05T04:00:00Z` when parsed as GMT+8. This is an
+eight-hour difference in the represented instant, not a timezone conversion;
+an existing nonempty `createTime` keeps its previous value.
+
+`draft-save` instead reads the latest snapshot, recursively merges object
+patches and sends the merged data to the backend. It does not assign either
+management time automatically; omitted fields remain from the snapshot and
+explicit patch values are sent as supplied. On workspace submission, the
+management information save path uses the process creation time and a
+server-generated last-change time for workspace readback rather than writing
+these two request values to the workspace management record.
+
 ## Complete a draft's flow
 
 In a `draft-show` snapshot, each `uprProcessData` group contains a
