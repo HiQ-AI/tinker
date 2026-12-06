@@ -187,7 +187,9 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
     if (!response.ok || !successfulCode || !userId) {
       throw new EditorClientError(
         "config",
-        `HiQ SSO rejected the current credential (${response.status}; code=${String(code ?? "-")}).`,
+        typeof body.message === "string" ? body.message : typeof body.msg === "string" ? body.msg
+          : `HiQ SSO rejected the current credential (${response.status}; code=${String(code ?? "-")}).`,
+        code == null ? undefined : String(code),
       );
     }
     return {
