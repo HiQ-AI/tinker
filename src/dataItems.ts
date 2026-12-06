@@ -97,7 +97,7 @@ export async function ensureDataItems(transport: EditorTransport, rawNames: read
     if (exists && id) return { id, name, created: false };
     let createError: unknown;
     try {
-      await transport.post<unknown>("/dataHouseCommon/addRemoteDataItem", { name }, options);
+      await transport.post<unknown>("/dataHouse/addRemoteDataItem", { name }, options);
     } catch (error) {
       createError = error;
     }

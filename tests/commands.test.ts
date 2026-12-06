@@ -185,7 +185,7 @@ test("data-item preflight reuses existing rows and creates each missing normaliz
       const id = persisted.get(body.keyword);
       return ok(id ? [{ id, name: body.keyword }] : [], { total: id ? 1 : 0 });
     }
-    if (url.pathname === "/api/dataset/dataHouseCommon/addRemoteDataItem") {
+    if (url.pathname === "/api/dataset/dataHouse/addRemoteDataItem") {
       const body = JSON.parse(String(init.body)) as { name: string };
       creates.push(body.name);
       persisted.set(body.name, `element-${body.name}`);
@@ -212,7 +212,7 @@ test("data-item preflight accepts a concurrent creator only after exact readback
     if (url.pathname === "/api/dataset/mElement/getPageElementBykeyword") {
       return ok(persisted ? [{ id: "element-winner", name: "并发物料" }] : [], { total: persisted ? 1 : 0 });
     }
-    if (url.pathname === "/api/dataset/dataHouseCommon/addRemoteDataItem") {
+    if (url.pathname === "/api/dataset/dataHouse/addRemoteDataItem") {
       persisted = true;
       return json({ success: false, code: "409", message: "already exists" }, 409);
     }
