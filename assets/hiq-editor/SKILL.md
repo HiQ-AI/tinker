@@ -53,6 +53,11 @@ all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
 **Reads** — `process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
+`drafts-list` and `draft-show` include the draft query's `workspace_process_status`
+(workspace process status ID) and `active_approval_status` (current PENDING or
+REVIEWING approval). Null means absent or unavailable, including fields omitted
+by an older server; it does not describe approval history. `last_submit_time` is
+the draft's last submission to the workspace, not an approval submission time.
 
 **Writes** — `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,
 `process-update`, `process-item-update`, `process-trial-calculate`,

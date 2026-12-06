@@ -118,7 +118,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `persons-search` | Read-only person contact candidates by name with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
-| `drafts-list` | The account's drafts with version, workspace link and item counts. |
+| `drafts-list` | The account's drafts with version, workspace link, current status and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
 | `draft-create` | `POST /processDraft/create`: the Editor resolves every name and returns all problems at once; missing data items and the reference flow are created, the draft is saved idempotently by `request_id` and read back row by row. |
 | `draft-save` | Merge a partial patch into the latest snapshot and save it, checking `snapshot_version`. |
@@ -128,6 +128,8 @@ hiq-editor process-submit-review --process-id <id> --json
 | `process-item-update` | Patch an item's value or description under the server lock and read back. |
 | `process-trial-calculate` | Check, calculate and poll until the process reads as calculated. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
+
+`drafts-list` and `draft-show` expose `workspace_process_status`, the linked workspace process status ID, and `active_approval_status`, the current PENDING or REVIEWING approval status. Both come from the draft query; null means the status is absent or unavailable, including when an older server omits the field. These fields do not describe approval history. `last_submit_time` is the draft's last submission to the workspace, not an approval submission time.
 
 Conventions shared by every command:
 
