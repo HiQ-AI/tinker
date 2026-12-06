@@ -51,7 +51,11 @@ either is ambiguous.
 For data item IDs, use `data-items-search --keyword NAME --json` and inspect
 all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
-**Reads** — `process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
+**Reads** — `process-show`, `draft-show`, `review-history`. Query `review-history`
+with the operator's SSO and `--process-id` or `--application-id`; its `first_started_at`
+is the first application time, not the latest resubmission. An empty process result
+means no applications are visible, since the server filters inaccessible ones.
+`draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
 
 **Writes** — `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,

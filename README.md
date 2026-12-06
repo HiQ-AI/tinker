@@ -90,6 +90,8 @@ hiq-editor describe draft-create --json
 
 hiq-editor datasources-list --fields id,name --json
 hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
+hiq-editor review-history --process-id <workspace-process-id> --json
+hiq-editor review-history --application-id <application-id> --json
 hiq-editor process-show --process-id <id> --json
 hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
 hiq-editor data-items-search --keyword 电力 --page-size 20 --json
@@ -111,6 +113,7 @@ hiq-editor process-submit-review --process-id <id> --json
 |---|---|
 | `datasources-list` | The signed-in account and its datasources. |
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
+| `review-history` | Visible approval application IDs, process IDs, statuses, current rounds and first start times, queried with the operator's SSO. |
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
@@ -130,6 +133,8 @@ hiq-editor process-submit-review --process-id <id> --json
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
 
 Conventions shared by every command:
+
+`review-history` reports `first_started_at` from the application's `startTime`, not its latest resubmission. An empty process query means no applications are visible to the caller; the server can filter inaccessible applications. Exact application queries retain the server's error response.
 
 - **Inputs.** Scalars are flags. Objects are JSON in the flag, `@/absolute/path.json`, or `--stdin` for the
   command's `document` or `patch`. `call <command> --stdin` takes the whole input as one JSON object.

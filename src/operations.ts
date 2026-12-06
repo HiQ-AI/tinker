@@ -137,6 +137,10 @@ function outputSchemas() {
     datasources: page(z.object({ id: text, name: text, description: nullableText, code: nullableText }),
       { account: z.object({ user_id: text, user_name: text, tenant_id: text }) }),
     processes: page(processRow, { datasource }),
+    reviewHistory: z.object({ items: z.array(z.object({
+      application_id: text, process_id: text, approval_status: nullableText,
+      current_round: count.nullable(), first_started_at: nullableText,
+    })) }),
     processShow,
     dataItems: page(z.object({ id: text.describe("Data item ID, not a flow or process ID"), name: text })),
     flows: page(z.object({
@@ -1394,6 +1398,42 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { datasource: "HiQLCD", keyword: "玻璃", where: { calculated: false }, fields: ["id", "name", "status"] },
       run: (input) => listProcesses(input),
+    }),
+    defineCommand({
+      name: "review_history",
+      description: "Read visible approval history by workspace process ID or application ID using the current user's SSO. An empty process result does not establish that no application exists.",
+      schema: { process_id: optionalText, application_id: optionalText },
+      output: out.reviewHistory,
+      readOnly: true,
+      example: { process_id: "1868123456789012345" },
+      run: async (input) => {
+        if (!input.process_id && !input.application_id) {
+          throw new EditorClientError("validation", "Provide process_id or application_id.", "invalid_arguments");
+        }
+        if (api.transport.credentialKind !== "access-token") {
+          throw new EditorClientError("config", "Review history requires the current user's SSO access token.");
+        }
+        const response = await api.post<unknown>("/approval/reviewHistory", {
+          ...(input.process_id ? { processId: input.process_id } : {}),
+          ...(input.application_id ? { applicationId: input.application_id } : {}),
+        });
+        const parsed = z.array(z.object({
+          id: z.string(), processId: z.string(), approvalStatus: z.string().nullable(),
+          currentRound: z.number().int().nullable(), startTime: z.string().nullable(),
+        })).safeParse(response.data);
+        if (!parsed.success) {
+          throw new EditorClientError("upstream", "Editor review history response does not match the expected contract.", "review_history_contract_mismatch");
+        }
+        const items = parsed.data.map((row) => ({
+          application_id: row.id, process_id: row.processId, approval_status: row.approvalStatus,
+          current_round: row.currentRound, first_started_at: row.startTime,
+        }));
+        return {
+          text: items.length ? items.map((row) => JSON.stringify(row)).join("\n")
+            : "No visible applications. Applications may be filtered by access permissions.",
+          data: { items },
+        };
+      },
     }),
     defineCommand({
       name: "process_show",

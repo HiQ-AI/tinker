@@ -79,6 +79,7 @@ test("command catalog is explicit and agent-oriented", () => {
     "person_create",
     "datasources_list",
     "processes_list",
+    "review_history",
     "process_show",
     "flows_search",
     "product_categories_search",
