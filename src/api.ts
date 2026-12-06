@@ -106,7 +106,7 @@ export interface EditorClient {
   flowsSearch(input: FlowsSearchInput, options?: RequestOptions): Promise<CommandResult>;
   dataItemsSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   sourcesSearch(input: { title: string; classification: "DATA_SET_FORMATS" } & ListInput, options?: RequestOptions): Promise<CommandResult>;
-  personsSearch(input: { name: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
+  personsSearch(input: ({ name: string; email?: string } | { name?: string; email: string }) & ListInput, options?: RequestOptions): Promise<CommandResult>;
   productCategoriesSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processItemUpdate(input: { process_id: string; item_id: string; patch: { val?: number; description?: string } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;

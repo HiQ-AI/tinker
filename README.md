@@ -115,7 +115,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
-| `persons-search` | Read-only person contact candidates by name with selector details. |
+| `persons-search` | Read-only person contact candidates by name or email with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link and item counts. |
@@ -153,7 +153,18 @@ using the returned cursor. An empty page has `items: []`; same-name candidates
 remain separate for manual identification. `--all` reads all pages. The search
 uses the current account and the Editor selector's filtering and reports upstream errors.
 
-To find a person contact, run `hiq-editor persons-search --name NAME --json`.
+To find a person contact, provide a name or email, or both to find their intersection:
+
+```sh
+hiq-editor persons-search --name NAME --json
+hiq-editor persons-search --email EMAIL --page-size 20 --json
+hiq-editor persons-search --email EMAIL --page-size 20 --cursor 2 --json
+```
+
+Use the returned `next_cursor` for the next page. Email is matched as a complete
+address without regard to case or surrounding whitespace by the server. Email
+filtering requires dataset backend PR [#508](https://github.com/HiQ-AI/hiqlcd/pull/508)
+to be deployed.
 The read-only result contains each candidate's ID, name, `person` type,
 company, address, telephone, fax and email, plus pagination. Examine all pages
 and use only the contact confirmed by the user; identical names remain separate

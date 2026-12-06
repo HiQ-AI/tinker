@@ -1241,12 +1241,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
       .describe("Keep items whose fields equal these values"),
   };
 
-  async function searchPersons(input: { name: string } & ListInput): Promise<CommandResult> {
+  async function searchPersons(input: { name?: string; email?: string } & ListInput): Promise<CommandResult> {
     return paged(input, out.persons, async (page, size) => {
       const response = await api.post<Array<{
         id: string; name: string; companyName?: string | null; address?: string | null;
         telephone?: string | null; telefax?: string | null; email?: string | null;
-      }>>("/actors/getPage", { name: input.name, page, size });
+      }>>("/actors/getPage", { ...(input.name ? { name: input.name } : {}), ...(input.email ? { email: input.email } : {}), page, size });
       return {
         items: response.data!.map((row) => ({
           id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
@@ -1319,12 +1319,19 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "persons_search",
-      description: "Search person contacts by name without modifying a draft.",
-      schema: { name: z.string().trim().min(1), ...listShape },
+      description: "Search person contacts by name or email without modifying a draft; provide at least one.",
+      schema: {
+        name: z.string().trim().optional().describe("Person name; provide name or email"),
+        email: z.string().trim().optional().describe("Exact email (case-insensitive); provide name or email"),
+        ...listShape,
+      },
       output: out.persons,
       readOnly: true,
       example: { name: "Example" },
-      run: (input) => searchPersons(input),
+      run: (input) => {
+        if (!input.name && !input.email) throw new EditorClientError("validation", "Provide a non-empty name or email.", "invalid_arguments");
+        return searchPersons(input);
+      },
     }),
     defineCommand({
       name: "person_create",

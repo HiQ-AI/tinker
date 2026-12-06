@@ -109,8 +109,12 @@ needs no second confirmation.
 The draft box holds unfinished datasets outside the workspace. Saves are not
 validated, so a draft can be completed over many saves and submitted once.
 
-- For a confirmed person contact, use `persons-search --name NAME --json`,
-  inspect all pages and use the returned selector details to distinguish
+- For a confirmed person contact, use `persons-search --name NAME --json` or
+  `persons-search --email EMAIL --page-size 20 --json`. Both conditions can be
+  combined; email matching is exact, case-insensitive and ignores surrounding
+  whitespace. Email filtering requires dataset backend PR #508 to be deployed.
+  Use `--cursor` with the returned `next_cursor` for the next page. Inspect all
+  pages and use the returned selector details to distinguish
   candidates. Ask the user to resolve ambiguity. The result does not establish
   who is responsible and does not modify a draft.
   The Editor uses the person ID and name for `dataSetGeneratorId` /
