@@ -43,11 +43,13 @@ either is ambiguous.
 
 ## Families
 
-**Lists** — `datasources-list`, `processes-list`, `flows-search`,
+**Lists** — `datasources-list`, `processes-list`, `flows-search`, `data-items-search`,
 `product-categories-search`, `sources-search`, `persons-search`, `drafts-list`. Each returns `data.items`,
 `data.total` and `data.next_cursor`. Pass `--cursor` for the next page or
 `--all` for every page. `--fields id,name` keeps only those fields;
 `--where '{"calculated":false}'` keeps items whose fields equal those values.
+For data item IDs, use `data-items-search --keyword NAME --json` and inspect
+all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
 **Reads** — `process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.

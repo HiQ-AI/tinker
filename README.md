@@ -36,7 +36,7 @@ implementation for its subset of that catalog.
 
 ## Install
 
-The **1.0.9 stable release** is available through HiQ Downloads. The
+Stable releases are available through HiQ Downloads. The
 [installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
 describes native installation and mandatory release receipts.
 The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
@@ -92,6 +92,7 @@ hiq-editor datasources-list --fields id,name --json
 hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
 hiq-editor process-show --process-id <id> --json
 hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
+hiq-editor data-items-search --keyword 电力 --page-size 20 --json
 hiq-editor product-categories-search --keyword 4912 --json
 
 hiq-editor draft-create --file /absolute/path/process.json --validate-only --json
@@ -112,6 +113,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
+| `data-items-search` | Read-only data item candidates by name, with string IDs. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
 | `persons-search` | Read-only person contact candidates by name with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
@@ -141,6 +143,15 @@ Conventions shared by every command:
   values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
   read-only command that shows what happened.
 - **describe** prints the input schema, output schema, error schema and a minimal example.
+
+To find a data item ID, run `hiq-editor data-items-search --keyword NAME --page-size 20 --json`.
+The result's `data.items` contains every candidate on the page as `{ "id": "...", "name": "..." }`;
+`id` is a string data item ID, not a flow ID or a process ID. `data.total` is the
+upstream count and `data.next_cursor` is the next page cursor or `null`. For the
+next page, run `hiq-editor data-items-search --keyword NAME --page-size 20 --cursor 2 --json`
+using the returned cursor. An empty page has `items: []`; same-name candidates
+remain separate for manual identification. `--all` reads all pages. The search
+uses the current account and the Editor selector's filtering and reports upstream errors.
 
 To find a person contact, run `hiq-editor persons-search --name NAME --json`.
 The read-only result contains each candidate's ID, name, `person` type,

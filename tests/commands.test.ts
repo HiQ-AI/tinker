@@ -73,6 +73,7 @@ function existingDataItem(url: URL, init: RequestInit): Response | undefined {
 test("command catalog is explicit and agent-oriented", () => {
   const commands = commandCatalog();
   assert.deepEqual(commands.map((command) => command.name), [
+    "data_items_search",
     "sources_search",
     "persons_search",
     "person_create",
