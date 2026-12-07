@@ -153,11 +153,9 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
   const token = unwrapSsoToken(credential.value);
   let identityPromise: Promise<EditorIdentity> | undefined;
 
-  const authHeaders = (): Record<string, string> => ({
-    Authorization: token,
-    Cookie: `accessToken=${token}; satoken=${token}`,
-    ...(credential.kind === "api-key" ? { "X-API-Key": token } : {}),
-  });
+  const authHeaders = (): Record<string, string> => credential.kind === "api-key"
+    ? { Authorization: token, Cookie: `accessToken=${token}; satoken=${token}`, "X-API-Key": token }
+    : { Authorization: `Bearer ${token}` };
 
   async function resolveIdentity(): Promise<EditorIdentity> {
     const url = new URL(ssoUserInfoUrl);
@@ -230,7 +228,9 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
         ...init,
         headers: {
           ...authHeaders(),
-          Cookie: `satoken=${who.accessToken}; userId=${who.userId}; accessToken=${who.accessToken}`,
+          ...(credential.kind === "api-key" ? {
+            Cookie: `satoken=${who.accessToken}; userId=${who.userId}; accessToken=${who.accessToken}`,
+          } : {}),
           userId: who.userId,
           Accept: "application/json",
           ...init.headers,

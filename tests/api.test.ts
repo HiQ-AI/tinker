@@ -26,11 +26,15 @@ test("api: two clients with different tokens resolve different identities and ne
   const fetchFn: FetchHandler = (url, init) => {
     const headers = new Headers(init.headers);
     if (url.pathname === "/api/sso/user/info/current") {
-      const token = headers.get("authorization") ?? "";
+      const token = (headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      assert.equal(headers.get("authorization"), `Bearer ${token}`);
+      assert.equal(headers.get("cookie"), null);
       seenAuth.push(token);
       return sso(`user-of-${token}`, `tenant-of-${token}`);
     }
     if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") {
+      assert.ok(headers.get("authorization")?.startsWith("Bearer "));
+      assert.equal(headers.get("cookie"), null);
       return ok([{ datasourceId: `ds-${headers.get("userId")}`, datasourceName: "HiQ" }]);
     }
     throw new Error(`unexpected ${url}`);
@@ -64,7 +68,7 @@ test("api: reads no environment — a client built with an explicit token ignore
       },
     });
     await client.datasourcesList();
-    assert.ok(calls.every((call) => call.startsWith("127.0.0.1:1/") && call.endsWith(":explicit-token")), calls.join("\n"));
+    assert.ok(calls.every((call) => call.startsWith("127.0.0.1:1/") && call.endsWith(":Bearer explicit-token")), calls.join("\n"));
   } finally {
     process.env = previous;
   }

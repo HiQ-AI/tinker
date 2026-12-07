@@ -63,7 +63,10 @@ Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
 
 The CLI first calls `/api/sso/user/info/current` with that credential to resolve
 the authenticated `userId`, then sends the same credential plus `userId` to the
-native Editor API. It does not mint, persist, or validate a second identity.
+native Editor API. SSO tokens, including those unwrapped from Desktop delegation
+JWTs, are sent to both services as `Authorization: Bearer <token>` without a
+session cookie. API-key headers retain their existing format. It does not mint,
+persist, or validate a second identity.
 Device login uses the existing `editor` disclosure scope and returns a full SSO
 login token. That scope does not restrict backend data permissions. API-key
 support exists in the client; its end-to-end gateway/SSO behavior remains untested

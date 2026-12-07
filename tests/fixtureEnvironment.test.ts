@@ -82,7 +82,7 @@ test("actual read-only CLI uses only the explicitly bound localhost fixture with
   const requests: string[] = [];
   const server = createServer((request, response) => {
     requests.push(request.url!);
-    assert.equal(request.headers.authorization, "synthetic-token");
+    assert.equal(request.headers.authorization, "Bearer synthetic-token");
     response.setHeader("Content-Type", "application/json");
     response.end(JSON.stringify(request.url?.includes("/sso/")
       ? { code: 200, data: { user: { id: "synthetic-user" } } }

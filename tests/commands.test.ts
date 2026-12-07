@@ -119,6 +119,8 @@ test("datasources_list resolves SSO once and calls the native API with userId", 
     assert.equal(calls[1]!.headers.get("userId"), "user-1");
     assert.equal(calls[1]!.headers.get("Authorization"), "opaque-credential");
     assert.equal(calls[1]!.headers.get("X-API-Key"), "opaque-credential");
+    assert.equal(calls[0]!.headers.get("Cookie"), "accessToken=opaque-credential; satoken=opaque-credential");
+    assert.equal(calls[1]!.headers.get("Cookie"), "satoken=opaque-credential; userId=user-1; accessToken=opaque-credential");
   } finally {
     restore();
   }
