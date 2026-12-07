@@ -57,8 +57,7 @@ writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
 For a background reference, use `background-process-show --process-id ROW_ID
 --datasource-code CODE --data-version VERSION --json`: use the exchange's
 `upElementId`, `dataSource` and `dataVersion`, not its UUID or flow ID. If the
-pair is ambiguous, use a returned `--version-id` instead; a known version ID can
-also address an accessible released version absent from the resolution list.
+pair is ambiguous, add a returned `--version-id`; it takes precedence over the pair.
 `process-show` reads workspace processes.
 
 **Writes** — `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,

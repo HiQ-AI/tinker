@@ -420,23 +420,34 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   async function showBackgroundProcess(input: { process_id: string; version_id?: string; datasource_code?: string; data_version?: string }): Promise<CommandResult> {
     let versionId = input.version_id;
-    if (versionId ? input.datasource_code || input.data_version : !input.datasource_code || !input.data_version) {
+    if (!versionId && (!input.datasource_code || !input.data_version)) {
       throw new EditorClientError("validation", "Provide --version-id, or both --datasource-code and --data-version.", "invalid_arguments");
     }
     if (!versionId) {
-      const response = await api.get<unknown>("/datasourceInfo/getAllBackgroundDatasource");
-      const versions = z.array(z.object({ datasourceCode: z.string().nullish(), datasourceVersionNum: z.string().nullish(),
-        datasourceVersionId: z.string().min(1) })).safeParse(response.data);
-      if (!versions.success) throw new EditorClientError("upstream", "Editor background version response does not match its expected contract.", "background_version_contract_mismatch");
-      const matches = [...new Set(versions.data.filter((row) => row.datasourceCode === input.datasource_code && row.datasourceVersionNum === input.data_version)
-        .map((row) => row.datasourceVersionId))];
-      if (matches.length !== 1) {
-        const message = matches.length === 0
+      const matches = new Set<string>();
+      let page = 1;
+      let total: number;
+      do {
+        const response = await api.get<{ records: Array<{ code: string; versions: Array<{ id: string; version: string }> }>; total: number }>(
+          "/backgroundDbBrowse/databases", { keyword: input.datasource_code, page, size: 100 });
+        for (const database of response.data!.records) {
+          if (database.code === input.datasource_code) {
+            for (const version of database.versions) {
+              if (version.version === input.data_version) matches.add(version.id);
+            }
+          }
+        }
+        total = response.data!.total;
+        page += 1;
+      } while ((page - 1) * 100 < total);
+      const ids = [...matches];
+      if (ids.length !== 1) {
+        const message = ids.length === 0
           ? "Background version was not found in the available version list. Supply its version ID if known."
-          : `Background version is ambiguous. Supply --version-id: ${matches.join(", ")}.`;
-        throw new EditorClientError("validation", message, matches.length ? "background_version_ambiguous" : "background_version_not_found");
+          : `Background version is ambiguous. Supply --version-id: ${ids.join(", ")}.`;
+        throw new EditorClientError("validation", message, ids.length ? "background_version_ambiguous" : "background_version_not_found");
       }
-      versionId = matches[0]!;
+      versionId = ids[0]!;
     }
     const path = `/backgroundDbBrowse/version/${encodeURIComponent(versionId)}/process/${encodeURIComponent(input.process_id)}`;
     const base = await api.get<unknown>(path);
@@ -449,16 +460,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
     let page = 1;
     let total: number;
     do {
-      const response = await api.get<unknown>(`${path}/exchanges`, { page, size: 100 });
-      const result = z.object({ records: z.array(z.record(z.string(), z.unknown())), total: z.number().int().nonnegative() }).safeParse(response.data);
-      if (!result.success) throw new EditorClientError("upstream", "Editor background exchanges response does not match its expected contract.", "background_exchange_contract_mismatch");
-      if (!result.data.records.length && exchanges.length < result.data.total) {
-        throw new EditorClientError("upstream", "Editor returned an empty background exchanges page before the reported total.", "background_exchange_incomplete");
-      }
-      exchanges.push(...result.data.records);
-      total = result.data.total;
+      const response = await api.get<{ records: JsonObject[]; total: number }>(`${path}/exchanges`, { page, size: 100 });
+      exchanges.push(...response.data!.records);
+      total = response.data!.total;
       page += 1;
-    } while (exchanges.length < total);
+    } while ((page - 1) * 100 < total);
     const data = { version_id: versionId, process_id: input.process_id, base_info: baseInfo,
       modeling_info: modeling.data ?? null, management_info: management.data ?? null, exchanges };
     return { text: JSON.stringify(data, null, 2), data };

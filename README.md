@@ -134,10 +134,9 @@ hiq-editor process-submit-review --process-id <id> --json
 For a workspace exchange referencing a background process, pass its `upElementId`
 as `--process-id`: it is the background process row ID, not `upElementUuid` or a
 flow ID. Pass the exchange's `dataSource` code and `dataVersion` to resolve the
-background version. If the pair is ambiguous, use one of the returned IDs as
-`--version-id` instead. An unavailable pair may also be queried with a known
-version ID; the version list used for resolution does not include every released
-own version. The server checks the current tenant's access to that version.
+background version. If the pair is ambiguous, add one of the returned IDs as
+`--version-id`. A supplied version ID takes precedence over the pair. The server
+checks the current tenant's access to that version.
 `process-show` remains the workspace-only command.
 
 Conventions shared by every command:
