@@ -138,6 +138,8 @@ function outputSchemas() {
       { account: z.object({ user_id: text, user_name: text, tenant_id: text }) }),
     processes: page(processRow, { datasource }),
     processShow,
+    backgroundProcessShow: z.object({ version_id: text, process_id: text, base_info: anyObject,
+      modeling_info: z.unknown(), management_info: z.unknown(), exchanges: z.array(anyObject) }),
     dataItems: page(z.object({ id: text.describe("Data item ID, not a flow or process ID"), name: text })),
     flows: page(z.object({
       id: text, name: text, type: text, category_id: nullableText, category: nullableText, unit_id: nullableText,
@@ -414,6 +416,52 @@ function buildOperations(api: BoundApi): CommandDef[] {
     });
     const data = object(response.data);
     return data?.[isShow];
+  }
+
+  async function showBackgroundProcess(input: { process_id: string; version_id?: string; datasource_code?: string; data_version?: string }): Promise<CommandResult> {
+    let versionId = input.version_id;
+    if (versionId ? input.datasource_code || input.data_version : !input.datasource_code || !input.data_version) {
+      throw new EditorClientError("validation", "Provide --version-id, or both --datasource-code and --data-version.", "invalid_arguments");
+    }
+    if (!versionId) {
+      const response = await api.get<unknown>("/datasourceInfo/getAllBackgroundDatasource");
+      const versions = z.array(z.object({ datasourceCode: z.string().nullish(), datasourceVersionNum: z.string().nullish(),
+        datasourceVersionId: z.string().min(1) })).safeParse(response.data);
+      if (!versions.success) throw new EditorClientError("upstream", "Editor background version response does not match its expected contract.", "background_version_contract_mismatch");
+      const matches = [...new Set(versions.data.filter((row) => row.datasourceCode === input.datasource_code && row.datasourceVersionNum === input.data_version)
+        .map((row) => row.datasourceVersionId))];
+      if (matches.length !== 1) {
+        const message = matches.length === 0
+          ? "Background version was not found in the available version list. Supply its version ID if known."
+          : `Background version is ambiguous. Supply --version-id: ${matches.join(", ")}.`;
+        throw new EditorClientError("validation", message, matches.length ? "background_version_ambiguous" : "background_version_not_found");
+      }
+      versionId = matches[0]!;
+    }
+    const path = `/backgroundDbBrowse/version/${encodeURIComponent(versionId)}/process/${encodeURIComponent(input.process_id)}`;
+    const base = await api.get<unknown>(path);
+    const baseInfo = object(base.data);
+    if (!baseInfo || !string(baseInfo.id)) {
+      throw new EditorClientError("validation", "Background process was not found or is not visible for this version. Check the process row ID and version ID.", "background_process_not_found");
+    }
+    const [modeling, management] = await Promise.all([api.get<unknown>(`${path}/modeling`), api.get<unknown>(`${path}/admin`)]);
+    const exchanges: JsonObject[] = [];
+    let page = 1;
+    let total: number;
+    do {
+      const response = await api.get<unknown>(`${path}/exchanges`, { page, size: 100 });
+      const result = z.object({ records: z.array(z.record(z.string(), z.unknown())), total: z.number().int().nonnegative() }).safeParse(response.data);
+      if (!result.success) throw new EditorClientError("upstream", "Editor background exchanges response does not match its expected contract.", "background_exchange_contract_mismatch");
+      if (!result.data.records.length && exchanges.length < result.data.total) {
+        throw new EditorClientError("upstream", "Editor returned an empty background exchanges page before the reported total.", "background_exchange_incomplete");
+      }
+      exchanges.push(...result.data.records);
+      total = result.data.total;
+      page += 1;
+    } while (exchanges.length < total);
+    const data = { version_id: versionId, process_id: input.process_id, base_info: baseInfo,
+      modeling_info: modeling.data ?? null, management_info: management.data ?? null, exchanges };
+    return { text: JSON.stringify(data, null, 2), data };
   }
 
   async function showProcess(processId: string): Promise<CommandResult> {
@@ -1373,7 +1421,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "datasources_list",
-      description: "List the datasources the signed-in account can use.",
+      description: "List the signed-in tenant's workspace datasources, not background versions.",
       schema: { ...listShape },
       output: out.datasources,
       readOnly: true,
@@ -1403,6 +1451,20 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { process_id: "1868123456789012345" },
       run: (input) => showProcess(input.process_id),
+    }),
+    defineCommand({
+      name: "background_process_show",
+      description: "Read a background process by row ID and either version ID or datasource code plus data version.",
+      schema: {
+        process_id: processIdSchema.describe("Background process row ID from the workspace exchange upElementId, not its UUID"),
+        version_id: optionalText.describe("Background datasource version ID"),
+        datasource_code: optionalText.describe("Workspace exchange dataSource code"),
+        data_version: optionalText.describe("Workspace exchange dataVersion"),
+      },
+      output: out.backgroundProcessShow,
+      readOnly: true,
+      example: { process_id: "process-row-id", datasource_code: "SOURCE", data_version: "1.0" },
+      run: (input) => showBackgroundProcess(input),
     }),
     defineCommand({
       name: "flows_search",

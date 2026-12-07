@@ -51,8 +51,15 @@ either is ambiguous.
 For data item IDs, use `data-items-search --keyword NAME --json` and inspect
 all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
-**Reads** — `process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
+**Reads** — `process-show`, `background-process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
+`datasources-list` lists tenant workspace datasources, not background versions.
+For a background reference, use `background-process-show --process-id ROW_ID
+--datasource-code CODE --data-version VERSION --json`: use the exchange's
+`upElementId`, `dataSource` and `dataVersion`, not its UUID or flow ID. If the
+pair is ambiguous, use a returned `--version-id` instead; a known version ID can
+also address an accessible released version absent from the resolution list.
+`process-show` reads workspace processes.
 
 **Writes** — `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,
 `process-update`, `process-item-update`, `process-trial-calculate`,

@@ -91,6 +91,7 @@ hiq-editor describe draft-create --json
 hiq-editor datasources-list --fields id,name --json
 hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
 hiq-editor process-show --process-id <id> --json
+hiq-editor background-process-show --process-id <row-id> --datasource-code <code> --data-version <version> --json
 hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
 hiq-editor data-items-search --keyword 电力 --page-size 20 --json
 hiq-editor product-categories-search --keyword 4912 --json
@@ -109,9 +110,10 @@ hiq-editor process-submit-review --process-id <id> --json
 
 | Command | Behavior |
 |---|---|
-| `datasources-list` | The signed-in account and its datasources. |
+| `datasources-list` | The signed-in account and its tenant workspace datasources, not background versions. |
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
 | `process-show` | Base info, management info, cores and all items of one process. |
+| `background-process-show` | Background process basic, modeling and management details and exchanges. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
@@ -128,6 +130,15 @@ hiq-editor process-submit-review --process-id <id> --json
 | `process-item-update` | Patch an item's value or description under the server lock and read back. |
 | `process-trial-calculate` | Check, calculate and poll until the process reads as calculated. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
+
+For a workspace exchange referencing a background process, pass its `upElementId`
+as `--process-id`: it is the background process row ID, not `upElementUuid` or a
+flow ID. Pass the exchange's `dataSource` code and `dataVersion` to resolve the
+background version. If the pair is ambiguous, use one of the returned IDs as
+`--version-id` instead. An unavailable pair may also be queried with a known
+version ID; the version list used for resolution does not include every released
+own version. The server checks the current tenant's access to that version.
+`process-show` remains the workspace-only command.
 
 Conventions shared by every command:
 
