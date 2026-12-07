@@ -159,9 +159,13 @@ To check a flow's reference property and unit group, search with `flows-search`
 and run `hiq-editor flow-properties-list --flow-id FLOW_ID --json` for the chosen
 candidate. `data.items` contains each property's ID, name, unit, unit ID, unit
 group ID, conversion factor and `is_reference` flag. Compare the reference
-property's `unit_group_id` and `unit_id` with the intended row. An empty list
-means the Editor returned no properties; the query uses the current account's
-flow-view permission and reports upstream errors.
+property's `associated_unit_group_id` and `unit_id` with the intended row.
+`associated_unit_group_id` is the group of the property's associated unit and
+matches the group used by flow filtering; `unit_group_id` is the property's own
+group. The associated group requires the Editor API change in hiqlcd #547; null
+does not establish a group. An empty list means the Editor returned no properties.
+The query requires the current account's BASIC_FLOW view permission, including
+for product and waste flows, and reports upstream errors.
 
 To find a person contact, run `hiq-editor persons-search --name NAME --json`.
 The read-only result contains each candidate's ID, name, `person` type,

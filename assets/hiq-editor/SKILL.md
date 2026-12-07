@@ -53,7 +53,10 @@ all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
 **Reads** — `process-show`, `flow-properties-list`, `draft-show`. For a flow
 candidate, run `flow-properties-list --flow-id FLOW_ID --json` and compare the
-`unit_group_id` and `unit_id` of the item marked `is_reference` with the row.
+`associated_unit_group_id` and `unit_id` of the item marked `is_reference` with
+the row. The associated group requires the Editor API change in hiqlcd #547;
+null does not establish a group. The query requires BASIC_FLOW view permission
+for all flow types.
 `draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
 

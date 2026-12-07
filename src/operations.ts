@@ -146,7 +146,8 @@ function outputSchemas() {
     flowProperties: z.object({
       flow_id: text,
       items: z.array(z.object({
-        id: text, name: text, unit_group_id: nullableText, unit_id: nullableText, unit: nullableText,
+        id: text, name: text, unit_group_id: nullableText, associated_unit_group_id: nullableText,
+        unit_id: nullableText, unit: nullableText,
         is_reference: z.boolean(), conversion_factor: z.number().nullable(),
       })),
     }),
@@ -521,13 +522,14 @@ function buildOperations(api: BoundApi): CommandDef[] {
       id: string(row.id),
       name: string(row.name),
       unit_group_id: string(row.unitGroupId) || null,
+      associated_unit_group_id: string(row.associatedUnitGroupId) || null,
       unit_id: string(row.unitId) || null,
       unit: string(row.unitName) || null,
       is_reference: row.isReferenceFlowProperty === true,
       conversion_factor: row.val ?? null,
     }));
     return {
-      text: items.map((row) => `[${row.id}] ${row.name} | ${row.unit ?? "-"} | unit group: ${row.unit_group_id ?? "-"}${row.is_reference ? " | reference" : ""}`).join("\n"),
+      text: items.map((row) => `[${row.id}] ${row.name} | ${row.unit ?? "-"} | associated unit group: ${row.associated_unit_group_id ?? "-"}${row.is_reference ? " | reference" : ""}`).join("\n"),
       data: { flow_id: flowId, items },
     };
   }
@@ -1445,7 +1447,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "flow_properties_list",
-      description: "Read a flow's properties, reference property and unit group IDs.",
+      description: "Read a flow's properties, reference property and associated unit group IDs; requires BASIC_FLOW view permission.",
       schema: { flow_id: z.string().trim().min(1).max(200) },
       output: out.flowProperties,
       readOnly: true,
