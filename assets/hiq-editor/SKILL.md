@@ -51,7 +51,10 @@ either is ambiguous.
 For data item IDs, use `data-items-search --keyword NAME --json` and inspect
 all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
-**Reads** — `process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
+**Reads** — `process-show`, `flow-properties-list`, `draft-show`. For a flow
+candidate, run `flow-properties-list --flow-id FLOW_ID --json` and compare the
+`unit_group_id` and `unit_id` of the item marked `is_reference` with the row.
+`draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
 
 **Writes** — `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,

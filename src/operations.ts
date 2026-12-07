@@ -143,6 +143,13 @@ function outputSchemas() {
       id: text, name: text, type: text, category_id: nullableText, category: nullableText, unit_id: nullableText,
       unit: nullableText, reference_flow_property_id: nullableText, synonyms: nullableText, cas: nullableText,
     })),
+    flowProperties: z.object({
+      flow_id: text,
+      items: z.array(z.object({
+        id: text, name: text, unit_group_id: nullableText, unit_id: nullableText, unit: nullableText,
+        is_reference: z.boolean(), conversion_factor: z.number().nullable(),
+      })),
+    }),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
     sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
     persons: page(z.object({
@@ -506,6 +513,23 @@ function buildOperations(api: BoundApi): CommandDef[] {
         cas: string(row.cas) || null,
       }));
     return { items: flows, total: integer(response.total) };
+  }
+
+  async function flowProperties(flowId: string): Promise<CommandResult> {
+    const response = await api.get<unknown>("/basicInfo/flow/manage/attribute/list", { flowId });
+    const items = array(response.data).map((row) => ({
+      id: string(row.id),
+      name: string(row.name),
+      unit_group_id: string(row.unitGroupId) || null,
+      unit_id: string(row.unitId) || null,
+      unit: string(row.unitName) || null,
+      is_reference: row.isReferenceFlowProperty === true,
+      conversion_factor: row.val ?? null,
+    }));
+    return {
+      text: items.map((row) => `[${row.id}] ${row.name} | ${row.unit ?? "-"} | unit group: ${row.unit_group_id ?? "-"}${row.is_reference ? " | reference" : ""}`).join("\n"),
+      data: { flow_id: flowId, items },
+    };
   }
 
   async function productCategories(input: { keyword: string } & ListInput): Promise<CommandResult> {
@@ -1418,6 +1442,15 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { keyword: "电力", flow_type: "PRODUCT_FLOW", fields: ["id", "name", "unit"] },
       run: (input) => searchFlows(input),
+    }),
+    defineCommand({
+      name: "flow_properties_list",
+      description: "Read a flow's properties, reference property and unit group IDs.",
+      schema: { flow_id: z.string().trim().min(1).max(200) },
+      output: out.flowProperties,
+      readOnly: true,
+      example: { flow_id: "flow-id" },
+      run: (input) => flowProperties(input.flow_id),
     }),
     defineCommand({
       name: "product_categories_search",

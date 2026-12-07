@@ -92,6 +92,7 @@ hiq-editor datasources-list --fields id,name --json
 hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
 hiq-editor process-show --process-id <id> --json
 hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
+hiq-editor flow-properties-list --flow-id <id> --json
 hiq-editor data-items-search --keyword 电力 --page-size 20 --json
 hiq-editor product-categories-search --keyword 4912 --json
 
@@ -113,6 +114,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
+| `flow-properties-list` | Read a flow's properties and their unit group IDs. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
 | `persons-search` | Read-only person contact candidates by name with selector details. |
@@ -152,6 +154,14 @@ next page, run `hiq-editor data-items-search --keyword NAME --page-size 20 --cur
 using the returned cursor. An empty page has `items: []`; same-name candidates
 remain separate for manual identification. `--all` reads all pages. The search
 uses the current account and the Editor selector's filtering and reports upstream errors.
+
+To check a flow's reference property and unit group, search with `flows-search`
+and run `hiq-editor flow-properties-list --flow-id FLOW_ID --json` for the chosen
+candidate. `data.items` contains each property's ID, name, unit, unit ID, unit
+group ID, conversion factor and `is_reference` flag. Compare the reference
+property's `unit_group_id` and `unit_id` with the intended row. An empty list
+means the Editor returned no properties; the query uses the current account's
+flow-view permission and reports upstream errors.
 
 To find a person contact, run `hiq-editor persons-search --name NAME --json`.
 The read-only result contains each candidate's ID, name, `person` type,
@@ -367,7 +377,7 @@ API guarantees:
   `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
-Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
+Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `flowPropertiesList`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
 `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
 `draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
 command's input object.
