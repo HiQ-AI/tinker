@@ -249,10 +249,9 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
     credentialKind: credential.kind,
     identity: (opts) => abortable(identity(), combinedSignal(opts?.timeoutMs ?? requestTimeoutMs, options.signal, opts?.signal)),
     get: (path, params, opts) => request(pathWithQuery(path, params), { method: "GET" }, opts?.timeoutMs ?? requestTimeoutMs, opts?.signal),
-    post: (path, body, opts) => request(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }, opts?.timeoutMs ?? requestTimeoutMs, opts?.signal),
+    post: (path, body, opts) => request(path, body instanceof FormData
+      ? { method: "POST", body }
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    opts?.timeoutMs ?? requestTimeoutMs, opts?.signal),
   };
 }

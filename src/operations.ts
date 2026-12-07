@@ -10,7 +10,9 @@
 
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import readXlsxFile from "read-excel-file/node";
 import { z } from "zod";
 import type { EditorTransport, NativeEnvelope, QueryParams, RequestOptions } from "./apiClient.js";
 import { ensureDataItems } from "./dataItems.js";
@@ -171,6 +173,9 @@ function outputSchemas() {
     ),
     draftsList: page(draft, { datasource: datasource.optional() }),
     draftShow: z.object({ draft, out_file: text.optional(), data: anyObject.nullable().optional() }),
+    uprCheck: z.object({ account: z.object({ user_id: text, user_name: text, tenant_id: text }), datasource,
+      sheets: z.array(text), basic_information: text, modeling_and_validation: nullableText, processes: z.array(text), unchecked: z.array(text) }),
+    uprImport: z.object({ draft_id: text, draft, data: anyObject }),
     draftCreate: written(
       {
         ...conversion, process_name: text, datasource_id: nullableText, reference_flow_id: nullableText,
@@ -1105,6 +1110,52 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }, draftLine, datasource ? { datasource: { id: datasource.id, name: datasource.name } } : {});
   }
 
+  async function checkUpr(file: string, datasource: string): Promise<CommandResult> {
+    const bytes = await readBytes(file);
+    let sheets: string[];
+    try {
+      sheets = (await readXlsxFile(bytes)).map((sheet) => sheet.sheet);
+    } catch (error) {
+      throw new EditorClientError("validation", `Cannot read XLSX '${file}': ${error instanceof Error ? error.message : String(error)}`, "invalid_xlsx");
+    }
+    const basic = sheets.find((name) => ["基本信息", "basic information"].includes(name.trim().toLowerCase()));
+    if (!basic) {
+      throw new EditorClientError("validation", `XLSX '${file}' is missing sheet '基本信息' / 'Basic Information'.`, "missing_basic_information",
+        { issues: [{ pointer: "/file", message: "Missing sheet 基本信息 / Basic Information" }] });
+    }
+    const modeling = sheets.find((name) => ["建模与验证", "modeling and verification"].includes(name.trim().toLowerCase())) ?? null;
+    const processes = sheets.filter((name) => name.toLowerCase().startsWith("p-"));
+    const identity = await api.identity();
+    const resolved = await resolveDatasource(datasource);
+    const unchecked = ["Workbook cell contents, business rules, references and server-side import validation", "Datasource authorization beyond the returned datasource list"];
+    return {
+      text: `XLSX structure: basic information '${basic}', modeling ${modeling ?? "not present"}, ${processes.length} P- sheets. Account: ${identity.userId}; datasource: ${resolved.id}. Not checked: ${unchecked.join("; ")}. Nothing was written.`,
+      data: { account: { user_id: identity.userId, user_name: identity.userName, tenant_id: identity.tenantId },
+        datasource: { id: resolved.id, name: resolved.name }, sheets, basic_information: basic, modeling_and_validation: modeling, processes, unchecked },
+    };
+  }
+
+  async function importUpr(file: string, datasource: string): Promise<CommandResult> {
+    const bytes = await readBytes(file);
+    const resolved = await resolveDatasource(datasource);
+    const form = new FormData();
+    form.append("dataAttribution", resolved.id);
+    form.append("file", new Blob([new Uint8Array(bytes)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), basename(file));
+    let response: NativeEnvelope<unknown>;
+    try {
+      response = await api.post<unknown>("/processDraft/import", form);
+    } catch (error) {
+      writeOutcomeUnknown(error, "draft_import_outcome_unknown", "Import outcome unknown; do not retry automatically", {});
+    }
+    const record = object(response.data);
+    const id = string(object(record?.metadata)?.id);
+    if (!id || !record || !object(record.data)) {
+      throw new EditorClientError("upstream", "Import outcome unknown: Editor returned no draft identifier or snapshot. Do not retry automatically.", "draft_import_outcome_unknown");
+    }
+    return { text: `Imported draft '${id}'. Read it with hiq-editor draft-show --draft-id ${id} --json.`,
+      data: { draft_id: id, draft: draftSummary(record), data: record.data } };
+  }
+
   async function showDraft(draftId: string, outFile?: string): Promise<CommandResult> {
     const record = await findDraft(draftId);
     const summary = draftSummary(record);
@@ -1506,6 +1557,25 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
       run: (input) => showDraft(input.draft_id, input.out_file),
+    }),
+    defineCommand({
+      name: "draft_upr_check",
+      description: "Check XLSX sheet structure and the current account's datasource list without writing.",
+      schema: { file: z.string().trim().min(1).max(4096).describe("Absolute path to XLSX"), datasource: datasourceRef },
+      output: out.uprCheck,
+      readOnly: true,
+      example: { file: "/abs/path/upr.xlsx", datasource: "HiQLCD" },
+      run: (input) => checkUpr(input.file, input.datasource),
+    }),
+    defineCommand({
+      name: "draft_upr_import",
+      description: "Import an XLSX as a new personal draft. This writes a draft and may create related resources.",
+      schema: { file: z.string().trim().min(1).max(4096).describe("Absolute path to XLSX"), datasource: datasourceRef },
+      output: out.uprImport,
+      readOnly: false,
+      example: { file: "/abs/path/upr.xlsx", datasource: "HiQLCD" },
+      verify: () => "hiq-editor drafts-list --json",
+      run: (input) => importUpr(input.file, input.datasource),
     }),
     defineCommand({
       name: "draft_create",

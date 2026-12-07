@@ -114,6 +114,8 @@ export interface EditorClient {
   processSubmitReview(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftsList(input?: DraftsListInput, options?: RequestOptions): Promise<CommandResult>;
   draftShow(input: { draft_id: string; out_file?: string }, options?: RequestOptions): Promise<CommandResult>;
+  draftUprCheck(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
+  draftUprImport(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
   draftCreate(input: DraftCreateInput, options?: RequestOptions): Promise<CommandResult>;
   draftSave(input: { draft_id: string; patch: DraftPatch; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftSubmit(input: { draft_id: string; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
@@ -159,6 +161,8 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     processSubmitReview: (input, o) => run("process_submit_review", input, o),
     draftsList: (input, o) => run("drafts_list", input ?? {}, o),
     draftShow: (input, o) => run("draft_show", input, o),
+    draftUprCheck: (input, o) => run("draft_upr_check", input, o),
+    draftUprImport: (input, o) => run("draft_upr_import", input, o),
     draftCreate: (input, o) => run("draft_create", input, o),
     draftSave: (input, o) => run("draft_save", input, o),
     draftSubmit: (input, o) => run("draft_submit", input, o),

@@ -120,6 +120,8 @@ hiq-editor process-submit-review --process-id <id> --json
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
+| `draft-upr-check` | Read-only XLSX sheet, account and datasource check. |
+| `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |
 | `draft-create` | `POST /processDraft/create`: the Editor resolves every name and returns all problems at once; missing data items and the reference flow are created, the draft is saved idempotently by `request_id` and read back row by row. |
 | `draft-save` | Merge a partial patch into the latest snapshot and save it, checking `snapshot_version`. |
 | `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
@@ -135,14 +137,38 @@ Conventions shared by every command:
   command's `document` or `patch`. `call <command> --stdin` takes the whole input as one JSON object.
 - **Lists** return `items`, `total` and `next_cursor`; `--cursor` reads the next page, `--all` reads every page,
   `--fields` selects item fields and `--where` keeps items whose fields equal the given values.
-- **Writes** take `--validate-only` and report what would change without writing
+- **Writes** other than `draft-upr-import` take `--validate-only` and report what would change without writing
   (`data.written: false`). The checks depend on the command: `draft-save` previews
   the client-side merge, while `draft-submit` runs the Editor's submit validation.
-  A real write returns `data.written: true`; use `draft-show` to read a saved snapshot.
+  Those writes return `data.written: true`; use `draft-show` to read a saved snapshot.
 - **Errors** carry a machine `code`, every input problem in `data.issues` (JSON Pointer, code, message, `allowed`
   values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
   read-only command that shows what happened.
 - **describe** prints the input schema, output schema, error schema and a minimal example.
+
+### Import an XLSX as your draft
+
+Use your existing account credential with `hiq-editor login`, `HIQ_EDITOR_TOKEN`, or
+`HIQ_EDITOR_API_KEY`. Select a datasource already authorized for your account:
+
+```bash
+hiq-editor datasources-list --json
+hiq-editor draft-upr-check --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
+hiq-editor draft-upr-import --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
+hiq-editor draft-show --draft-id <returned-draft-id> --json
+```
+
+The read-only check opens the XLSX, requires a `基本信息` or `Basic Information`
+sheet, lists the optional modeling and `P-` sheets, resolves the current identity
+and checks the datasource against the returned datasource list. It does not validate
+cell values, references, business rules, server import validation or finer-grained
+datasource authorization. The author checks the project's data and business content.
+
+Import is a separate write: the Editor parses the workbook and saves a new draft,
+and may also write related resources. It does not submit to the workspace. The
+result contains the draft ID and snapshot; `draft-show` reads it back. Server errors
+are reported, and a failure or timeout can leave the write outcome unknown. Check
+the draft list before deciding what to do; the command never retries automatically.
 
 To find a data item ID, run `hiq-editor data-items-search --keyword NAME --page-size 20 --json`.
 The result's `data.items` contains every candidate on the page as `{ "id": "...", "name": "..." }`;
