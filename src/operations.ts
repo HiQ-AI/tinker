@@ -493,7 +493,6 @@ function buildOperations(api: BoundApi): CommandDef[] {
       size,
     });
     const flows = array(response.data)
-      .filter((row) => !input.flow_type || string(row.flowType) === input.flow_type)
       .map((row) => ({
         id: string(row.id),
         name: string(row.name),
