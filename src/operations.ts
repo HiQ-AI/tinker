@@ -486,6 +486,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const response = await api.post<unknown>("/basicInfo/flow/choose/list", {
       name: input.keyword ?? "",
       flowType: nativeType ?? "2",
+      ...(input.flow_type ? { exactFlowType: input.flow_type } : {}),
       categoryId: input.category_id,
       unitGroupId: input.unit_group_id,
       page,

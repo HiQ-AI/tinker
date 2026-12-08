@@ -134,7 +134,8 @@ Conventions shared by every command:
 - **Inputs.** Scalars are flags. Objects are JSON in the flag, `@/absolute/path.json`, or `--stdin` for the
   command's `document` or `patch`. `call <command> --stdin` takes the whole input as one JSON object.
 - **Lists** return `items`, `total` and `next_cursor`; `--cursor` reads the next page, `--all` reads every page,
-  `--fields` selects item fields and `--where` keeps items whose fields equal the given values.
+  `--fields` selects item fields and `--where` filters the fetched items client-side without changing `total` or
+  `next_cursor`. For `flows-search`, `total` and pagination apply to the requested flow type before `--where`.
 - **Writes** take `--validate-only` and report what would change without writing
   (`data.written: false`). The checks depend on the command: `draft-save` previews
   the client-side merge, while `draft-submit` runs the Editor's submit validation.
