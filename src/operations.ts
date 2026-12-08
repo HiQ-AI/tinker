@@ -1093,7 +1093,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
   function writeOutcomeUnknown(error: unknown, code: string, message: string, data: JsonObject): never {
     if (error instanceof EditorClientError && (error.kind === "config" || error.kind === "validation")) throw error;
     throw new EditorClientError(error instanceof EditorClientError ? error.kind : "transport",
-      `${message}: ${error instanceof Error ? error.message : String(error)}`, code, data);
+      `${message}: ${error instanceof Error ? error.message : String(error)}`, code,
+      { ...data, ...(error instanceof EditorClientError && error.code ? { server_code: error.code } : {}) });
   }
 
   async function listDrafts(input: { datasource?: string; keyword?: string; process_id?: string } & ListInput): Promise<CommandResult> {

@@ -120,7 +120,7 @@ function checkEnvelope<T>(response: Response, envelope: NativeEnvelope<T>): Nati
     const message = envelope.message ?? envelope.msg ?? `Editor API failed with HTTP ${response.status}.`;
     const kind = response.status === 401 || response.status === 403 || code === 401 || code === "401"
       ? "config"
-      : response.status >= 500
+      : response.status >= 500 || code === 500 || code === "500"
         ? "upstream"
         : "validation";
     throw new EditorClientError(kind, message, code == null ? undefined : String(code));

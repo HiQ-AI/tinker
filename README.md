@@ -150,6 +150,9 @@ Conventions shared by every command:
 
 Use your existing account credential with `hiq-editor login`, `HIQ_EDITOR_TOKEN`, or
 `HIQ_EDITOR_API_KEY`. Select a datasource already authorized for your account:
+Browser login does not automatically supply credentials to the CLI. For UAT, set
+both endpoint variables to the authorized UAT API and SSO endpoints before using
+the test account's CLI credential; environment credentials override stored login.
 
 ```bash
 hiq-editor datasources-list --json
