@@ -34,19 +34,19 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-Once `1.0.13` is released, use its archive and matching platform receipt below, or pass
-`--version 1.0.13` to the shell installer (`-Version 1.0.13` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/checksums.txt)
+Once `1.0.14` is released, use its archive and matching platform receipt below, or pass
+`--version 1.0.14` to the shell installer (`-Version 1.0.14` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
 its SHA-256 and byte length before extracting.
 
 | Platform | Complete archive | Release receipt |
 | --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-win32-x64.manifest.json) |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.14/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
