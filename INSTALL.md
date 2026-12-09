@@ -113,9 +113,7 @@ The native package needs no system Node/Bun/npm, Java, Chromium or internal
 model credential. It contains no Editor backend, SSO server, customer database,
 credential or user file.
 
-`draft-create` encodes the validated document with ExcelJS 4.4.0's ordinary
-Workbook through its official bare entry. Unused streaming readers/writers and their `unzipper`, `binary` and
-`buffers` dependencies are excluded from the actual native compilation graph. Native
+`draft-upr-check` reads the workbook with `read-excel-file`. Native
 notice assembly follows the exact compiler inputs and fails if any compiled
 dependency lacks its notice; release/CDN checks also require a complete receipt.
 A complete resource inventory alone is not proof of redistribution permission.
@@ -124,7 +122,7 @@ After component verification, use `hiq-editor login` and `hiq-editor doctor`.
 Business calls still require the external SSO and native Editor API plus
 existing account/organization/data permissions. The login yields a full SSO
 login; `scope=editor` is purpose disclosure, not technical token confinement.
-The server must return an authoritative `data.processId` for import readback;
+The server returns `data.metadata.id` for draft import readback;
 a missing ID or unsupported datasource response causes an explicit upstream
 contract error. End-to-end SSO/API-key authentication, account/organization ACLs
 and business integration remain unverified. Installation and MCP enumeration
