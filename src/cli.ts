@@ -137,7 +137,7 @@ async function runDoctor(offline = false): Promise<void> {
     stage,
     hint,
     kind: cause instanceof EditorClientError ? cause.httpStatus === 401 ? "config" : cause.kind : error === null ? null : "unknown",
-    code: cause instanceof EditorClientError && /^\d{1,3}$/.test(cause.code ?? "") ? cause.code : null,
+    code: cause instanceof EditorClientError && (cause.code === "datasource_contract_mismatch" || /^\d{1,3}$/.test(cause.code ?? "")) ? cause.code : null,
   };
   process.stdout.write(jsonMode
     ? `${JSON.stringify(report)}\n`
