@@ -103,8 +103,9 @@ function combinedSignal(timeoutMs: number, ...signals: Array<AbortSignal | undef
 }
 
 async function parseJson<T extends object>(response: Response, service: string): Promise<T> {
+  let body: T;
   try {
-    return await response.json() as T;
+    body = await response.json() as T;
   } catch {
     throw new EditorClientError(
       response.ok ? "transport" : "upstream",
@@ -114,6 +115,10 @@ async function parseJson<T extends object>(response: Response, service: string):
       response.status,
     );
   }
+  if (body === null && response.status === 401) {
+    throw new EditorClientError("upstream", `${service} returned HTTP 401.`, undefined, undefined, response.status);
+  }
+  return body;
 }
 
 function checkEnvelope<T>(response: Response, envelope: NativeEnvelope<T>): NativeEnvelope<T> {

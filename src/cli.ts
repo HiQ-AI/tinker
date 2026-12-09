@@ -109,7 +109,7 @@ async function runDoctor(offline = false): Promise<void> {
     stage = "editor_datasources";
     const result = await createEditorOperations(transport).execute("datasources_list", {});
     identity = result.data.account as Record<string, unknown>;
-    datasources = Array.isArray(result.data.items) ? result.data.items.length : 0;
+    datasources = result.data.total as number;
     stage = null;
   } catch (failure) {
     cause = failure;
