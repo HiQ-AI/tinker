@@ -86,6 +86,7 @@ function string(value: unknown): string {
 }
 
 function integer(value: unknown): number | undefined {
+  if (value == null) return undefined;
   const result = Number(value);
   return Number.isSafeInteger(result) ? result : undefined;
 }
