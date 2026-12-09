@@ -109,6 +109,9 @@ async function parseJson<T extends object>(response: Response, service: string):
     throw new EditorClientError(
       response.ok ? "transport" : "upstream",
       `${service} returned HTTP ${response.status} with a non-JSON body.`,
+      undefined,
+      undefined,
+      response.status,
     );
   }
 }

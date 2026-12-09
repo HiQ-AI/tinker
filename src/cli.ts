@@ -6,6 +6,8 @@ import yargs from "yargs";
 import type { ArgumentsCamelCase } from "yargs";
 import { commandCatalog, errorSchema, executeCommand } from "./commands.js";
 import { loadConfig } from "./config.js";
+import { createEditorTransport } from "./apiClient.js";
+import { createEditorOperations } from "./operations.js";
 import { registerDomainCommands, commandAlias, type CatalogCommand } from "./commandOptions.js";
 import { EditorClientError, exitCodeFor } from "./types.js";
 import { VERSION } from "./version.js";
@@ -89,32 +91,53 @@ async function runDoctor(offline = false): Promise<void> {
       : `hiq-editor ${VERSION}\nComplete native bundle verified (${bundle.platform}).\n`);
     return;
   }
-  const config = loadConfig();
   const started = Date.now();
+  let config: ReturnType<typeof loadConfig> | undefined;
+  let stage: "config" | "sso_identity" | "editor_datasources" | null = "config";
   let identity: Record<string, unknown> | null = null;
   let datasources = 0;
   let error: string | null = null;
   let cause: unknown;
   try {
-    const result = await executeCommand("datasources_list", {});
+    config = loadConfig();
+    if (!config.credential) {
+      throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `hiq-editor login`.");
+    }
+    const transport = createEditorTransport({ apiUrl: config.apiUrl, ssoUserInfoUrl: config.ssoUserInfoUrl, credential: config.credential });
+    stage = "sso_identity";
+    await transport.identity();
+    stage = "editor_datasources";
+    const result = await createEditorOperations(transport).execute("datasources_list", {});
     identity = result.data.account as Record<string, unknown>;
     datasources = Array.isArray(result.data.items) ? result.data.items.length : 0;
+    stage = null;
   } catch (failure) {
     cause = failure;
-    error = failure instanceof Error ? failure.message : String(failure);
+    error = stage === "config" ? failure instanceof EditorClientError ? failure.message : "Configuration loading failed."
+      : stage === "sso_identity" ? "SSO identity lookup failed."
+        : "Editor datasource lookup failed.";
   }
+  const hint = stage === "config"
+    ? "Check the environment credential configuration; stored login is used only when both environment credentials are unset. Confirm the authorization scope before signing in."
+    : stage === "sso_identity"
+      ? "Check the credential source and SSO access. Confirm the authorization scope before signing in; do not share credentials or device authorization links."
+      : stage === "editor_datasources"
+        ? "Check Editor datasource access with your administrator. Do not share credentials or device authorization links."
+        : null;
   const report = {
     ok: error === null,
     version: VERSION,
-    api_url: config.apiUrl,
-    sso_url: config.ssoUserInfoUrl,
-    credential_kind: config.credential?.kind ?? null,
+    api_url: error === null && config ? new URL(config.apiUrl).origin : null,
+    sso_url: error === null && config ? new URL(config.ssoUserInfoUrl).origin : null,
+    credential_kind: config?.credential?.kind ?? null,
     identity,
     datasources,
     latency_ms: Date.now() - started,
     error,
-    kind: cause instanceof EditorClientError ? cause.kind : error === null ? null : "unknown",
-    code: cause instanceof EditorClientError ? cause.code ?? null : null,
+    stage,
+    hint,
+    kind: cause instanceof EditorClientError ? cause.httpStatus === 401 ? "config" : cause.kind : error === null ? null : "unknown",
+    code: cause instanceof EditorClientError && /^\d{1,3}$/.test(cause.code ?? "") ? cause.code : null,
   };
   process.stdout.write(jsonMode
     ? `${JSON.stringify(report)}\n`
@@ -123,8 +146,9 @@ async function runDoctor(offline = false): Promise<void> {
       `api:          ${report.api_url}`,
       `credential:   ${report.credential_kind ?? "MISSING"}`,
       `connectivity: ${report.ok ? `ok (${datasources} datasources, ${report.latency_ms}ms)` : `FAILED — ${error}`}`,
+      ...(report.stage ? [`stage:        ${report.stage}`, `next:         ${report.hint}`] : []),
     ].join("\n") + "\n");
-  if (!report.ok) process.exit(exitCodeFor(cause));
+  if (!report.ok) process.exit(cause instanceof EditorClientError && cause.httpStatus === 401 ? 2 : exitCodeFor(cause));
 }
 
 function emitLifecycle(result: unknown): void {
@@ -161,11 +185,14 @@ async function main(): Promise<void> {
       "  HIQ_EDITOR_TOKEN       SSO token or Cortex task delegation JWT\n" +
       "  HIQ_EDITOR_API_KEY     HiQ API key (mutually exclusive with token)\n" +
       "  HIQ_EDITOR_API_URL     Native API (default: https://x.hiqlcd.com/api/dataset)\n\n" +
+      "Host-injected credentials take priority over standalone login; blank or conflicting environment credentials prevent fallback.\n" +
+      "Confirm your authorization scope before login. Never share passwords, tokens, or device authorization links.\n\n" +
       "Exit codes: 0 ok · 2 config · 3 validation · 4 upstream · 5 transport · 1 unknown",
     )
     .demandCommand(1, "")
     .command("list", "List stable Editor domain commands.", (value) => value, (argv) => runList(Boolean(argv.json)))
     .command("doctor", "Verify native bundle or actual SSO and Editor API access.", (value) => value
+      .epilogue("Host-injected credentials take priority over standalone login; blank or conflicting environment credentials prevent fallback. Confirm your authorization scope before login. Never share passwords, tokens, or device authorization links.")
       .option("offline", { type: "boolean", default: false, describe: "Verify the complete native distribution without opening credentials or making API requests." }), async (argv) => {
       try { await runDoctor(Boolean(argv.offline)); } catch (error) { emitError(error); }
     })
@@ -208,7 +235,8 @@ async function main(): Promise<void> {
       try { const { uninstall } = await import("./installation.js"); emitLifecycle(await uninstall({ root: argv.installRoot, directory: argv.directory, yes: argv.yes })); }
       catch (error) { emitError(error); }
     })
-    .command("login", "Sign in through the existing HiQ device flow.", (value) => value, async () => {
+    .command("login", "Sign in through the existing HiQ device flow.", (value) => value
+      .epilogue("Confirm your authorization scope before login. Host-injected credentials take priority over stored login. Never share passwords, tokens, or device authorization links."), async () => {
       try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode); } catch (error) { emitError(error); }
     })
     .command("logout", "Remove stored login credentials.", (value) => value, async () => {
