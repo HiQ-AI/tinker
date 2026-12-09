@@ -46,7 +46,11 @@ async function main(): Promise<void> {
       };
     } catch (error) {
       const message = errorText(error);
-      process.stderr.write(`command ${name} failed: ${message}\n`);
+      if (name === "draft_upr_check" || name === "draft_upr_import") {
+        process.stderr.write(`command ${name} failed\n`);
+      } else {
+        process.stderr.write(`command ${name} failed: ${message}\n`);
+      }
       return { content: [{ type: "text" as const, text: `Error: ${message}` }], isError: true,
         structuredContent: error instanceof EditorClientError
           ? { ok: false, kind: error.kind, code: error.code ?? null, message: error.message, ...(error.data ? { data: error.data } : {}) }
