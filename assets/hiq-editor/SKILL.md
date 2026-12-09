@@ -51,16 +51,26 @@ either is ambiguous.
 For data item IDs, use `data-items-search --keyword NAME --json` and inspect
 all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
-**Reads** — `process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
+**Reads** — `process-show`, `draft-show`, `draft-upr-check`. `draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
 
-**Writes** — `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,
+**Writes** — `draft-upr-import`, `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,
 `process-update`, `process-item-update`, `process-trial-calculate`,
-`process-submit-review`. Every write takes `--validate-only` and writes nothing
+`process-submit-review`. Except for `draft-upr-import`, writes take `--validate-only` and write nothing
 (`data.written: false`). Checks depend on the command: `draft-save` previews the
-client-side merge; `draft-submit` runs the Editor's submit validation. A real
-write returns `data.written: true`; use `draft-show` to read a saved snapshot.
+client-side merge; `draft-submit` runs the Editor's submit validation. Those writes
+return `data.written: true`; use `draft-show` to read a saved snapshot.
 When a write's outcome is unknown, read it back before repeating it.
+
+For an existing UPR XLSX, run `datasources-list --json`, then
+`draft-upr-check --file ABS_PATH --datasource ID --json`. It checks sheet names,
+identity and the returned datasource list, not cell values, business rules,
+references, server validation or finer-grained authorization. After explicit
+authorization, `draft-upr-import --file ABS_PATH --datasource ID --json` writes a
+new personal draft and may write related resources; it does not submit to the
+workspace. Read the returned `draft_id` with `draft-show`. A failed or timed-out
+import can have an unknown outcome; inspect the draft list before deciding what
+to do, and do not automatically retry.
 
 ## Put a dataset into the Editor
 
