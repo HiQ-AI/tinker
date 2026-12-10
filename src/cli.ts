@@ -159,7 +159,7 @@ async function main(): Promise<void> {
     .epilogue(
       "Environment:\n" +
       "  HIQ_EDITOR_TOKEN       SSO token or Cortex task delegation JWT\n" +
-      "  HIQ_EDITOR_API_KEY     HiQ API key (mutually exclusive with token)\n" +
+      "  HIQ_EDITOR_API_KEY     Personal HiQ API key (mutually exclusive with token)\n" +
       "  HIQ_EDITOR_API_URL     Native API (default: https://x.hiqlcd.com/api/dataset)\n\n" +
       "Exit codes: 0 ok · 2 config · 3 validation · 4 upstream · 5 transport · 1 unknown",
     )
@@ -208,8 +208,9 @@ async function main(): Promise<void> {
       try { const { uninstall } = await import("./installation.js"); emitLifecycle(await uninstall({ root: argv.installRoot, directory: argv.directory, yes: argv.yes })); }
       catch (error) { emitError(error); }
     })
-    .command("login", "Sign in through the existing HiQ device flow.", (value) => value, async () => {
-      try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode); } catch (error) { emitError(error); }
+    .command("login", "Sign in through the existing HiQ device flow.", (value) => value
+      .option("api-key", { type: "boolean", default: false, describe: "Store a personal API key issued with the approved sign-in instead of the expiring SSO session." }), async (argv) => {
+      try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode, Boolean(argv.apiKey)); } catch (error) { emitError(error); }
     })
     .command("logout", "Remove stored login credentials.", (value) => value, async () => {
       try { const { runLogout } = await import("./login.js"); runLogout(jsonMode); } catch (error) { emitError(error); }

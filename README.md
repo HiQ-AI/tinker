@@ -58,16 +58,17 @@ irm https://download.hiq.earth/cli/hiq-editor/install.ps1 | iex
 Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
 
 - `HIQ_EDITOR_TOKEN`: personal SSO token or a Cortex task delegation JWT.
-- `HIQ_EDITOR_API_KEY`: organization automation credential issued by HiQ SSO.
+- `HIQ_EDITOR_API_KEY`: personal API key issued by HiQ SSO; it acts as that account.
 - `hiq-editor login`: interactive device login for a standalone installation.
+- `hiq-editor login --api-key`: the same approval, then stores a personal API key
+  instead of the SSO session, so unattended agents keep working after the session
+  expires or the account signs in elsewhere.
 
-The CLI first calls `/api/sso/user/info/current` with that credential to resolve
-the authenticated `userId`, then sends the same credential plus `userId` to the
-native Editor API. It does not mint, persist, or validate a second identity.
-Device login uses the existing `editor` disclosure scope and returns a full SSO
-login token. That scope does not restrict backend data permissions. API-key
-support exists in the client; its end-to-end gateway/SSO behavior remains untested
-in this candidate.
+The CLI sends the credential as `Authorization: Bearer …`. It first calls
+`/api/sso/user/info/current` to resolve the authenticated `userId`, then sends the
+same credential plus `userId` to the native Editor API. Device login uses the
+existing `editor` disclosure scope and returns a full SSO login token. That scope
+does not restrict backend data permissions.
 
 Only an entirely unset environment credential falls back to stored login.
 Explicitly blank or conflicting credentials and a damaged credential file fail

@@ -154,9 +154,8 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
   let identityPromise: Promise<EditorIdentity> | undefined;
 
   const authHeaders = (): Record<string, string> => ({
-    Authorization: token,
+    Authorization: `Bearer ${token}`,
     Cookie: `accessToken=${token}; satoken=${token}`,
-    ...(credential.kind === "api-key" ? { "X-API-Key": token } : {}),
   });
 
   async function resolveIdentity(): Promise<EditorIdentity> {
