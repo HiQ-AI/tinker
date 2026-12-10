@@ -8,7 +8,7 @@
  * var is absent). `hiq-editor logout` deletes it.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
 import { EditorClientError } from "./types.js";
@@ -18,17 +18,21 @@ const OAUTH_BASE = (
   process.env.HIQ_EDITOR_OAUTH_URL?.trim() || "https://x.hiqlcd.com/api/cortex/oauth"
 ).replace(/\/+$/, "");
 
+const API_KEYS_URL = new URL(
+  "/api/sso/user/api-keys",
+  process.env.HIQ_EDITOR_SSO_USER_INFO_URL?.trim() || "https://x.hiqlcd.com",
+).toString();
+
 export function credentialsPath(): string {
   return join(homedir(), ".config", "hiq-editor", "credentials.json");
 }
 
-/** Token from a previous `hiq-editor login`, or "" — config.ts's fallback. */
-export function readStoredToken(path = credentialsPath()): string {
+export function readStoredCredential(path = credentialsPath()): { kind: "access-token" | "api-key"; value: string } | undefined {
   let contents: string;
   try {
     contents = readFileSync(path, "utf-8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw new EditorClientError("config", "Cannot read stored Editor credentials. Preserve the file and check its permissions.");
   }
   let stored: unknown;
@@ -38,7 +42,21 @@ export function readStoredToken(path = credentialsPath()): string {
     || !(stored as { token: string }).token.trim()) {
     throw new EditorClientError("config", "Stored Editor credentials have no valid token. Preserve the file and repair it explicitly.");
   }
-  return (stored as { token: string }).token.trim();
+  const { kind, token } = stored as { kind?: unknown; token: string };
+  return { kind: kind === "api-key" ? "api-key" : "access-token", value: token.trim() };
+}
+
+async function issueApiKey(ssoToken: string): Promise<string> {
+  const resp = await fetch(API_KEYS_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${ssoToken}` },
+    body: JSON.stringify({ name: `hiq-editor ${hostname()}`.slice(0, 100) }),
+  });
+  const body = (await resp.json().catch(() => ({}))) as { code?: unknown; msg?: string; data?: { key?: unknown } };
+  if (!resp.ok || String(body.code) !== "200" || typeof body.data?.key !== "string") {
+    throw new EditorClientError("upstream", `API key issuance failed: HTTP ${resp.status} ${body.msg ?? ""}`.trim());
+  }
+  return body.data.key;
 }
 
 interface DeviceAuthz {
@@ -57,7 +75,7 @@ async function postJson(url: string, body: unknown): Promise<Response> {
   });
 }
 
-export async function runLogin(json: boolean): Promise<void> {
+export async function runLogin(json: boolean, apiKey: boolean): Promise<void> {
   const resp = await postJson(`${OAUTH_BASE}/device_authorization`, {
     // agent_id 是稳定机器标识;授权页对已知 id 显示本地化名(HiQ 数据集编辑器 CLI /
     // HiQ Editor CLI),agent_name 只是未收录时的回落。
@@ -101,12 +119,14 @@ export async function runLogin(json: boolean): Promise<void> {
       throw new EditorClientError("upstream", `authorization failed: HTTP ${tr.status} ${await tr.text()}`);
     }
     const tok = (await tr.json()) as { access_token: string; owner?: string; scope?: string };
+    const kind = apiKey ? "api-key" : "access-token";
+    const token = apiKey ? await issueApiKey(tok.access_token) : tok.access_token;
     const p = credentialsPath();
     mkdirSync(join(homedir(), ".config", "hiq-editor"), { recursive: true });
     writeFileSync(
       p,
       JSON.stringify(
-        { token: tok.access_token, owner: tok.owner ?? null, scope: tok.scope ?? null, obtained_at: new Date().toISOString() },
+        { kind, token, owner: tok.owner ?? null, scope: tok.scope ?? null, obtained_at: new Date().toISOString() },
         null,
         2,
       ) + "\n",
@@ -114,8 +134,8 @@ export async function runLogin(json: boolean): Promise<void> {
     chmodSync(p, 0o600);
     process.stdout.write(
       json
-        ? JSON.stringify({ ok: true, owner: tok.owner ?? null, credentials: p }) + "\n"
-        : `Signed in${tok.owner ? ` as ${tok.owner}` : ""}. Credentials stored at ${p}\n`,
+        ? JSON.stringify({ ok: true, owner: tok.owner ?? null, credential_kind: kind, credentials: p }) + "\n"
+        : `Signed in${tok.owner ? ` as ${tok.owner}` : ""} (${kind}). Credentials stored at ${p}\n`,
     );
     return;
   }

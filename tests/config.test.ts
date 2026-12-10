@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { loadConfig } from "../src/config.js";
-import { readStoredToken } from "../src/login.js";
+import { readStoredCredential } from "../src/login.js";
 import { EditorClientError } from "../src/types.js";
 
 test("conflicting explicit credentials are a configuration error", () => {
@@ -30,14 +30,14 @@ test("missing login is distinct from a damaged credential file, which remains un
   const directory = await mkdtemp(join(tmpdir(), "editor-config-"));
   const path = join(directory, "credentials.json");
   try {
-    assert.equal(readStoredToken(path), "");
+    assert.equal(readStoredCredential(path), undefined);
     for (const contents of ['{"token":"DO-NOT-LOG', '{"token":23}', '{}', '{"token":" "}']) {
       await writeFile(path, contents);
-      assert.throws(() => readStoredToken(path), (error: unknown) => error instanceof EditorClientError
+      assert.throws(() => readStoredCredential(path), (error: unknown) => error instanceof EditorClientError
         && error.kind === "config" && !error.message.includes("DO-NOT-LOG"));
       assert.equal(await readFile(path, "utf8"), contents);
     }
     await writeFile(path, JSON.stringify({ token: " synthetic-token " }));
-    assert.equal(readStoredToken(path), "synthetic-token");
+    assert.deepEqual(readStoredCredential(path), { kind: "access-token", value: "synthetic-token" });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

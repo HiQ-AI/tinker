@@ -10,9 +10,8 @@
  *                            in Authorization and existing SSO cookies; the
  *                            server resolves the user/tenant. Like jimu-lca's
  *                            memberKey, it is provided by the host env.
- *   HIQ_EDITOR_API_KEY     — a HiQ-issued API key. The existing transport adds
- *                            X-API-Key to the same auth headers. End-to-end
- *                            key support is unverified; exclusive with token.
+ *   HIQ_EDITOR_API_KEY     — a personal HiQ API key, sent as the Bearer
+ *                            credential; exclusive with token.
  */
 
 const DEFAULT_API_URL = "https://x.hiqlcd.com/api/dataset";
@@ -31,7 +30,7 @@ export interface Config {
   credential?: { kind: "access-token" | "api-key"; value: string; source: "env" | "login" };
 }
 
-import { readStoredToken } from "./login.js";
+import { readStoredCredential } from "./login.js";
 import { EditorClientError } from "./types.js";
 
 function credentialFromEnvironment(): Config["credential"] {
@@ -45,8 +44,8 @@ function credentialFromEnvironment(): Config["credential"] {
   if (process.env.HIQ_EDITOR_TOKEN !== undefined || process.env.HIQ_EDITOR_API_KEY !== undefined) {
     throw new EditorClientError("config", "The explicitly supplied Editor credential is blank; stored login was not used.");
   }
-  const stored = readStoredToken();
-  return stored ? { kind: "access-token", value: stored, source: "login" } : undefined;
+  const stored = readStoredCredential();
+  return stored && { ...stored, source: "login" };
 }
 
 /** Metadata/help/installation do not open a user's credential file. */

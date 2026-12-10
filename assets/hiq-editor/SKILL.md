@@ -16,7 +16,8 @@ If the program is missing, read the [installation manual](https://download.hiq.e
 shows the signed-in account and whether the Editor answers.
 
 The CLI takes exactly one of `HIQ_EDITOR_TOKEN` and `HIQ_EDITOR_API_KEY`, or the
-login saved by `hiq-editor login` (the HiQ device flow). Never show, copy or ask
+login saved by `hiq-editor login` (the HiQ device flow; `--api-key` stores a
+long-lived personal key instead of the SSO session). Never show, copy or ask
 for the token in conversation. Installing grants no Editor data permission; the
 Editor decides account, datasource and process access.
 

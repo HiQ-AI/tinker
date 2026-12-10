@@ -117,8 +117,7 @@ test("datasources_list resolves SSO once and calls the native API with userId", 
     const result = await executeCommand("datasources_list", {});
     assert.deepEqual(result.data.items, [{ id: "ds-1", name: "HiQ", description: null, code: "HIQ" }]);
     assert.equal(calls[1]!.headers.get("userId"), "user-1");
-    assert.equal(calls[1]!.headers.get("Authorization"), "opaque-credential");
-    assert.equal(calls[1]!.headers.get("X-API-Key"), "opaque-credential");
+    assert.equal(calls[1]!.headers.get("Authorization"), "Bearer opaque-credential");
   } finally {
     restore();
   }
