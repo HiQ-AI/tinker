@@ -74,6 +74,13 @@ Only an entirely unset environment credential falls back to stored login.
 Explicitly blank or conflicting credentials and a damaged credential file fail
 with a configuration error. Metadata and installation commands do not read that
 file. Installation, upgrades and uninstallation preserve login and user files.
+For a standalone installation, confirm your authorization scope before running
+`hiq-editor login`. Host-injected environment credentials take priority over that
+login. Never share passwords, tokens, or device authorization links.
+
+`hiq-editor doctor --json` reports failures at `config`, `sso_identity`, or
+`editor_datasources`, with a suggested next step. Successful checks report the
+number of accessible datasources.
 
 Optional endpoint configuration:
 
