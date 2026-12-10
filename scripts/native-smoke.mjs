@@ -50,10 +50,10 @@ const server = createServer((request, response) => {
   if (request.url.endsWith('.manifest.json')) data = servedReceipt;
   else if (request.url.endsWith('latest.json')) data = { schemaVersion: 1, version: receipt.version };
   else if (request.url.includes('/sso/')) {
-    assert.equal(request.headers.authorization, 'synthetic-token');
+    assert.equal(request.headers.authorization, 'Bearer synthetic-token');
     data = { code: 200, data: { user: { id: 'synthetic-user' } } };
   } else if (request.url.includes('/getTenantDatasource')) {
-    assert.equal(request.headers.authorization, 'synthetic-token');
+    assert.equal(request.headers.authorization, 'Bearer synthetic-token');
     assert.equal(request.headers.userid, 'synthetic-user');
     data = { code: 200, success: true, data: [{ datasourceId: 'fixture', datasourceName: 'Fixture' }] };
   } else { response.statusCode = 404; return response.end('{}'); }
