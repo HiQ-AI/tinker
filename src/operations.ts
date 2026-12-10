@@ -1723,7 +1723,7 @@ export function createEditorOperations(transport: EditorTransport): EditorOperat
         const next = error.data?.next ?? (error.kind === "config" ? ["hiq-editor doctor --json", "hiq-editor login"]
           : error.kind === "validation" ? [describe]
             : bound.verify ? [bound.verify(parsed.data)] : []);
-        throw new EditorClientError(error.kind, error.message, error.code ?? `${error.kind}_error`, { ...error.data, next });
+        throw new EditorClientError(error.kind, error.message, error.code ?? `${error.kind}_error`, { ...error.data, next }, error.httpStatus);
       }
     },
   };
