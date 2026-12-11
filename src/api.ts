@@ -106,7 +106,7 @@ export interface EditorClient {
   flowsSearch(input: FlowsSearchInput, options?: RequestOptions): Promise<CommandResult>;
   dataItemsSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   sourcesSearch(input: { title: string; classification: "DATA_SET_FORMATS" } & ListInput, options?: RequestOptions): Promise<CommandResult>;
-  personsSearch(input: { name: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
+  personsSearch(input: ({ name: string; email?: string } | { name?: string; email: string }) & ListInput, options?: RequestOptions): Promise<CommandResult>;
   productCategoriesSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processItemUpdate(input: { process_id: string; item_id: string; patch: { val?: number; description?: string } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
@@ -116,6 +116,8 @@ export interface EditorClient {
   draftShow(input: { draft_id: string; out_file?: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprCheck(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprImport(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
+  draftUprReceipt(input: { request_id: string }, options?: RequestOptions): Promise<CommandResult>;
+  reviewHistory(input: { process_id: string }, options?: RequestOptions): Promise<CommandResult>;
   draftCreate(input: DraftCreateInput, options?: RequestOptions): Promise<CommandResult>;
   draftSave(input: { draft_id: string; patch: DraftPatch; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftSubmit(input: { draft_id: string; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
@@ -163,6 +165,8 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     draftShow: (input, o) => run("draft_show", input, o),
     draftUprCheck: (input, o) => run("draft_upr_check", input, o),
     draftUprImport: (input, o) => run("draft_upr_import", input, o),
+    draftUprReceipt: (input, o) => run("draft_upr_receipt", input, o),
+    reviewHistory: (input, o) => run("review_history", input, o),
     draftCreate: (input, o) => run("draft_create", input, o),
     draftSave: (input, o) => run("draft_save", input, o),
     draftSubmit: (input, o) => run("draft_submit", input, o),

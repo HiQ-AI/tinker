@@ -8,7 +8,7 @@
  * readOnly flags) needs no transport.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -178,7 +178,13 @@ function outputSchemas() {
     draftShow: z.object({ draft, out_file: text.optional(), data: anyObject.nullable().optional() }),
     uprCheck: z.object({ account: z.object({ user_id: text, user_name: text, tenant_id: text }), datasource,
       sheets: z.array(text), basic_information: text, modeling_and_validation: nullableText, processes: z.array(text), unchecked: z.array(text) }),
-    uprImport: z.object({ draft_id: text, draft, data: anyObject }),
+    uprImport: z.object({ request_id: text, draft_id: text, draft, data: anyObject }),
+    uprReceipt: z.object({ request_id: text, receipt: z.object({
+      draft_id: text, status: text, last_submit_time: nullableText,
+    }).nullable() }),
+    reviewHistory: z.object({ items: z.array(z.object({
+      application_id: text, approval_status: nullableText, approval_submitted_at: nullableText,
+    })) }),
     draftCreate: written(
       {
         ...conversion, process_name: text, datasource_id: nullableText, reference_flow_id: nullableText,
@@ -1144,7 +1150,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const bytes = await readBytes(file);
     const resolved = await resolveDatasource(datasource);
     const form = new FormData();
+    const requestId = randomUUID();
+    const receiptCommand = `hiq-editor draft-upr-receipt --request-id ${requestId} --json`;
+    const lookup = { request_id: requestId, next: [receiptCommand] };
     form.append("dataAttribution", resolved.id);
+    form.append("requestId", requestId);
     form.append("file", new Blob([new Uint8Array(bytes)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), basename(file));
     let response: NativeEnvelope<unknown>;
     try {
@@ -1152,17 +1162,17 @@ function buildOperations(api: BoundApi): CommandDef[] {
     } catch (error) {
       if (error instanceof EditorClientError && error.code && (error.kind === "upstream" || (error.kind === "validation" && error.code === "500"))) {
         throw new EditorClientError("upstream", `Import outcome unknown; do not retry automatically: ${error.message}`,
-          "draft_import_outcome_unknown", { server_code: error.code });
+          "draft_import_outcome_unknown", { ...lookup, server_code: error.code });
       }
-      writeOutcomeUnknown(error, "draft_import_outcome_unknown", "Import outcome unknown; do not retry automatically", {});
+      writeOutcomeUnknown(error, "draft_import_outcome_unknown", "Import outcome unknown; do not retry automatically", lookup);
     }
     const record = object(response.data);
     const id = string(object(record?.metadata)?.id);
     if (!id || !record || !object(record.data)) {
-      throw new EditorClientError("upstream", "Import outcome unknown: Editor returned no draft identifier or snapshot. Do not retry automatically.", "draft_import_outcome_unknown");
+      throw new EditorClientError("upstream", "Import outcome unknown: Editor returned no draft identifier or snapshot. Do not retry automatically.", "draft_import_outcome_unknown", lookup);
     }
     return { text: `Imported draft '${id}'. Read it with hiq-editor draft-show --draft-id ${id} --json.`,
-      data: { draft_id: id, draft: draftSummary(record), data: record.data } };
+      data: { request_id: requestId, draft_id: id, draft: draftSummary(record), data: record.data } };
   }
 
   async function showDraft(draftId: string, outFile?: string): Promise<CommandResult> {
@@ -1301,12 +1311,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
       .describe("Keep items whose fields equal these values"),
   };
 
-  async function searchPersons(input: { name: string } & ListInput): Promise<CommandResult> {
+  async function searchPersons(input: { name?: string; email?: string } & ListInput): Promise<CommandResult> {
     return paged(input, out.persons, async (page, size) => {
       const response = await api.post<Array<{
         id: string; name: string; companyName?: string | null; address?: string | null;
         telephone?: string | null; telefax?: string | null; email?: string | null;
-      }>>("/actors/getPage", { name: input.name, page, size });
+      }>>("/actors/getPage", { name: input.name, email: input.email, page, size });
       return {
         items: response.data!.map((row) => ({
           id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
@@ -1379,12 +1389,15 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "persons_search",
-      description: "Search person contacts by name without modifying a draft.",
-      schema: { name: z.string().trim().min(1), ...listShape },
+      description: "Search person contacts by name, exact email, or both.",
+      schema: { name: optionalText, email: optionalText, ...listShape },
       output: out.persons,
       readOnly: true,
       example: { name: "Example" },
-      run: (input) => searchPersons(input),
+      run: (input) => {
+        if (!input.name && !input.email) throw new EditorClientError("validation", "Provide a name or email.", "invalid_arguments");
+        return searchPersons(input);
+      },
     }),
     defineCommand({
       name: "person_create",
@@ -1583,8 +1596,40 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.uprImport,
       readOnly: false,
       example: { file: "/abs/path/upr.xlsx", datasource: "HiQLCD" },
-      verify: () => "hiq-editor drafts-list --json",
       run: (input) => importUpr(input.file, input.datasource),
+    }),
+    defineCommand({
+      name: "draft_upr_receipt",
+      description: "Read the current editor's workbook import receipt by request ID without retrying the import.",
+      schema: { request_id: z.uuid() },
+      output: out.uprReceipt,
+      readOnly: true,
+      example: { request_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
+      run: async ({ request_id }) => {
+        const { data } = await api.get<unknown>("/processDraft/receipt", { requestId: request_id });
+        const parsed = z.object({ draftId: z.string(), status: z.string(), lastSubmitTime: z.string().nullish() }).nullish().safeParse(data);
+        if (!parsed.success) throw new EditorClientError("upstream", "Editor returned an invalid import receipt.", "draft_receipt_contract_mismatch");
+        const row = parsed.data;
+        const receipt = row ? { draft_id: row.draftId, status: row.status, last_submit_time: row.lastSubmitTime ?? null } : null;
+        return { text: receipt ? `${receipt.draft_id} ${receipt.status}` : "No draft is currently visible for this request.",
+          data: { request_id, receipt } };
+      },
+    }),
+    defineCommand({
+      name: "review_history",
+      description: "Read visible approval status and submission time by workspace process ID.",
+      schema: { process_id: draftIdSchema },
+      output: out.reviewHistory,
+      readOnly: true,
+      example: { process_id: "1868123456789012345" },
+      run: async ({ process_id }) => {
+        const { data } = await api.post<unknown>("/approval/reviewHistory", { processId: process_id });
+        const parsed = z.array(z.object({ id: z.string(), approvalStatus: z.string().nullable(), startTime: z.string().nullable() })).safeParse(data);
+        if (!parsed.success) throw new EditorClientError("upstream", "Editor returned invalid approval history.", "review_history_contract_mismatch");
+        const items = parsed.data.map((row) => ({ application_id: row.id, approval_status: row.approvalStatus,
+          approval_submitted_at: row.startTime }));
+        return { text: items.map((item) => JSON.stringify(item)).join("\n") || "No visible applications.", data: { items } };
+      },
     }),
     defineCommand({
       name: "draft_create",

@@ -123,13 +123,15 @@ hiq-editor process-submit-review --process-id <id> --json
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
 | `sources-search` | Read-only format-source candidates by title and explicit classification. |
-| `persons-search` | Read-only person contact candidates by name with selector details. |
+| `persons-search` | Read-only person contact candidates by name or exact email with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link, current status and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
 | `draft-upr-check` | Read-only XLSX sheet, account and datasource check. |
 | `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |
+| `draft-upr-receipt` | Check the current account’s workbook import by request ID without a new upload. |
+| `review-history` | Read visible approval statuses and submission times by workspace process ID. |
 | `draft-create` | `POST /processDraft/create`: the Editor resolves every name and returns all problems at once; missing data items and the reference flow are created, the draft is saved idempotently by `request_id` and read back row by row. |
 | `draft-save` | Merge a partial patch into the latest snapshot and save it, checking `snapshot_version`. |
 | `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
@@ -177,9 +179,10 @@ datasource authorization. The author checks the project's data and business cont
 
 Import is a separate write: the Editor parses the workbook and saves a new draft,
 and may also write related resources. It does not submit to the workspace. The
-result contains the draft ID and snapshot; `draft-show` reads it back. Server errors
-are reported, and a failure or timeout can leave the write outcome unknown. Check
-the draft list before deciding what to do; the command never retries automatically.
+result contains the request ID, draft ID and snapshot. If the outcome is unknown,
+run the returned `hiq-editor draft-upr-receipt --request-id <id> --json`. A missing
+receipt means no draft is currently visible for that request. The lookup does not
+repeat the upload.
 
 To find a data item ID, run `hiq-editor data-items-search --keyword NAME --page-size 20 --json`.
 The result's `data.items` contains every candidate on the page as `{ "id": "...", "name": "..." }`;
@@ -190,7 +193,9 @@ using the returned cursor. An empty page has `items: []`; same-name candidates
 remain separate for manual identification. `--all` reads all pages. The search
 uses the current account and the Editor selector's filtering and reports upstream errors.
 
-To find a person contact, run `hiq-editor persons-search --name NAME --json`.
+To find a person contact, run `hiq-editor persons-search --name NAME --json` or
+`hiq-editor persons-search --email EMAIL --json`. With both flags, both conditions
+must match. Email matching ignores case and surrounding input whitespace.
 The read-only result contains each candidate's ID, name, `person` type,
 company, address, telephone, fax and email, plus pagination. Examine all pages
 and use only the contact confirmed by the user; identical names remain separate
@@ -237,6 +242,11 @@ The results include the source ID, title, classification, source reference
 pages and select the confirmed source yourself; the command never selects an ID
 or modifies a draft. The query uses the signed-in account and preserves the
 Editor API's access decisions and errors.
+
+Use `hiq-editor review-history --process-id <workspace-process-id> --json` to read
+`approval_status` and `approval_submitted_at` from visible applications. The time
+is the application record’s first submission in Beijing time, not workspace
+submission or a later resubmission.
 
 ## Management information times
 
