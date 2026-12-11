@@ -134,8 +134,9 @@ validated, so a draft can be completed over many saves and submitted once.
   link an account or modify a draft. The receipt has no contact ID; the person
   must inspect and confirm the read-only candidates. If the result is uncertain,
   do not retry; search first and verify the candidates.
-- For `managementInformation.dataSetFormatSourceId`, search with
-  `sources-search --title TITLE --classification DATA_SET_FORMATS --json`.
+- Search visible sources by title with `sources-search --title TITLE --json`.
+  Add `--classification` to filter by a supported category; for
+  `managementInformation.dataSetFormatSourceId`, use `DATA_SET_FORMATS`.
   Inspect all pages and use only the source confirmed by the user; this lookup
   does not select a candidate or modify a draft.
 

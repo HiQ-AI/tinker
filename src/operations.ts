@@ -24,6 +24,12 @@ import { issuesFromZod, processDocumentSchema, processName as documentProcessNam
 
 const MIDDLE_FLOW_CATEGORY_UUID = "f4d1d8ab-e974-46a3-aa49-387029c473b";
 
+const sourceClassification = z.enum([
+  "PUBLICATIONS_AND_COMMUNICATIONS", "COMPLIANCE_SYSTEMS", "DATA_SET_FORMATS", "DATABASES",
+  "IMAGES", "REFERENCE_CITATION", "OTHER_SOURCE_TYPE",
+]);
+export type SourceClassification = z.infer<typeof sourceClassification>;
+
 type JsonObject = Record<string, unknown>;
 
 interface ReferenceProduct {
@@ -1355,10 +1361,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "sources_search",
-      description: "Search visible format sources by title and classification without modifying a draft.",
+      description: "Search visible sources by title and optional classification without modifying a draft.",
       schema: {
         title: z.string().trim().min(1),
-        classification: z.enum(["DATA_SET_FORMATS"]),
+        classification: sourceClassification.optional(),
         ...listShape,
       },
       output: out.sources,

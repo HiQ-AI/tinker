@@ -21,7 +21,7 @@ import {
   type EditorTransport,
   type RequestOptions,
 } from "./apiClient.js";
-import { commandCatalog, createEditorOperations, type CommandContract, type CommandResult } from "./operations.js";
+import { commandCatalog, createEditorOperations, type CommandContract, type CommandResult, type SourceClassification } from "./operations.js";
 import { EditorClientError } from "./types.js";
 
 export { EditorClientError } from "./types.js";
@@ -105,7 +105,7 @@ export interface EditorClient {
   processShow(input: { process_id: string }, options?: RequestOptions): Promise<CommandResult>;
   flowsSearch(input: FlowsSearchInput, options?: RequestOptions): Promise<CommandResult>;
   dataItemsSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
-  sourcesSearch(input: { title: string; classification: "DATA_SET_FORMATS" } & ListInput, options?: RequestOptions): Promise<CommandResult>;
+  sourcesSearch(input: { title: string; classification?: SourceClassification } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   personsSearch(input: ({ name: string; email?: string } | { name?: string; email: string }) & ListInput, options?: RequestOptions): Promise<CommandResult>;
   productCategoriesSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
