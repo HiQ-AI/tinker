@@ -61,6 +61,7 @@ export interface DraftCreateInput extends WriteInput {
   request_id?: string;
 }
 export interface ProcessesListInput extends ListInput {
+  keywords?: string[];
   datasource: string;
   keyword?: string;
   process_id?: string;
@@ -102,24 +103,25 @@ export interface EditorClient {
 
   datasourcesList(input?: ListInput, options?: RequestOptions): Promise<CommandResult>;
   processesList(input: ProcessesListInput, options?: RequestOptions): Promise<CommandResult>;
-  processShow(input: { process_id: string }, options?: RequestOptions): Promise<CommandResult>;
+  processShow(input: ({ process_id: string } | { process_ids: string[] }) & { full?: boolean }, options?: RequestOptions): Promise<CommandResult>;
   flowsSearch(input: FlowsSearchInput, options?: RequestOptions): Promise<CommandResult>;
   dataItemsSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   sourcesSearch(input: { title: string; classification?: SourceClassification } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   personsSearch(input: ({ name: string; email?: string } | { name?: string; email: string }) & ListInput, options?: RequestOptions): Promise<CommandResult>;
+  dictionarySearch(input: { menu: string; keyword?: string; classification_id?: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   productCategoriesSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processItemUpdate(input: { process_id: string; item_id: string; patch: { val?: number; description?: string } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processTrialCalculate(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processSubmitReview(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftsList(input?: DraftsListInput, options?: RequestOptions): Promise<CommandResult>;
-  draftShow(input: { draft_id: string; out_file?: string }, options?: RequestOptions): Promise<CommandResult>;
+  draftShow(input: ({ draft_id: string; out_file?: string } | { draft_ids: string[] }) & { fields?: string[] }, options?: RequestOptions): Promise<CommandResult>;
   draftUprCheck(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprImport(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprReceipt(input: { request_id: string }, options?: RequestOptions): Promise<CommandResult>;
   reviewHistory(input: { process_id: string }, options?: RequestOptions): Promise<CommandResult>;
   draftCreate(input: DraftCreateInput, options?: RequestOptions): Promise<CommandResult>;
-  draftSave(input: { draft_id: string; patch: DraftPatch; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  draftSave(input: { draft_id: string; snapshot_version?: number } & ({ patch: DraftPatch } | { set: string[] }) & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftSubmit(input: { draft_id: string; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftDelete(input: { draft_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
 }
@@ -156,6 +158,7 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     dataItemsSearch: (input, o) => run("data_items_search", input, o),
     sourcesSearch: (input, o) => run("sources_search", input, o),
     personsSearch: (input, o) => run("persons_search", input, o),
+    dictionarySearch: (input, o) => run("dictionary_search", input, o),
     productCategoriesSearch: (input, o) => run("product_categories_search", input, o),
     processUpdate: (input, o) => run("process_update", input, o),
     processItemUpdate: (input, o) => run("process_item_update", input, o),

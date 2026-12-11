@@ -131,7 +131,7 @@ function checkEnvelope<T>(response: Response, envelope: NativeEnvelope<T>): Nati
       : response.status >= 500
         ? "upstream"
         : "validation";
-    throw new EditorClientError(kind, message, code == null ? undefined : String(code));
+    throw new EditorClientError(kind, message, code == null ? undefined : String(code), undefined, response.status);
   }
   return envelope;
 }
