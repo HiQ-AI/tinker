@@ -123,6 +123,8 @@ function outputSchemas() {
     location_id: nullableText, system_model: nullableText, editor_id: nullableText, editor: nullableText,
     snapshot_version: count.nullable(), last_operation: nullableText, saved_at: z.unknown(),
     submitted_snapshot_version: count.nullable(), last_submit_time: z.unknown(),
+    workspace_process_status: nullableText.describe("Workspace process status ID from the draft query; null when unavailable"),
+    active_approval_status: nullableText.describe("Current PENDING or REVIEWING approval from the draft query; null when absent or unavailable"),
     can_submit_to_workspace: z.boolean().nullable(), submit_blocked_reason: nullableText,
     counts: z.object({ cores: count, items: count, items_without_data_item: count }),
   });
@@ -1039,6 +1041,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
       saved_at: meta.updateTime ?? null,
       submitted_snapshot_version: integer(meta.submittedSnapshotVersion) ?? null,
       last_submit_time: meta.lastSubmitTime ?? null,
+      workspace_process_status: record.workspaceProcessStatus ?? null,
+      active_approval_status: record.activeApprovalStatus ?? null,
       can_submit_to_workspace: record.canSubmitToWorkspace ?? null,
       submit_blocked_reason: string(record.submitBlockedReasonCode) || null,
       counts: {
@@ -1051,7 +1055,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   function draftLine(summary: JsonObject): string {
     const counts = object(summary.counts) ?? {};
-    return `[${String(summary.id)}] ${String(summary.name ?? "-")} | v${String(summary.snapshot_version ?? "-")} ${String(summary.last_operation ?? "-")} | workspace=${String(summary.process_id ?? "none")} | items=${String(counts.items ?? 0)}`;
+    return `[${String(summary.id)}] ${String(summary.name ?? "-")} | v${String(summary.snapshot_version ?? "-")} ${String(summary.last_operation ?? "-")} | workspace=${String(summary.process_id ?? "none")} | workspace_status=${String(summary.workspace_process_status)} | active_approval_status=${String(summary.active_approval_status)} | items=${String(counts.items ?? 0)}`;
   }
 
   async function queryDrafts(body: JsonObject): Promise<NativeEnvelope<unknown>> {
