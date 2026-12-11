@@ -81,8 +81,8 @@ const json = async (file, args, selectedEnv = env) => JSON.parse((await run(file
 const evidence = [];
 try {
   assert.equal((await run(cli, ['version'])).stdout.trim(), receipt.version);
-  const catalog = await json(cli, ['list', '--json']);
-  assert.equal(catalog.length, 23);
+  const catalog = await json(cli, ['list', '--schema', '--json']);
+  assert.equal(catalog.length, 24);
   const doctor = await json(cli, ['doctor', '--offline', '--json'], { ...env, HIQ_EDITOR_API_KEY: 'synthetic-conflict' });
   assert.equal(doctor.bundle.payloadSha256, receipt.payloadSha256);
   assert.equal(requests.length, 0);

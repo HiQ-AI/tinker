@@ -44,6 +44,19 @@ either is ambiguous.
 
 ## Families
 
+| Task | Command | Key fields |
+|---|---|---|
+| Check exchanges of several processes | `process-show --process-ids ID1,ID2` | `results[].process`, `exchanges`, per-ID errors |
+| Search by name or reference product | `processes-list --datasource NAME --keywords WORD1,WORD2` | `items[].id`, `name`, `status`, `location` |
+| Inspect selected draft fields | `draft-show --draft-ids ID1,ID2 --fields basicInformation.descriptionGeneral` | `results[].draft`, `data`, `missing_fields` |
+| Save a simple field change | `draft-save --draft-id ID --set 'basicInformation.descriptionGeneral=TEXT'` | `snapshot_version`, `changes`, `preflight` |
+| Find a dictionary value | `dictionary-search --menu technical_level` | `items[].id`, `code`, `name` |
+| Check if a saved draft can submit | `draft-submit --draft-id ID --validate-only` | `preflight.status`, `preflight.issues` |
+
+Check `preflight.status` even when `--validate-only` exits 0. Use `process-show --full`
+when raw sections are necessary. The exchange summary does not look up licensed
+background details. `describe drafts share` shows the share link command.
+
 **Lists** — `datasources-list`, `processes-list`, `flows-search`, `data-items-search`,
 `product-categories-search`, `sources-search`, `persons-search`, `drafts-list`. Each returns `data.items`,
 `data.total` and `data.next_cursor`. Pass `--cursor` for the next page or

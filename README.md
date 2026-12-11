@@ -98,7 +98,7 @@ hiq-editor describe draft-create --json
 
 hiq-editor datasources-list --fields id,name --json
 hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
-hiq-editor process-show --process-id <id> --json
+hiq-editor process-show --process-ids <id1>,<id2> --json
 hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
 hiq-editor data-items-search --keyword 电力 --page-size 20 --json
 hiq-editor product-categories-search --keyword 4912 --json
@@ -108,7 +108,7 @@ hiq-editor draft-create --file /absolute/path/process.json --json
 cat process.json | hiq-editor draft-create --stdin --json
 
 hiq-editor draft-show --draft-id <id> --out-file /absolute/path/draft.json --json
-hiq-editor draft-save --draft-id <id> --snapshot-version 3 --patch @/absolute/path/patch.json --json
+hiq-editor draft-save --draft-id <id> --snapshot-version 3 --set 'basicInformation.descriptionGeneral=Updated text' --json
 hiq-editor draft-submit --draft-id <id> --validate-only --json
 hiq-editor draft-submit --draft-id <id> --json
 hiq-editor process-trial-calculate --process-id <id> --json
@@ -119,7 +119,8 @@ hiq-editor process-submit-review --process-id <id> --json
 |---|---|
 | `datasources-list` | The signed-in account and its datasources. |
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
-| `process-show` | Base info, management info, cores and all items of one process. |
+| `process-show` | Exchange table for one or more workspace processes; `--full` returns the raw process sections. |
+| `dictionary-search` | Query a dictionary code such as `technical_level`, `location`, or an industry classification. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
 | `sources-search` | Read-only source candidates by title, optionally filtered by classification. |
@@ -127,13 +128,13 @@ hiq-editor process-submit-review --process-id <id> --json
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link, current status and item counts. |
-| `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
+| `draft-show` | Read one or more drafts and select dotted snapshot paths with `--fields`. |
 | `draft-upr-check` | Read-only XLSX sheet, account and datasource check. |
 | `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |
 | `draft-upr-receipt` | Check the current account’s workbook import by request ID without a new upload. |
 | `review-history` | Read visible approval statuses and submission times by workspace process ID. |
 | `draft-create` | `POST /processDraft/create`: the Editor resolves every name and returns all problems at once; missing data items and the reference flow are created, the draft is saved idempotently by `request_id` and read back row by row. |
-| `draft-save` | Merge a partial patch into the latest snapshot and save it, checking `snapshot_version`. |
+| `draft-save` | Save a patch or scalar `--set` assignments; return saved field changes and submit preflight. |
 | `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
 | `draft-delete` | Delete one draft and confirm it is gone. |
 | `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
@@ -154,7 +155,8 @@ Conventions shared by every command:
 - **Errors** carry a machine `code`, every input problem in `data.issues` (JSON Pointer, code, message, `allowed`
   values or name candidates) and `data.next`, the commands to run next — for a write whose outcome is unknown, the
   read-only command that shows what happened.
-- **describe** prints the input schema, output schema, error schema and a minimal example.
+- **describe** prints parameters, an example and key return fields. `describe drafts share` documents the share command.
+- **list** prints command names and short descriptions. Add `--schema --json` to `list` or `describe COMMAND` for the full domain schemas.
 
 ### Import an XLSX as your draft
 
@@ -380,11 +382,31 @@ Errors are written to stderr:
 {"ok":false,"kind":"validation","code":"document_invalid","message":"...","data":{"issues":[{"pointer":"/exchanges/1/unit","code":"unit_not_found","message":"...","allowed":["kWh"]}],"next":["hiq-editor describe draft-create --json"]}}
 ```
 
-`list --json` and `describe COMMAND --json` return each command's `inputSchema`,
-`outputSchema` (the success envelope), `example` and the shared `errorSchema`.
+`list --schema --json` returns the full domain command catalog.
+`describe COMMAND --schema --json` includes its `errorSchema`.
 
 Exit codes: `0` success, `2` configuration/authentication, `3` validation,
 `4` upstream contract failure, `5` transport failure, `1` unknown failure.
+
+### Working with several records
+
+- `processes-list --keywords glass,steel` combines matches by process ID. Keywords
+  match the process name or reference product. The default row is `id`, `name`,
+  `status`, `location`; add `--fields` for more fields such as `reference_product`.
+- `process-show --process-ids ID1,ID2` and `draft-show --draft-ids ID1,ID2` return
+  `data.results` in input order, including per-ID errors. The process exchange table
+  shows upstream names already present on the workspace exchange. It does not
+  load licensed background details.
+- `draft-show --draft-id ID --fields basicInformation.descriptionGeneral` returns
+  the selected values keyed by path, with absent paths in `missing_fields`.
+- Repeat `draft-save --set section.field=value` for scalar changes. Use `--patch`
+  for objects or arrays. Saving returns `changes` from the confirmed snapshot and
+  `preflight`; an unavailable preflight leaves the confirmed save intact.
+- `draft-submit --validate-only` exits 0 when validation runs, including when the
+  draft is blocked. Read `data.preflight.status` and `issues`; request failures still
+  exit nonzero. For example, query options with `dictionary-search --menu technical_level`,
+  `--menu location --keyword NAME`, or `--menu industry-classification` followed by
+  `--menu industry --classification-id ID`.
 
 ## Programmatic API (`@hiq-ai/hiq-editor/api`)
 
@@ -417,7 +439,7 @@ API guarantees:
 - **Cancellation everywhere.** Every method takes `{ signal, timeoutMs }`; the client-level `signal` aborts all in-flight
   requests (including the identity lookup) at once. Aborts and timeouts surface as `EditorClientError` of kind `transport`.
 - **Same contract as the CLI.** `execute(name, input)` / `catalog()` use the same command names and zod schemas as
-  `hiq-editor call` / `hiq-editor list --json`; results are the same `{ text, data }`; errors are the same
+  `hiq-editor call` / `hiq-editor list --schema --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
 Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
