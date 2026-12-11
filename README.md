@@ -122,7 +122,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `process-show` | Base info, management info, cores and all items of one process. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
-| `sources-search` | Read-only format-source candidates by title and explicit classification. |
+| `sources-search` | Read-only source candidates by title, optionally filtered by classification. |
 | `persons-search` | Read-only person contact candidates by name or exact email with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
@@ -230,15 +230,21 @@ matching order, for example `"[\"id1\",\"id2\"]"` and
 `"[\"name1\",\"name2\"]"`. Searching neither selects a candidate nor modifies a
 draft; a result does not establish who is responsible for a dataset.
 
-To find a format source for `managementInformation.dataSetFormatSourceId`, search by
-title and explicitly specify the classification:
+Search all visible sources by title, or filter by a classification:
 
 ```sh
+hiq-editor sources-search --title "report" --json
 hiq-editor sources-search --title "ILCD" --classification DATA_SET_FORMATS --json
 ```
 
+Supported classifications are `PUBLICATIONS_AND_COMMUNICATIONS`, `COMPLIANCE_SYSTEMS`,
+`DATA_SET_FORMATS`, `DATABASES`, `IMAGES`, `REFERENCE_CITATION`, and
+`OTHER_SOURCE_TYPE`. Use `DATA_SET_FORMATS` to find a format source for
+`managementInformation.dataSetFormatSourceId`.
+
 The results include the source ID, title, classification, source reference
-(`first_author`) and publication type to distinguish candidates. Check all
+(`first_author`) and publication type to distinguish candidates. Classification
+is null when the source has none. Check all
 pages and select the confirmed source yourself; the command never selects an ID
 or modifies a draft. The query uses the signed-in account and preserves the
 Editor API's access decisions and errors.
