@@ -395,8 +395,8 @@ Exit codes: `0` success, `2` configuration/authentication, `3` validation,
   `status`, `location`; add `--fields` for more fields such as `reference_product`.
 - `process-show --process-ids ID1,ID2` and `draft-show --draft-ids ID1,ID2` return
   `data.results` in input order, including per-ID errors. The process exchange table
-  shows upstream names already present on the workspace exchange; a missing
-  upstream unit or location is `null`. It does not load licensed background details.
+  shows upstream names already present on the workspace exchange. It does not
+  load licensed background details.
 - `draft-show --draft-id ID --fields basicInformation.descriptionGeneral` returns
   the selected values keyed by path, with absent paths in `missing_fields`.
 - Repeat `draft-save --set section.field=value` for scalar changes. Use `--patch`

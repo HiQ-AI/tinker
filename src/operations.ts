@@ -154,7 +154,7 @@ function outputSchemas() {
   const processSummary = z.object({ process: processRow.pick({ id: true, name: true, status: true, location: true, reference_product: true }),
     counts: z.object({ cores: count, items: count }), exchanges: z.array(z.object({
       id: text, group: text, amount: z.union([z.number(), text]).nullable(), unit: nullableText, flow: nullableText,
-      upstream_name: nullableText, upstream_unit: nullableText, upstream_location: nullableText, upstream_id: nullableText,
+      upstream_name: nullableText, upstream_id: nullableText,
     })) });
   const draft = z.object({
     id: text, name: nullableText, process_id: nullableText, datasource_id: nullableText, reference_product: nullableText,
@@ -537,13 +537,13 @@ function buildOperations(api: BoundApi): CommandDef[] {
         id: string(row.id), group: string(row.group),
         amount: typeof row.val === "number" || typeof row.val === "string" ? row.val : null,
         unit: string(row.unitName) || null, flow: string(row.flowName ?? row.elementName) || null,
-        upstream_name: string(row.upElementName) || null, upstream_unit: null, upstream_location: null,
+        upstream_name: string(row.upElementName) || null,
         upstream_id: string(row.upElementId) || null,
       }));
       return {
         text: [`[${String(id)}] ${String(name)} | ${String(status ?? "-")} | ${String(location ?? "-")} | ${exchanges.length} exchanges`,
-          "Amount\tUnit\tFlow\tUpstream\tUpstream unit\tUpstream location",
-          ...exchanges.map((item) => [item.amount, item.unit, item.flow, item.upstream_name ?? item.upstream_id, item.upstream_unit, item.upstream_location]
+          "Amount\tUnit\tFlow\tUpstream",
+          ...exchanges.map((item) => [item.amount, item.unit, item.flow, item.upstream_name ?? item.upstream_id]
             .map((value) => String(value ?? "-").replace(/[\t\r\n]+/g, " ")).join("\t"))].join("\n"),
         data: { process: { id, name, status, location, reference_product }, counts: { cores: cores.length, items: items.length }, exchanges },
       };
