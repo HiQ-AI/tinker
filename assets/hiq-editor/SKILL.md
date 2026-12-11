@@ -120,8 +120,8 @@ needs no second confirmation.
 The draft box holds unfinished datasets outside the workspace. Saves are not
 validated, so a draft can be completed over many saves and submitted once.
 
-- For a confirmed person contact, use `persons-search --name NAME --json`,
-  inspect all pages and use the returned selector details to distinguish
+- For a confirmed person contact, use `persons-search --name NAME --json` or
+  `persons-search --email EMAIL --json`, inspect all pages and use the returned selector details to distinguish
   candidates. Ask the user to resolve ambiguity. The result does not establish
   who is responsible and does not modify a draft.
   The Editor uses the person ID and name for `dataSetGeneratorId` /
@@ -139,6 +139,10 @@ validated, so a draft can be completed over many saves and submitted once.
   Inspect all pages and use only the source confirmed by the user; this lookup
   does not select a candidate or modify a draft.
 
+- On `draft_import_outcome_unknown`, run the returned `draft-upr-receipt` command
+  with that request ID. It checks the original import without uploading again.
+- Use `review-history --process-id ID --json` for approval status and the recorded
+  first submission time. Use the workspace process ID, not the draft ID.
 - `drafts-list` and `draft-show` report `workspace_process_status` (the workspace
   process status ID) and `active_approval_status` (current PENDING or REVIEWING
   approval). A null field means the draft query did not supply that status.
