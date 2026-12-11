@@ -164,9 +164,11 @@ validated, so a draft can be completed over many saves and submitted once.
 ### Share a draft link
 
 - `hiq-editor drafts share DRAFT_ID --json` creates a link that expires after 72
-  hours by default. Pass `--ttl-hours N` for a different lifetime (integer, 1-720).
-  Give the intended recipient `data.url`; use `data.expiresAt` for the expiry in
-  UTC. `data.token` is the share token used to revoke this link.
+  hours by default. The Editor accepts an integer from 1 to 720 for `--ttl-hours`.
+  Give the intended recipient `data.url`; `data.expiresAt` gives the expiry in
+  UTC. `data.token` is the share token used to revoke this link. The link uses
+  `https://editor.hiqlcd.com` with the default API host. For a custom or UAT host,
+  it uses the origin (scheme, host and port) from `HIQ_EDITOR_API_URL`.
 - `hiq-editor drafts unshare SHARE_TOKEN --json` revokes that link and returns
   `data.revoked: true`. Use the share token returned by `drafts share`, not a
   draft ID or a login credential.

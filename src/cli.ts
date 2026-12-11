@@ -4,10 +4,9 @@
 import { readFileSync } from "node:fs";
 import yargs from "yargs";
 import type { ArgumentsCamelCase } from "yargs";
-import { z } from "zod";
 import { commandCatalog, errorSchema, executeCommand, type CommandResult } from "./commands.js";
 import { loadConfig } from "./config.js";
-import { createEditorTransport } from "./apiClient.js";
+import { createEditorTransport, DEFAULT_API_URL } from "./apiClient.js";
 import { createEditorOperations } from "./operations.js";
 import { registerDomainCommands, commandAlias, type CatalogCommand } from "./commandOptions.js";
 import { EditorClientError, exitCodeFor } from "./types.js";
@@ -55,25 +54,18 @@ function authenticatedTransport(config: ReturnType<typeof loadConfig>) {
   return createEditorTransport({ apiUrl: config.apiUrl, ssoUserInfoUrl: config.ssoUserInfoUrl, credential: config.credential });
 }
 
-const draftShareReceipt = z.object({
-  token: z.string().min(1),
-  url: z.url({ protocol: /^https?$/ }),
-  expiresAt: z.iso.datetime(),
-});
-
 async function shareDraft(draftId: string, ttlHours?: number): Promise<void> {
-  if (!draftId.trim()) throw new EditorClientError("validation", "draftId must not be blank.");
-  if (ttlHours !== undefined && (!Number.isInteger(ttlHours) || ttlHours < 1 || ttlHours > 720)) {
-    throw new EditorClientError("validation", "--ttl-hours must be an integer from 1 to 720.");
-  }
-  const response = await authenticatedTransport(loadConfig()).post<unknown>("/processDraft/share", { draftId: draftId.trim(), ttlHours });
-  const receipt = draftShareReceipt.safeParse(response.data);
-  if (!receipt.success) throw new EditorClientError("upstream", "The Editor did not return a valid draft share link.");
-  emitResult("drafts_share", { text: receipt.data.url, data: receipt.data });
+  const config = loadConfig();
+  const transport = authenticatedTransport(config);
+  const apiOrigin = new URL(transport.apiUrl).origin;
+  const browserOrigin = apiOrigin === new URL(DEFAULT_API_URL).origin ? "https://editor.hiqlcd.com" : apiOrigin;
+  const { data } = await transport.post<{ token: string; expiresAt: string }>("/processDraft/share", { draftId, ttlHours });
+  if (!data) throw new EditorClientError("upstream", "The Editor did not return draft share details.");
+  const url = `${browserOrigin}/share/draft/${encodeURIComponent(data.token)}`;
+  emitResult("drafts_share", { text: url, data: { token: data.token, url, expiresAt: data.expiresAt } });
 }
 
 async function unshareDraft(token: string): Promise<void> {
-  if (!token.trim()) throw new EditorClientError("validation", "The draft share token must not be blank.");
   await authenticatedTransport(loadConfig()).post<unknown>("/processDraft/unshare", { token });
   emitResult("drafts_unshare", { text: "Draft share link revoked.", data: { revoked: true } });
 }
