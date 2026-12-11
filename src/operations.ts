@@ -1607,7 +1607,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       example: { request_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
       run: async ({ request_id }) => {
         const { data } = await api.get<unknown>("/processDraft/receipt", { requestId: request_id });
-        const parsed = z.object({ draftId: text, status: text, lastSubmitTime: nullableText.optional() }).nullish().safeParse(data);
+        const parsed = z.object({ draftId: z.string(), status: z.string(), lastSubmitTime: z.string().nullish() }).nullish().safeParse(data);
         if (!parsed.success) throw new EditorClientError("upstream", "Editor returned an invalid import receipt.", "draft_receipt_contract_mismatch");
         const row = parsed.data;
         const receipt = row ? { draft_id: row.draftId, status: row.status, last_submit_time: row.lastSubmitTime ?? null } : null;
@@ -1624,7 +1624,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       example: { process_id: "1868123456789012345" },
       run: async ({ process_id }) => {
         const { data } = await api.post<unknown>("/approval/reviewHistory", { processId: process_id });
-        const parsed = z.array(z.object({ id: text, approvalStatus: nullableText, startTime: nullableText })).safeParse(data);
+        const parsed = z.array(z.object({ id: z.string(), approvalStatus: z.string().nullable(), startTime: z.string().nullable() })).safeParse(data);
         if (!parsed.success) throw new EditorClientError("upstream", "Editor returned invalid approval history.", "review_history_contract_mismatch");
         const items = parsed.data.map((row) => ({ application_id: row.id, approval_status: row.approvalStatus,
           approval_submitted_at: row.startTime }));
