@@ -243,7 +243,8 @@ Supported classifications are `PUBLICATIONS_AND_COMMUNICATIONS`, `COMPLIANCE_SYS
 `managementInformation.dataSetFormatSourceId`.
 
 The results include the source ID, title, classification, source reference
-(`first_author`) and publication type to distinguish candidates. Check all
+(`first_author`) and publication type to distinguish candidates. Classification
+is null when the source has none. Check all
 pages and select the confirmed source yourself; the command never selects an ID
 or modifies a draft. The query uses the signed-in account and preserves the
 Editor API's access decisions and errors.

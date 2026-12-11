@@ -155,7 +155,7 @@ function outputSchemas() {
       unit: nullableText, reference_flow_property_id: nullableText, synonyms: nullableText, cas: nullableText,
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
-    sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
+    sources: page(z.object({ id: text, title: text, classification: nullableText, first_author: nullableText, publication_type: nullableText })),
     persons: page(z.object({
       id: text, name: text, type: z.literal("person"), company_name: nullableText,
       address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
@@ -1376,7 +1376,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         });
         const parsed = z.object({
           data: z.array(z.object({
-            id: z.string().min(1), title: z.string(), classification: z.string(),
+            id: z.string().min(1), title: z.string(), classification: z.string().nullable().optional(),
             firstAuthor: z.string().nullable().optional(), publicationType: z.string().nullable().optional(),
           })),
           total: z.number().int().nonnegative(),
@@ -1386,12 +1386,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
         }
         return {
           items: parsed.data.data.map((row) => ({
-            id: row.id, title: row.title, classification: row.classification,
+            id: row.id, title: row.title, classification: row.classification ?? null,
             first_author: row.firstAuthor ?? null, publication_type: row.publicationType ?? null,
           })),
           total: parsed.data.total,
         };
-      }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+      }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification ?? "-")} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
     }),
     defineCommand({
       name: "persons_search",
