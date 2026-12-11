@@ -126,7 +126,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `persons-search` | Read-only person contact candidates by name with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
-| `drafts-list` | The account's drafts with version, workspace link and item counts. |
+| `drafts-list` | The account's drafts with version, workspace link, current status and item counts. |
 | `draft-show` | One draft's metadata and snapshot, or the snapshot written to `out_file`. |
 | `draft-upr-check` | Read-only XLSX sheet, account and datasource check. |
 | `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |

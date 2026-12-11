@@ -139,6 +139,10 @@ validated, so a draft can be completed over many saves and submitted once.
   Inspect all pages and use only the source confirmed by the user; this lookup
   does not select a candidate or modify a draft.
 
+- `drafts-list` and `draft-show` report `workspace_process_status` (the workspace
+  process status ID) and `active_approval_status` (current PENDING or REVIEWING
+  approval). A null field means the draft query did not supply that status.
+  `last_submit_time` is submission to the workspace, not submission for approval.
 - `draft-show` returns four sections in the Editor's own field names:
   `basicInformation`, `modelingAndValidation`, `managementInformation` and
   `uprProcessData` (cores with their `processDataList` items).
