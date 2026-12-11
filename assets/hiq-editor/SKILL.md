@@ -1,6 +1,6 @@
 ---
 name: hiq-editor
-description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI or its stdio MCP tools - write a JSON process document (or bring an openLCA JSON-LD Process), validate it, create a draft-box draft, fix and submit it to the workspace, trial-calculate it and, with explicit authorization, submit it for review.
+description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI or its stdio MCP tools - write a JSON process document (or bring an openLCA JSON-LD Process), validate it, create a draft-box draft, fix and submit it to the workspace, trial-calculate it and, with explicit authorization, submit it for review. Use the CLI to create or revoke an expiring draft share link.
 ---
 
 # HiQ Editor expert
@@ -24,7 +24,7 @@ Editor decides account, datasource and process access.
 Before a write, know the account and the target datasource. Ask the user when
 either is ambiguous.
 
-## How every command works
+## How domain commands work
 
 - `hiq-editor list --json` lists the commands. `hiq-editor describe COMMAND --json`
   gives its `inputSchema`, `outputSchema`, `errorSchema` and a minimal `example`.
@@ -160,6 +160,19 @@ validated, so a draft can be completed over many saves and submitted once.
   last-change time, not these two submitted request values.
 - `draft-submit` creates the workspace process on first submission and updates
   it afterwards. `draft-delete` removes the draft only; its process stays.
+
+### Share a draft link
+
+- `hiq-editor drafts share DRAFT_ID --json` creates a link that expires after 72
+  hours by default. Pass `--ttl-hours N` for a different lifetime (integer, 1-720).
+  Give the intended recipient `data.url`; use `data.expiresAt` for the expiry in
+  UTC. `data.token` is the share token used to revoke this link.
+- `hiq-editor drafts unshare SHARE_TOKEN --json` revokes that link and returns
+  `data.revoked: true`. Use the share token returned by `drafts share`, not a
+  draft ID or a login credential.
+
+Both commands use the signed-in Editor account and are CLI-only. Run
+`hiq-editor drafts --help` to see them. Sharing does not submit the draft.
 
 ### Complete a draft's flow
 
