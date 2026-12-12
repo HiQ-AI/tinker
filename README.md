@@ -99,6 +99,7 @@ hiq-editor describe draft-create --json
 hiq-editor datasources-list --fields id,name --json
 hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
 hiq-editor process-show --process-ids <id1>,<id2> --json
+hiq-editor flow-properties-list --flow-id "$FLOW_ID" --json
 hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
 hiq-editor data-items-search --keyword 电力 --page-size 20 --json
 hiq-editor product-categories-search --keyword 4912 --json
@@ -121,6 +122,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
 | `process-show` | Exchange table for one or more workspace processes; `--full` returns the raw process sections. |
 | `dictionary-search` | Query a dictionary code such as `technical_level`, `location`, or an industry classification. |
+| `flow-properties-list` | Read properties by flow ID with BASIC_FLOW view permission. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
 | `sources-search` | Read-only source candidates by title, optionally filtered by classification. |
@@ -444,7 +446,7 @@ API guarantees:
   `hiq-editor call` / `hiq-editor list --schema --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
-Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
+Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `flowPropertiesList`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
 `processUpdate`, `processItemUpdate`, `processTrialCalculate`, `processSubmitReview`,
 `draftsList`, `draftShow`, `draftCreate`, `draftSave`, `draftSubmit`, `draftDelete`, plus `identity()`. Each takes the
 command's input object.
