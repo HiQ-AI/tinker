@@ -123,6 +123,7 @@ export interface EditorClient {
   draftUprImport(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprReceipt(input: { request_id: string }, options?: RequestOptions): Promise<CommandResult>;
   reviewHistory(input: { process_id: string }, options?: RequestOptions): Promise<CommandResult>;
+  reviewStatus(input: { application_id: string }, options?: RequestOptions): Promise<CommandResult>;
   draftCreate(input: DraftCreateInput, options?: RequestOptions): Promise<CommandResult>;
   draftSave(input: { draft_id: string; snapshot_version?: number } & ({ patch: DraftPatch } | { set: string[] }) & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftSubmit(input: { draft_id: string; snapshot_version?: number } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
@@ -176,6 +177,7 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     draftUprImport: (input, o) => run("draft_upr_import", input, o),
     draftUprReceipt: (input, o) => run("draft_upr_receipt", input, o),
     reviewHistory: (input, o) => run("review_history", input, o),
+    reviewStatus: (input, o) => run("review_status", input, o),
     draftCreate: (input, o) => run("draft_create", input, o),
     draftSave: (input, o) => run("draft_save", input, o),
     draftSubmit: (input, o) => run("draft_submit", input, o),
