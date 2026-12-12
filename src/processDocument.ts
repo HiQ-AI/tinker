@@ -88,7 +88,7 @@ export const modelingSchema = z.object({
   completeness: z.enum(COMPLETENESS).optional().describe("产品模型完整性"),
 }).strict();
 
-export const sourceIdSchema = z.string().trim().regex(/^[a-zA-Z0-9_-]+$/);
+export const sourceIdSchema = z.string().trim().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, "Expected a source UUID");
 
 export const exchangeSchema = z.object({
   data_item: z.string().trim().min(1, "Required: non-empty text").max(255).regex(/^[^\r\n\0]*$/u, "Single line")
@@ -98,10 +98,10 @@ export const exchangeSchema = z.object({
   unit: text("单位名称：必须是编辑器单位表里的名称，例如 kg、t、kWh、m3"),
   uncertainty: z.number().nonnegative().optional().describe("基础不确定性"),
   description: optionalText("描述：计算说明"),
-  source_id: z.string().trim().min(1).refine((value) => {
+  source_id: z.string().refine((value) => {
     const ids = value.split(",").map((id) => id.trim()).filter(Boolean);
-    return ids.length > 0 && ids.every((id) => sourceIdSchema.safeParse(id).success);
-  }, "Expected comma-separated source IDs").optional().describe("引用来源 ID（source-search）；每条交换行均应填写，来源须上传原件"),
+    return ids.every((id) => sourceIdSchema.safeParse(id).success);
+  }, "Expected comma-separated source UUIDs").optional().describe("引用来源 UUID（source-search，多个用英文逗号分隔）；每条交换行均应填写，来源须上传原件"),
   yield: z.number().finite().optional().describe("产量"),
   elementary_flow_id: optionalText("基本流ID（编辑器流 ID）"),
   background_id: optionalText("背景数据唯一ID（编辑器数据集 ID）"),

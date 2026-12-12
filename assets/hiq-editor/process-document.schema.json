@@ -437,9 +437,8 @@
             "minLength": 1
           },
           "source_id": {
-            "description": "引用来源 ID（source-search）；每条交换行均应填写，来源须上传原件",
-            "type": "string",
-            "minLength": 1
+            "description": "引用来源 UUID（source-search，多个用英文逗号分隔）；每条交换行均应填写，来源须上传原件",
+            "type": "string"
           },
           "yield": {
             "description": "产量",

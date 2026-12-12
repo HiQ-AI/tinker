@@ -944,7 +944,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         if (Number(draft.val) !== input.value) differences.push(`value reads back as '${String(draft.val ?? "")}'`);
         if (string(draft.unitName) !== input.unit || !string(draft.unitId)) differences.push(`unit reads back as '${string(draft.unitName)}'`);
         if (!string(draft.categoryId)) differences.push("category was not recognized");
-        if (input.source_id !== undefined && string(draft.sourceId) !== input.source_id) differences.push(`source_id reads back as '${string(draft.sourceId)}'`);
+        if (input.source_id !== undefined && (draft.sourceId ?? "") !== input.source_id) differences.push(`source_id reads back as '${draft.sourceId ?? ""}'`);
       }
       return {
         index,
@@ -959,7 +959,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
           value: draft.val ?? null,
           unit: string(draft.unitName) || null,
           category_id: string(draft.categoryId) || null,
-          source_id: string(draft.sourceId) || null,
+          source_id: typeof draft.sourceId === "string" ? draft.sourceId : null,
         } : null,
         matches: differences.length === 0,
         differences,
@@ -1627,7 +1627,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       schema: { source_id: sourceIdSchema },
       output: out.sourceShow,
       readOnly: true,
-      example: { source_id: "source-id" },
+      example: { source_id: "00000000-0000-4000-8000-000000000001" },
       run: async (input) => {
         const response = await api.post<unknown>(`/basicInfo/source/manage/detail/${encodeURIComponent(input.source_id)}`, {});
         if (response.data == null) throw new EditorClientError("validation", `Source '${input.source_id}' was not found.`, "source_not_found");
@@ -1646,7 +1646,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       },
       output: out.sourceAttach,
       readOnly: false,
-      example: { source_id: "source-id", file: "/path/evidence.pdf", validate_only: true },
+      example: { source_id: "00000000-0000-4000-8000-000000000001", file: "/path/evidence.pdf", validate_only: true },
       run: async (input) => {
         const bytes = await readBytes(input.file);
         if (input.validate_only) return { text: "File read; no attachment was uploaded.", data: { written: false } };

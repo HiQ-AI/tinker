@@ -161,7 +161,7 @@ validated, so a draft can be completed over many saves and submitted once.
   If missing, use `source-create --title TITLE --classification CLASS --first-author REF --publication-type TYPE`.
   Upload with `source-attach --source-id ID --file ABS_PATH`; use `--confirm` for each authorized write.
   Verify `source-show --source-id ID --json` returns the intended `data.source.attachment`.
-  Set `source_id` on every exchange (multiple IDs separated by commas); `description` alone is insufficient.
+  Set `source_id` on every exchange (multiple UUIDs separated by commas); `description` alone is insufficient.
   Inspect `data.readback.rows` and `data.readback.source_infos` before using the draft.
   Resolve blocking trial messages and inspect `check_warning` even on validation or reuse.
 - Search visible sources by title with `sources-search --title TITLE --json`.

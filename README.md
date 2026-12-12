@@ -248,7 +248,7 @@ hiq-editor source-attach --source-id ID --file /absolute/path/report.pdf --confi
 hiq-editor source-show --source-id ID --json
 ```
 
-Set `source_id` on every exchange (comma-separated for multiple IDs).
+Set `source_id` on every exchange (comma-separated for multiple UUIDs).
 `description` alone is not a citation. Check `data.readback.all_match`:
 `rows` compares each saved `sourceId`, and `source_infos` compares the
 unique references with the process `sourceInfos`.
