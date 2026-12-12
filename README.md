@@ -6,7 +6,7 @@ JSON-LD Process) and land in the Editor draft box. Every command publishes its
 input and output JSON Schema. Its physical Skill guides the Editor operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
 its transport. An optional stdio MCP adapter exposes the stable domain commands
-except `person-create` to third-party MCP hosts.
+except `person-create`, `source-create` and `source-attach` to third-party MCP hosts.
 
 ## Architecture
 
@@ -125,7 +125,9 @@ hiq-editor process-submit-review --process-id <id> --json
 | `flow-properties-list` | Read properties by flow ID with BASIC_FLOW view permission. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
-| `sources-search` | Read-only source candidates by title, optionally filtered by classification. |
+| `source-create` / `source-attach` | Create a source or upload local evidence after confirmation. |
+| `source-show` | Inspect source and attachment. |
+| `source-search` / `sources-search` | Read-only source candidates by title, optionally filtered by classification. |
 | `persons-search` | Read-only person contact candidates by name or exact email with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
@@ -141,7 +143,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `draft-delete` | Delete one draft and confirm it is gone. |
 | `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
 | `process-item-update` | Patch an item's value or description under the server lock and read back. |
-| `process-trial-calculate` | Check, calculate and poll until the process reads as calculated. |
+| `process-trial-calculate` | Check even for validation and reuse. Blocking messages stop calculation; warnings appear in `check_warning`. |
 | `market-options` | List enabled plans, or locations with `--plan-id ID`. |
 | `market-expand` | Preview a plan for selected locations and source system model; `--confirm` saves and calculates successful targets. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
@@ -235,6 +237,21 @@ For owners, `ownerContactId` and `ownerContactName` are JSON array strings in
 matching order, for example `"[\"id1\",\"id2\"]"` and
 `"[\"name1\",\"name2\"]"`. Searching neither selects a candidate nor modifies a
 draft; a result does not establish who is responsible for a dataset.
+
+Download the original evidence locally. Search first, create only if missing,
+then upload the original and verify `data.source.attachment`:
+
+```sh
+hiq-editor source-search --title Report --json
+hiq-editor source-create --title Report --classification REFERENCE_CITATION --first-author Publisher --publication-type MONOGRAPH --confirm --json
+hiq-editor source-attach --source-id ID --file /absolute/path/report.pdf --confirm --json
+hiq-editor source-show --source-id ID --json
+```
+
+Set `source_id` on every exchange (comma-separated for multiple IDs).
+`description` alone is not a citation. Check `data.readback.all_match`:
+`rows` compares each saved `sourceId`, and `source_infos` compares the
+unique references with the process `sourceInfos`.
 
 Search all visible sources by title, or filter by a classification:
 
@@ -454,7 +471,7 @@ command's input object.
 ## MCP adapter
 
 `hiq-editor-mcp` is an optional local adapter. Its tools use the same command
-schemas and local implementations as the CLI, except that `person_create` is
+schemas and local implementations as the CLI, except that `person_create`, `source_create` and `source_attach` are
 not exposed or callable through MCP. It does not connect to the remote
 `/mcp/editor` endpoint and cannot expose arbitrary server tools.
 
