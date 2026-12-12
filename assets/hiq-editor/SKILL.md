@@ -57,6 +57,8 @@ Check `preflight.status` even when `--validate-only` exits 0. Use `process-show 
 when raw sections are necessary. The exchange summary does not look up licensed
 background details. `describe drafts share` shows the share link command.
 
+**Flow units** — Run `hiq-editor flow-properties-list --flow-id "$FLOW_ID" --json` with the flow `id` from `flows-search` (requires BASIC_FLOW view). On the `is_reference: true` item use `associated_unit_group_id` for `flows-search --unit-group-id`. If null, the group is unknown; `unit_group_id` belongs to the property itself.
+
 **Lists** — `datasources-list`, `processes-list`, `flows-search`, `data-items-search`,
 `product-categories-search`, `sources-search`, `persons-search`, `drafts-list`. Each returns `data.items`,
 `data.total` and `data.next_cursor`. Pass `--cursor` for the next page or
