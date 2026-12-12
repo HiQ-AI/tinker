@@ -1,3 +1,19 @@
+/**
+ * Runtime config. Read at a command's execution boundary from the environment the host
+ * (Cortex Desktop / an automation runner) supplies to the CLI.
+ *
+ *   HIQ_EDITOR_API_URL     — Editor native API through APISIX
+ *                            (default https://x.hiqlcd.com/api/dataset).
+ *   HIQ_EDITOR_TOKEN       — the caller's SSO token (raw SSO accessToken or a
+ *                            Cortex desktop JWT wrapping one). The transport
+ *                            unwraps its sso_token claim and sends the result
+ *                            as a Bearer token without cookies; the
+ *                            server resolves the user/tenant. Like jimu-lca's
+ *                            memberKey, it is provided by the host env.
+ *   HIQ_EDITOR_API_KEY     — a personal HiQ API key, sent as the Bearer
+ *                            credential; exclusive with token.
+ */
+
 const DEFAULT_API_URL = "https://x.hiqlcd.com/api/dataset";
 const DEFAULT_SSO_USER_INFO_URL = "https://x.hiqlcd.com/api/sso/user/info/current";
 
@@ -14,7 +30,7 @@ export interface Config {
   credential?: { kind: "access-token" | "api-key"; value: string; source: "env" | "login" };
 }
 
-import { readStoredToken } from "./login.js";
+import { readStoredCredential } from "./login.js";
 import { EditorClientError } from "./types.js";
 
 function credentialFromEnvironment(): Config["credential"] {
@@ -28,8 +44,8 @@ function credentialFromEnvironment(): Config["credential"] {
   if (process.env.HIQ_EDITOR_TOKEN !== undefined || process.env.HIQ_EDITOR_API_KEY !== undefined) {
     throw new EditorClientError("config", "The explicitly supplied Editor credential is blank; stored login was not used.");
   }
-  const stored = readStoredToken();
-  return stored ? { kind: "access-token", value: stored, source: "login" } : undefined;
+  const stored = readStoredCredential();
+  return stored && { ...stored, source: "login" };
 }
 
 /** Metadata/help/installation do not open a user's credential file. */

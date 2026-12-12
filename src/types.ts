@@ -11,6 +11,7 @@ export class EditorClientError extends Error {
     public readonly code?: string,
     /** Known operation facts retained when a write's response/readback is incomplete. */
     public readonly data?: Record<string, unknown>,
+    public readonly httpStatus?: number,
   ) {
     super(message);
     this.name = "EditorClientError";

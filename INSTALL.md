@@ -34,19 +34,19 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-Once `1.0.13` is released, use its archive and matching platform receipt below, or pass
-`--version 1.0.13` to the shell installer (`-Version 1.0.13` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/checksums.txt)
+Once `1.0.23` is released, use its archive and matching platform receipt below, or pass
+`--version 1.0.23` to the shell installer (`-Version 1.0.23` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
 its SHA-256 and byte length before extracting.
 
 | Platform | Complete archive | Release receipt |
 | --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.13/hiq-editor-win32-x64.manifest.json) |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.23/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
@@ -113,9 +113,7 @@ The native package needs no system Node/Bun/npm, Java, Chromium or internal
 model credential. It contains no Editor backend, SSO server, customer database,
 credential or user file.
 
-`draft-create` encodes the validated document with ExcelJS 4.4.0's ordinary
-Workbook through its official bare entry. Unused streaming readers/writers and their `unzipper`, `binary` and
-`buffers` dependencies are excluded from the actual native compilation graph. Native
+`draft-upr-check` reads the workbook with `read-excel-file`. Native
 notice assembly follows the exact compiler inputs and fails if any compiled
 dependency lacks its notice; release/CDN checks also require a complete receipt.
 A complete resource inventory alone is not proof of redistribution permission.
@@ -124,7 +122,7 @@ After component verification, use `hiq-editor login` and `hiq-editor doctor`.
 Business calls still require the external SSO and native Editor API plus
 existing account/organization/data permissions. The login yields a full SSO
 login; `scope=editor` is purpose disclosure, not technical token confinement.
-The server must return an authoritative `data.processId` for import readback;
+The server returns `data.metadata.id` for draft import readback;
 a missing ID or unsupported datasource response causes an explicit upstream
 contract error. End-to-end SSO/API-key authentication, account/organization ACLs
 and business integration remain unverified. Installation and MCP enumeration

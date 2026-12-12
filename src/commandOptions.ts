@@ -29,8 +29,7 @@ export interface PropSpec {
   json: boolean;
 }
 
-/** Keep subcommand help compact; describe prints the full schema. */
-function firstSentence(desc: string | undefined, max = 120): string {
+export function firstSentence(desc: string | undefined, max = 120): string {
   if (!desc) return "";
   const m = /^(.{1,120}?[.。](?:\s|$))/.exec(desc);
   const s = (m ? m[1] : desc).trim();
@@ -60,7 +59,7 @@ export function schemaToOptions(schema: unknown): PropSpec[] {
     } else if (type === "array" && (p?.items as Record<string, unknown> | undefined)?.type === "string") {
       opt.type = "array";
       opt.string = true;
-      opt.coerce = (values: string[]) => values.flatMap((value) => value.split(",")).map((value) => value.trim()).filter(Boolean);
+      if (prop !== "set") opt.coerce = (values: string[]) => values.flatMap((value) => value.split(",")).map((value) => value.trim()).filter(Boolean);
     } else if (type === "object" || type === "array" || (!type && (p?.anyOf || p?.oneOf))) {
       opt.type = "string";
       json = true;

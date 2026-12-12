@@ -11,6 +11,8 @@ permissions:
 jobs:
   binaries:
     runs-on: hiq-linux-x64
+    permissions:
+      contents: write
     outputs:
       prerelease: ${{ steps.metadata.outputs.prerelease }}
     steps:
@@ -45,47 +47,29 @@ jobs:
       - run: sha256sum -c checksums.txt
         working-directory: dist-bin
       - run: node scripts/native-smoke.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-bin
-          path: dist-bin
-          if-no-files-found: error
-
-  release:
-    if: github.event_name == 'push'
-    needs: binaries
-    permissions:
-      contents: write
-    runs-on: hiq-linux-x64
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.DOWNLOAD_AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.DOWNLOAD_AWS_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: us-east-1
-      DOWNLOAD_S3_BUCKET: ${{ secrets.DOWNLOAD_S3_BUCKET }}
-      DOWNLOAD_CF_DIST_ID: ${{ secrets.DOWNLOAD_CF_DIST_ID }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist-bin
-          path: dist-bin
       - uses: softprops/action-gh-release@v2
+        if: github.event_name == 'push'
         with:
           name: ${{ github.ref_name }}
           body: 系统更新：稳定性与体验优化。
           files: dist-bin/*
           fail_on_unmatched_files: true
-          prerelease: ${{ needs.binaries.outputs.prerelease == 'true' }}
-          make_latest: ${{ needs.binaries.outputs.prerelease == 'true' && 'false' || 'true' }}
+          prerelease: ${{ steps.metadata.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.metadata.outputs.prerelease == 'true' && 'false' || 'true' }}
       - run: scripts/ensure-runner-tools.sh
-        if: needs.binaries.outputs.prerelease == 'false'
+        if: steps.metadata.outputs.prerelease == 'false'
       - name: Mirror to download.hiq.earth
-        if: needs.binaries.outputs.prerelease == 'false'
+        if: steps.metadata.outputs.prerelease == 'false'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DOWNLOAD_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DOWNLOAD_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          DOWNLOAD_S3_BUCKET: ${{ secrets.DOWNLOAD_S3_BUCKET }}
+          DOWNLOAD_CF_DIST_ID: ${{ secrets.DOWNLOAD_CF_DIST_ID }}
         run: ./scripts/mirror-to-cdn.sh "$GITHUB_REF_NAME" --artifacts dist-bin
 
   verify-install:
-    needs: [binaries, release]
+    needs: binaries
     if: needs.binaries.outputs.prerelease == 'false'
     runs-on: hiq-linux-x64
     steps:

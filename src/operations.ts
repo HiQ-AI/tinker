@@ -8,19 +8,28 @@
  * readOnly flags) needs no transport.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import readXlsxFile from "read-excel-file/node";
 import { z } from "zod";
 import type { EditorTransport, NativeEnvelope, QueryParams, RequestOptions } from "./apiClient.js";
 import { ensureDataItems } from "./dataItems.js";
 import { readBytes, requireAbsolute } from "./files.js";
 import { EditorClientError } from "./types.js";
 import { isOlcaProcess, mapOlcaProcess } from "./olcaProcess.js";
+import { scalarPatch, snapshotChanges, snapshotField } from "./snapshot.js";
 import { issuesFromZod, processDocumentSchema, processName as documentProcessName, requiredMessage, validateProcessDocument,
   type DocumentIssue, type ProcessDocument } from "./processDocument.js";
 
 const MIDDLE_FLOW_CATEGORY_UUID = "f4d1d8ab-e974-46a3-aa49-387029c473b";
+
+const sourceClassification = z.enum([
+  "PUBLICATIONS_AND_COMMUNICATIONS", "COMPLIANCE_SYSTEMS", "DATA_SET_FORMATS", "DATABASES",
+  "IMAGES", "REFERENCE_CITATION", "OTHER_SOURCE_TYPE",
+]);
+export type SourceClassification = z.infer<typeof sourceClassification>;
 
 type JsonObject = Record<string, unknown>;
 
@@ -32,6 +41,32 @@ interface ReferenceProduct {
 export interface CommandResult {
   text: string;
   data: JsonObject;
+}
+
+async function batchRead(ids: string[], read: (id: string) => Promise<CommandResult>): Promise<CommandResult> {
+  const results: (CommandResult | { id: string; error: JsonObject })[] = [];
+  let index = 0;
+  await Promise.all(Array.from({ length: Math.min(4, ids.length) }, async () => {
+    while (index < ids.length) {
+      const position = index++;
+      const id = ids[position]!;
+      try { results[position] = await read(id); }
+      catch (error) {
+        if (!(error instanceof EditorClientError) || error.kind === "config" || error.kind === "transport" || error.httpStatus === 401) throw error;
+        results[position] = { id, error: { kind: error.kind, code: error.code ?? null, message: error.message } };
+      }
+    }
+  }));
+  return {
+    text: results.map((result) => "error" in result ? `[${result.id}] ${String(result.error.message)}` : result.text).join("\n\n"),
+    data: { results: results.map((result) => "error" in result ? result : result.data) },
+  };
+}
+
+function checkReadIds(id: string | undefined, ids: string[] | undefined, flag: string): void {
+  if (id ? ids !== undefined : !ids?.length) {
+    throw new EditorClientError("validation", `Use --${flag}-id or --${flag}-ids.`, "invalid_arguments");
+  }
 }
 
 export interface CommandDef {
@@ -84,6 +119,7 @@ function string(value: unknown): string {
 }
 
 function integer(value: unknown): number | undefined {
+  if (value == null) return undefined;
   const result = Number(value);
   return Number.isSafeInteger(result) ? result : undefined;
 }
@@ -115,15 +151,26 @@ function outputSchemas() {
     process: processRow, base_info: anyObject, management_info: z.unknown(), cores: z.array(anyObject),
     items: z.array(anyObject), counts: z.object({ cores: count, items: count }), calculated: z.boolean(), submitted: z.boolean(),
   });
+  const processSummary = z.object({ process: processRow.pick({ id: true, name: true, status: true, location: true, reference_product: true }),
+    counts: z.object({ cores: count, items: count }), exchanges: z.array(z.object({
+      id: text, group: text, amount: z.union([z.number(), text]).nullable(), unit: nullableText, flow: nullableText,
+      upstream_name: nullableText, upstream_id: nullableText,
+    })) });
   const draft = z.object({
     id: text, name: nullableText, process_id: nullableText, datasource_id: nullableText, reference_product: nullableText,
     location_id: nullableText, system_model: nullableText, editor_id: nullableText, editor: nullableText,
     snapshot_version: count.nullable(), last_operation: nullableText, saved_at: z.unknown(),
     submitted_snapshot_version: count.nullable(), last_submit_time: z.unknown(),
+    workspace_process_status: nullableText.describe("Workspace process status ID from the draft query; null when unavailable"),
+    active_approval_status: nullableText.describe("Current PENDING or REVIEWING approval from the draft query; null when absent or unavailable"),
     can_submit_to_workspace: z.boolean().nullable(), submit_blocked_reason: nullableText,
     counts: z.object({ cores: count, items: count, items_without_data_item: count }),
   });
   const issue = z.object({ pointer: text, code: text.optional(), message: text, allowed: z.array(text).optional() });
+  const preflight = z.object({ status: z.enum(["ready", "blocked", "unavailable"]), issues: z.array(issue.extend({ next: text.optional() })), error: text.optional() });
+  const draftChange = z.object({ path: text, before: z.unknown().optional(), after: z.unknown().optional() });
+  const readBatch = (item: z.ZodType) => z.object({ results: z.array(z.union([item, z.object({ id: text, error: anyObject })])) });
+  const draftShow = z.object({ draft, out_file: text.optional(), data: anyObject.nullable().optional(), missing_fields: z.array(text).optional() });
   const conversion = {
     source_format: z.enum(["hiq-editor process document", "olca-schema Process"]),
     unmapped: z.array(issue).optional().describe("olca-schema fields that have no Editor counterpart"),
@@ -138,13 +185,15 @@ function outputSchemas() {
       { account: z.object({ user_id: text, user_name: text, tenant_id: text }) }),
     processes: page(processRow, { datasource }),
     processShow,
+    processRead: z.union([processSummary, processShow, readBatch(z.union([processSummary, processShow]))]),
     dataItems: page(z.object({ id: text.describe("Data item ID, not a flow or process ID"), name: text })),
     flows: page(z.object({
       id: text, name: text, type: text, category_id: nullableText, category: nullableText, unit_id: nullableText,
       unit: nullableText, reference_flow_property_id: nullableText, synonyms: nullableText, cas: nullableText,
     })),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
-    sources: page(z.object({ id: text, title: text, classification: text, first_author: nullableText, publication_type: nullableText })),
+    dictionary: page(z.object({ id: text, code: nullableText, name: text, status: z.union([z.number(), text]).nullable() }), { menu: text }),
+    sources: page(z.object({ id: text, title: text, classification: nullableText, first_author: nullableText, publication_type: nullableText })),
     persons: page(z.object({
       id: text, name: text, type: z.literal("person"), company_name: nullableText,
       address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
@@ -163,14 +212,23 @@ function outputSchemas() {
     ),
     trialCalculate: written(
       { process_id: text, process_name: text, calculated: z.boolean(), items: count },
-      { process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional() },
+      { process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional(), check_warning: text.optional() },
     ),
     submitReview: written(
       { process_id: text, process_name: text, calculated: z.boolean(), submitted: z.boolean() },
       { process_id: text, process_name: text.optional(), submitted: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional() },
     ),
     draftsList: page(draft, { datasource: datasource.optional() }),
-    draftShow: z.object({ draft, out_file: text.optional(), data: anyObject.nullable().optional() }),
+    draftShow: z.union([draftShow, readBatch(draftShow)]),
+    uprCheck: z.object({ account: z.object({ user_id: text, user_name: text, tenant_id: text }), datasource,
+      sheets: z.array(text), basic_information: text, modeling_and_validation: nullableText, processes: z.array(text), unchecked: z.array(text) }),
+    uprImport: z.object({ request_id: text, draft_id: text, draft, data: anyObject }),
+    uprReceipt: z.object({ request_id: text, receipt: z.object({
+      draft_id: text, status: text, last_submit_time: nullableText,
+    }).nullable() }),
+    reviewHistory: z.object({ items: z.array(z.object({
+      application_id: text, approval_status: nullableText, approval_submitted_at: nullableText,
+    })) }),
     draftCreate: written(
       {
         ...conversion, process_name: text, datasource_id: nullableText, reference_flow_id: nullableText,
@@ -193,11 +251,11 @@ function outputSchemas() {
       },
     ),
     draftSave: written(
-      { draft_id: text, snapshot_version: count, next_snapshot_version: count, sections: z.array(text), data: anyObject.describe("The snapshot as it would be saved") },
-      { draft, draft_id: text, snapshot_version: count.nullable(), saved_sections: z.array(text) },
+      { draft_id: text, snapshot_version: count, next_snapshot_version: count, sections: z.array(text), changes: z.array(draftChange), data: anyObject },
+      { draft, draft_id: text, snapshot_version: count.nullable(), saved_sections: z.array(text), changes: z.array(draftChange), preflight },
     ),
     draftSubmit: written(
-      { draft_id: text, snapshot_version: count, process_id: nullableText.describe("Workspace process the submit would update; null creates one") },
+      { draft_id: text, snapshot_version: count, process_id: nullableText.describe("Workspace process the submit would update; null creates one"), preflight },
       {
         draft, draft_id: text, process_id: text, process_created: z.boolean(), snapshot_version: count.nullable(),
         submitted_snapshot_version: count.nullable(),
@@ -366,7 +424,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       dataAttribution: datasource.id,
       pageNo: input.page,
       pageSize: input.page_size,
-      ...(input.keyword ? { queryKeyWord: input.keyword, processName: input.keyword } : {}),
+      ...(input.keyword ? { queryKeyWord: input.keyword } : {}),
       ...(input.process_id ? { processId: input.process_id, uuid: input.process_id } : {}),
       scene: 0,
     });
@@ -397,13 +455,34 @@ function buildOperations(api: BoundApi): CommandDef[] {
     };
   }
 
-  async function listProcesses(input: Omit<ProcessListInput, "page"> & ListInput): Promise<CommandResult> {
+  async function listProcesses(input: Omit<ProcessListInput, "page"> & ListInput & { keywords?: string[] }): Promise<CommandResult> {
     const datasource = await resolveDatasource(input.datasource);
-    return paged(input, out.processes, async (page, size) => {
-      const result = await processRows({ ...input, datasource: datasource.id, page, page_size: size });
+    const keywords = [...new Set([...(input.keyword ? [input.keyword] : []), ...(input.keywords ?? [])])];
+    const fetch = (keyword: string | undefined, page: number, size: number) =>
+      processRows({ ...input, keyword, datasource: datasource.id, page, page_size: size });
+    let matches: JsonObject[] | undefined;
+    if (keywords.length > 1) {
+      const byId = new Map<string, JsonObject>();
+      for (const keyword of keywords) {
+        for (let page = 1; ; page++) {
+          const result = await fetch(keyword, page, 100);
+          for (const row of result.rows) byId.set(string(row.id), row);
+          if (page * result.pageSize >= result.total || !result.rows.length) break;
+        }
+      }
+      matches = [...byId.values()];
+    }
+    const result = await paged(input, out.processes, async (page, size) => {
+      const result = matches ? { rows: matches.slice((page - 1) * size, page * size), total: matches.length }
+        : await fetch(keywords[0], page, size);
       return { items: result.rows.map(normalizeProcess).filter((row) => row.id && row.name), total: result.total };
-    }, (row) => `[${String(row.id)}] ${String(row.name)} | ${String(row.status ?? "-")} | calculated=${String(row.calculated)}`,
+    }, (row) => `[${String(row.id)}] ${String(row.name)} | ${String(row.status ?? "-")} | ${String(row.location ?? "-")}`,
     { datasource: { id: datasource.id, name: datasource.name } });
+    if (!input.fields) {
+      result.data.items = array(result.data.items).map(({ id, name, status, location }) => ({ id, name, status, location }));
+    }
+    if (input.all && array(result.data.items).length === 0) result.text = "Nothing matched.";
+    return result;
   }
 
   async function processSection(processId: string, isShow: string): Promise<unknown> {
@@ -416,30 +495,59 @@ function buildOperations(api: BoundApi): CommandDef[] {
     return data?.[isShow];
   }
 
-  async function showProcess(processId: string): Promise<CommandResult> {
-    const [baseInfo, managerInfo, processData] = await Promise.all([
-      processSection(processId, "baseInfo"),
-      processSection(processId, "managerInfo"),
-      processSection(processId, "processData"),
-    ]);
+  async function processCards(core: string): Promise<JsonObject[]> {
+    const response = await api.post<unknown>("/process/getProcessDataCardsByCore", { core, scene: 0, page: 1, size: 500 });
+    return (await Promise.all(Object.entries(object(response.data) ?? {}).map(async ([group, page]) => {
+      const card = object(page);
+      const rows = array(card?.records ?? card?.list ?? card?.data);
+      const total = integer(card?.total) ?? rows.length;
+      const size = integer(card?.size) ?? rows.length;
+      for (let current = 2; size > 0 && (current - 1) * size < total; current++) {
+        const { data } = await api.post<unknown>("/process/getProcessDataAndFlowsByCore2", { core, scene: 0, groupKey: group, page: current, size });
+        const next = array(object(data)?.records);
+        if (!next.length) throw new EditorClientError("upstream", `Exchange page ${current} is missing for ${core}/${group}.`, "process_card_page_missing");
+        rows.push(...next);
+      }
+      return rows.map((row) => ({ ...row, group }));
+    }))).flat();
+  }
+
+  async function showProcess(processId: string, full = true): Promise<CommandResult> {
+    let baseInfo: unknown;
+    try { baseInfo = await processSection(processId, "baseInfo"); }
+    catch (error) {
+      if (error instanceof EditorClientError && (error.httpStatus === 403 || error.code === "403" || error.code === "80003")) {
+        throw new EditorClientError("validation", `Permission denied for process '${processId}'.`, "process_forbidden");
+      }
+      throw error;
+    }
     const base = object(baseInfo);
     if (!base || !string(base.id)) {
-      throw new EditorClientError("validation", `Process '${processId}' was not found or is not visible.`);
+      throw new EditorClientError("validation", `Process '${processId}' was not found or is not visible.`, "process_not_found_or_not_visible");
     }
+    const [managerInfo, processData] = await Promise.all([
+      full ? processSection(processId, "managerInfo") : null,
+      processSection(processId, "processData"),
+    ]);
     const cores = array(processData);
-    const cardResponses = await Promise.all(cores.map((core) => api.post<unknown>(
-      "/process/getProcessDataCardsByCore",
-      { core: string(core.id), scene: 0, page: 1, size: 500 },
-    )));
-    const items = cardResponses.flatMap((response) => {
-      const groups = object(response.data);
-      if (!groups) return [];
-      return Object.entries(groups).flatMap(([group, page]) => {
-        const pageObject = object(page);
-        const records = array(pageObject?.records ?? pageObject?.list ?? pageObject?.data);
-        return records.map((row) => ({ ...row, group }));
-      });
-    });
+    const items = (await Promise.all(cores.map((core) => processCards(string(core.id))))).flat();
+    if (!full) {
+      const { id, name, status, location, reference_product } = normalizeProcess(base);
+      const exchanges = items.map((row) => ({
+        id: string(row.id), group: string(row.group),
+        amount: typeof row.val === "number" || typeof row.val === "string" ? row.val : null,
+        unit: string(row.unitName) || null, flow: string(row.flowName ?? row.elementName) || null,
+        upstream_name: string(row.upElementName) || null,
+        upstream_id: string(row.upElementId) || null,
+      }));
+      return {
+        text: [`[${String(id)}] ${String(name)} | ${String(status ?? "-")} | ${String(location ?? "-")} | ${exchanges.length} exchanges`,
+          "Amount\tUnit\tFlow\tUpstream",
+          ...exchanges.map((item) => [item.amount, item.unit, item.flow, item.upstream_name ?? item.upstream_id]
+            .map((value) => String(value ?? "-").replace(/[\t\r\n]+/g, " ")).join("\t"))].join("\n"),
+        data: { process: { id, name, status, location, reference_product }, counts: { cores: cores.length, items: items.length }, exchanges },
+      };
+    }
     const status = string(base.status);
     const statusCode = string(base.statusCode);
     const calculated = Number(base.isCalculated) === 1;
@@ -506,6 +614,37 @@ function buildOperations(api: BoundApi): CommandDef[] {
         cas: string(row.cas) || null,
       }));
     return { items: flows, total: integer(response.total) };
+  }
+
+  async function dictionary(input: { menu: string; keyword?: string; classification_id?: string } & ListInput): Promise<CommandResult> {
+    const fetch = async (page: number, size: number) => {
+      let response: NativeEnvelope<unknown>;
+      switch (input.menu) {
+        case "location":
+          response = await api.post("/locations/getLocationPage", { page, size, name: input.keyword });
+          break;
+        case "industry":
+          if (!input.classification_id) throw new EditorClientError("validation", "Select an industry classification ID first.", "classification_required",
+            { next: ["hiq-editor dictionary-search --menu industry-classification --json"] });
+          response = await api.post("/industry-categories/page", { classificationId: input.classification_id, pageNo: page, pageSize: size, keyword: input.keyword });
+          break;
+        case "industry-classification":
+          response = await api.post("/industry-classification/list", { keyword: input.keyword });
+          break;
+        default:
+          response = await api.get("/dictionary/getMenuList", { menuCode: input.menu });
+      }
+      const rows = array(response.data).map((row) => {
+        const localized = object(object(row.i18nData ?? row.i18n)?.name);
+        return { id: string(row.id), code: string(row.code) || null, name: string(row.name ?? localized?.zh_CN ?? localized?.en_US),
+          status: typeof row.status === "number" || typeof row.status === "string" ? row.status : null };
+      });
+      if (input.menu === "location" || input.menu === "industry") return { items: rows, total: integer(response.total) };
+      const keyword = input.keyword?.toLowerCase();
+      const matches = keyword ? rows.filter((row) => [row.name, row.code, row.id].some((value) => value?.toLowerCase().includes(keyword))) : rows;
+      return { items: matches.slice((page - 1) * size, page * size), total: matches.length };
+    };
+    return paged(input, out.dictionary, fetch, (row) => `${row.id}\t${row.code ?? "-"}\t${row.name}`, { menu: input.menu });
   }
 
   async function productCategories(input: { keyword: string } & ListInput): Promise<CommandResult> {
@@ -961,14 +1100,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
       return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1`, data: { written: true, process_id: processId, calculated: true, reused: true } };
     }
     const body = { processId, processName };
-    await api.post<unknown>("/calculation/check", body, { timeoutMs: 180_000 });
+    const { data: check } = await api.post<{ ignored: boolean; message: string }>("/calculation/check", body, { timeoutMs: 180_000 });
+    if (check != null && check.ignored !== true) {
+      throw new EditorClientError("validation", check.message || "Calculation check failed", "calculation_blocked");
+    }
+    const warning = check?.message;
     await api.post<unknown>("/calculation/add", body, { timeoutMs: 180_000 });
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const readback = await showProcess(processId);
       if (readback.data.calculated === true) {
         return {
-          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1`,
-          data: { written: true, process_id: processId, process_name: processName, calculated: true, readback: readback.data },
+          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1${warning ? `\n${warning}` : ""}`,
+          data: { written: true, process_id: processId, process_name: processName, calculated: true, readback: readback.data, check_warning: warning },
         };
       }
       await delay(1_000);
@@ -978,6 +1121,13 @@ function buildOperations(api: BoundApi): CommandDef[] {
       `Calculation was accepted but process '${processId}' was not confirmed as calculated within the readback window.`,
       "calculation_readback_pending",
     );
+  }
+
+  async function marketOptions(planId?: string) {
+    const response = planId
+      ? await api.get<unknown>("/datasetExpansion/getExpansionPlanLocationList", { planId })
+      : await api.post<unknown>("/datasetExpansion/getEnabledExpansionPlan", { name: "" });
+    return array(response.data).map(row => ({ id: string(row.id), name: string(row.name) }));
   }
 
   async function submitReview(processId: string, validateOnly: boolean): Promise<CommandResult> {
@@ -1033,6 +1183,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
       saved_at: meta.updateTime ?? null,
       submitted_snapshot_version: integer(meta.submittedSnapshotVersion) ?? null,
       last_submit_time: meta.lastSubmitTime ?? null,
+      workspace_process_status: record.workspaceProcessStatus ?? null,
+      active_approval_status: record.activeApprovalStatus ?? null,
       can_submit_to_workspace: record.canSubmitToWorkspace ?? null,
       submit_blocked_reason: string(record.submitBlockedReasonCode) || null,
       counts: {
@@ -1045,7 +1197,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   function draftLine(summary: JsonObject): string {
     const counts = object(summary.counts) ?? {};
-    return `[${String(summary.id)}] ${String(summary.name ?? "-")} | v${String(summary.snapshot_version ?? "-")} ${String(summary.last_operation ?? "-")} | workspace=${String(summary.process_id ?? "none")} | items=${String(counts.items ?? 0)}`;
+    return `[${String(summary.id)}] ${String(summary.name ?? "-")} | v${String(summary.snapshot_version ?? "-")} ${String(summary.last_operation ?? "-")} | workspace=${String(summary.process_id ?? "none")} | workspace_status=${String(summary.workspace_process_status)} | active_approval_status=${String(summary.active_approval_status)} | items=${String(counts.items ?? 0)}`;
   }
 
   async function queryDrafts(body: JsonObject): Promise<NativeEnvelope<unknown>> {
@@ -1080,9 +1232,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const left = object(base);
     const right = object(patch);
     if (!left || !right) return patch;
-    const merged: JsonObject = { ...left };
-    for (const [key, value] of Object.entries(right)) merged[key] = mergePatch(left[key], value);
-    return merged;
+    return { ...left, ...Object.fromEntries(Object.entries(right).map(([key, value]) =>
+      [key, mergePatch(Object.hasOwn(left, key) ? left[key] : undefined, value)])) };
   }
 
   function writeOutcomeUnknown(error: unknown, code: string, message: string, data: JsonObject): never {
@@ -1105,20 +1256,78 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }, draftLine, datasource ? { datasource: { id: datasource.id, name: datasource.name } } : {});
   }
 
-  async function showDraft(draftId: string, outFile?: string): Promise<CommandResult> {
+  async function checkUpr(file: string, datasource: string): Promise<CommandResult> {
+    const bytes = await readBytes(file);
+    let sheets: string[];
+    try {
+      sheets = (await readXlsxFile(bytes)).map((sheet) => sheet.sheet);
+    } catch (error) {
+      throw new EditorClientError("validation", `Cannot read XLSX '${file}': ${error instanceof Error ? error.message : String(error)}`, "invalid_xlsx");
+    }
+    const basic = sheets.find((name) => ["基本信息", "basic information"].includes(name.trim().toLowerCase()));
+    if (!basic) {
+      throw new EditorClientError("validation", `XLSX '${file}' is missing sheet '基本信息' / 'Basic Information'.`, "missing_basic_information",
+        { issues: [{ pointer: "/file", message: "Missing sheet 基本信息 / Basic Information" }] });
+    }
+    const modeling = sheets.find((name) => ["建模与验证", "modeling and verification"].includes(name.trim().toLowerCase())) ?? null;
+    const processes = sheets.filter((name) => name.toLowerCase().startsWith("p-"));
+    const identity = await api.identity();
+    const resolved = await resolveDatasource(datasource);
+    const unchecked = ["Workbook cell contents, business rules, references and server-side import validation", "Datasource authorization beyond the returned datasource list"];
+    return {
+      text: `XLSX structure: basic information '${basic}', modeling ${modeling ?? "not present"}, ${processes.length} P- sheets. Account: ${identity.userId}; datasource: ${resolved.id}. Not checked: ${unchecked.join("; ")}. Nothing was written.`,
+      data: { account: { user_id: identity.userId, user_name: identity.userName, tenant_id: identity.tenantId },
+        datasource: { id: resolved.id, name: resolved.name }, sheets, basic_information: basic, modeling_and_validation: modeling, processes, unchecked },
+    };
+  }
+
+  async function importUpr(file: string, datasource: string): Promise<CommandResult> {
+    const bytes = await readBytes(file);
+    const resolved = await resolveDatasource(datasource);
+    const form = new FormData();
+    const requestId = randomUUID();
+    const receiptCommand = `hiq-editor draft-upr-receipt --request-id ${requestId} --json`;
+    const lookup = { request_id: requestId, next: [receiptCommand] };
+    form.append("dataAttribution", resolved.id);
+    form.append("requestId", requestId);
+    form.append("file", new Blob([new Uint8Array(bytes)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), basename(file));
+    let response: NativeEnvelope<unknown>;
+    try {
+      response = await api.post<unknown>("/processDraft/import", form);
+    } catch (error) {
+      if (error instanceof EditorClientError && error.code && (error.kind === "upstream" || (error.kind === "validation" && error.code === "500"))) {
+        throw new EditorClientError("upstream", `Import outcome unknown; do not retry automatically: ${error.message}`,
+          "draft_import_outcome_unknown", { ...lookup, server_code: error.code });
+      }
+      writeOutcomeUnknown(error, "draft_import_outcome_unknown", "Import outcome unknown; do not retry automatically", lookup);
+    }
+    const record = object(response.data);
+    const id = string(object(record?.metadata)?.id);
+    if (!id || !record || !object(record.data)) {
+      throw new EditorClientError("upstream", "Import outcome unknown: Editor returned no draft identifier or snapshot. Do not retry automatically.", "draft_import_outcome_unknown", lookup);
+    }
+    return { text: `Imported draft '${id}'. Read it with hiq-editor draft-show --draft-id ${id} --json.`,
+      data: { request_id: requestId, draft_id: id, draft: draftSummary(record), data: record.data } };
+  }
+
+  async function showDraft(draftId: string, outFile?: string, fields?: string[]): Promise<CommandResult> {
     const record = await findDraft(draftId);
     const summary = draftSummary(record);
+    const selected = fields?.map((field) => [field, snapshotField(record.data, field)] as const);
+    const data = selected ? Object.fromEntries(selected.filter(([, value]) => value !== undefined)) : (record.data ?? null);
+    const missing = selected?.filter(([, value]) => value === undefined).map(([field]) => field);
     if (outFile) {
       requireAbsolute("out_file", outFile);
       try {
-        await writeFile(outFile, `${JSON.stringify({ draft_id: draftId, snapshot_version: summary.snapshot_version, data: record.data }, null, 2)}\n`);
+        await writeFile(outFile, `${JSON.stringify({ draft_id: draftId, snapshot_version: summary.snapshot_version, data, ...(missing?.length ? { missing_fields: missing } : {}) }, null, 2)}\n`);
       } catch (error) {
         throw new EditorClientError("validation", `could not write ${outFile}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     return {
-      text: [draftLine(summary), ...(outFile ? [`Snapshot written to ${outFile}`] : [])].join("\n"),
-      data: { draft: summary, ...(outFile ? { out_file: outFile } : { data: record.data ?? null }) },
+      text: [draftLine(summary), ...(outFile ? [`Snapshot written to ${outFile}`] : selected ? [JSON.stringify(data)] : []),
+        ...(missing?.length ? [`Missing fields: ${missing.join(", ")}`] : [])].join("\n"),
+      data: { draft: summary, ...(outFile ? { out_file: outFile } : { data }), ...(missing?.length ? { missing_fields: missing } : {}) },
     };
   }
 
@@ -1128,7 +1337,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const data = mergePatch(current.data ?? {}, patch);
     if (validateOnly) {
       return { text: `Would save draft '${draftId}' as snapshot_version ${version + 1} (sections: ${Object.keys(patch).join(", ")}); nothing was written.`,
-        data: { written: false, draft_id: draftId, snapshot_version: version, next_snapshot_version: version + 1, sections: Object.keys(patch), data } };
+        data: { written: false, draft_id: draftId, snapshot_version: version, next_snapshot_version: version + 1, sections: Object.keys(patch), changes: snapshotChanges(current.data, data), data } };
     }
     let response: NativeEnvelope<unknown>;
     try {
@@ -1137,14 +1346,22 @@ function buildOperations(api: BoundApi): CommandDef[] {
       writeOutcomeUnknown(error, "draft_save_outcome_unknown",
         "Draft save outcome is unknown. Read it with draft_show and compare snapshot_version before saving again", { draft_id: draftId, snapshot_version: version });
     }
-    const summary = draftSummary(object(response.data) ?? {});
-    if (summary.id !== draftId || summary.snapshot_version !== version + 1 || summary.last_operation !== "SAVE") {
+    const saved = object(response.data);
+    const summary = draftSummary(saved ?? {});
+    if (!object(saved?.data) || summary.id !== draftId || summary.snapshot_version !== version + 1 || summary.last_operation !== "SAVE") {
       throw new EditorClientError("upstream", "Draft save returned an unexpected record. Read it with draft_show before saving again.",
         "draft_save_contract_mismatch", { draft_id: draftId });
     }
+    const changes = snapshotChanges(current.data, saved!.data);
+    let preflight: Awaited<ReturnType<typeof draftPreflight>> | { status: "unavailable"; issues: []; error: string };
+    try { preflight = await draftPreflight(draftId, summary); }
+    catch (error) {
+      if (!(error instanceof EditorClientError)) throw error;
+      preflight = { status: "unavailable", issues: [], error: error.message };
+    }
     return {
-      text: `Saved draft '${draftId}' as snapshot_version ${String(summary.snapshot_version)}.\n${draftLine(summary)}`,
-      data: { written: true, draft: summary, draft_id: draftId, snapshot_version: summary.snapshot_version, saved_sections: Object.keys(patch) },
+      text: `Saved draft '${draftId}' as snapshot_version ${String(summary.snapshot_version)}.\n${draftLine(summary)}\n${changes.map((change) => JSON.stringify(change)).join("\n")}\n${preflightText(preflight)}`,
+      data: { written: true, draft: summary, draft_id: draftId, snapshot_version: summary.snapshot_version, saved_sections: Object.keys(patch), changes, preflight },
     };
   }
 
@@ -1159,24 +1376,45 @@ function buildOperations(api: BoundApi): CommandDef[] {
       ...(issue.allowed?.length ? { allowed: issue.allowed } : {}) }));
   }
 
+  async function draftPreflight(draftId: string, draft: JsonObject) {
+    const lookups: Record<string, string> = {
+      "/basicInformation/locationId": "dictionary-search --menu location",
+      "/basicInformation/technicalLevel": "dictionary-search --menu technical_level",
+      "/basicInformation/industryIds": "dictionary-search --menu industry-classification",
+      "/basicInformation/boundaryId": "dictionary-search --menu boundary",
+      "/basicInformation/datasetCategory": "dictionary-search --menu data_classification",
+      "/basicInformation/specialType": "dictionary-search --menu special_type",
+      "/basicInformation/macroValue": "dictionary-search --menu macro_value",
+      "/basicInformation/dataAttribution": "datasources-list",
+      "/modelingAndValidation/lciMethod/lciMethodId": "dictionary-search --menu lci_method",
+      "/modelingAndValidation/lciMethod/dataSetId": "dictionary-search --menu data_type",
+      "/managementInformation/dataSetGeneratorId": "persons-search --name <name>",
+      "/managementInformation/dataSetDocumentorId": "persons-search --name <name>",
+    };
+    const issues = (await submitIssues(draftId)).map((issue) => ({ ...issue,
+      ...(Object.hasOwn(lookups, issue.pointer) ? { next: `hiq-editor ${lookups[issue.pointer]} --json` } : {}),
+    }));
+    if (draft.can_submit_to_workspace === false) {
+      issues.push({ pointer: "", code: "draft_submit_blocked", message: string(draft.submit_blocked_reason) || "Workspace dataset is locked" });
+    }
+    return { status: issues.length ? "blocked" as const : "ready" as const, issues };
+  }
+
+  function preflightText(result: { status: string; issues: (DocumentIssue & { next?: string })[]; error?: string }): string {
+    return [`Submit preflight: ${result.status}${result.error ? ` (${result.error})` : ""}`,
+      ...result.issues.map((issue) => `${issue.pointer}: ${issue.message}${issue.allowed?.length ? ` (${issue.allowed.join(", ")})` : ""}${issue.next ? `; ${issue.next}` : ""}`)].join("\n");
+  }
+
   async function submitDraft(draftId: string, requestedVersion: number | undefined, validateOnly: boolean): Promise<CommandResult> {
     const current = await findDraft(draftId);
     const version = currentVersion(current, requestedVersion);
     const before = draftSummary(current);
-    if (current.canSubmitToWorkspace === false) {
-      throw new EditorClientError("validation",
-        `Draft '${draftId}' cannot be submitted now: ${String(before.submit_blocked_reason ?? "workspace dataset is locked")}.`,
-        "draft_submit_blocked", { draft_id: draftId, process_id: before.process_id });
-    }
-    const issues = await submitIssues(draftId);
-    if (issues.length) {
-      throw new EditorClientError("validation",
-        `Draft '${draftId}' would be rejected; ${issues.length} problem(s):\n${issues.map((issue) => `${issue.pointer}: ${issue.message}`).join("\n")}`,
-        "draft_invalid", { draft_id: draftId, issues, next: [`hiq-editor draft-show --draft-id ${draftId} --json`, `hiq-editor draft-save --draft-id ${draftId} --patch @<file> --json`] });
-    }
+    const preflight = await draftPreflight(draftId, before);
     if (validateOnly) {
-      return { text: `Draft '${draftId}' passes submit validation; submitting would ${before.process_id ? `update process ${String(before.process_id)}` : "create a workspace process"}. Nothing was written.`,
-        data: { written: false, draft_id: draftId, snapshot_version: version, process_id: before.process_id } };
+      return { text: preflightText(preflight), data: { written: false, draft_id: draftId, snapshot_version: version, process_id: before.process_id, preflight } };
+    }
+    if (preflight.status === "blocked") {
+      throw new EditorClientError("validation", preflightText(preflight), "draft_invalid", { draft_id: draftId, issues: preflight.issues });
     }
     let response: NativeEnvelope<unknown>;
     try {
@@ -1226,6 +1464,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   const optionalText = z.string().trim().min(1).max(240).optional();
   const processIdSchema = z.string().trim().min(1).max(200);
+  const marketRow = z.object({
+    process_id: z.string(), location_id: z.string(), existing_ids: z.array(z.string()),
+    status: z.enum(["create", "update", "excluded", "ambiguous", "failed", "unknown", "calculated", "calculation_failed", "pending"]),
+    market_id: z.string().optional(), message: z.string().optional(),
+  });
   const draftIdSchema = z.string().trim().min(1).max(200);
   const snapshotVersion = z.number().int().min(1).optional()
     .describe("Expected current snapshot_version; the write is refused when the draft has moved on");
@@ -1241,12 +1484,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
       .describe("Keep items whose fields equal these values"),
   };
 
-  async function searchPersons(input: { name: string } & ListInput): Promise<CommandResult> {
+  async function searchPersons(input: { name?: string; email?: string } & ListInput): Promise<CommandResult> {
     return paged(input, out.persons, async (page, size) => {
       const response = await api.post<Array<{
         id: string; name: string; companyName?: string | null; address?: string | null;
         telephone?: string | null; telefax?: string | null; email?: string | null;
-      }>>("/actors/getPage", { name: input.name, page, size });
+      }>>("/actors/getPage", { name: input.name, email: input.email, page, size });
       return {
         items: response.data!.map((row) => ({
           id: row.id, name: row.name, type: "person", company_name: row.companyName ?? null,
@@ -1285,10 +1528,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "sources_search",
-      description: "Search visible format sources by title and classification without modifying a draft.",
+      description: "Search visible sources by title and optional classification without modifying a draft.",
       schema: {
         title: z.string().trim().min(1),
-        classification: z.enum(["DATA_SET_FORMATS"]),
+        classification: sourceClassification.optional(),
         ...listShape,
       },
       output: out.sources,
@@ -1300,7 +1543,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         });
         const parsed = z.object({
           data: z.array(z.object({
-            id: z.string().min(1), title: z.string(), classification: z.string(),
+            id: z.string().min(1), title: z.string(), classification: z.string().nullable().optional(),
             firstAuthor: z.string().nullable().optional(), publicationType: z.string().nullable().optional(),
           })),
           total: z.number().int().nonnegative(),
@@ -1310,21 +1553,24 @@ function buildOperations(api: BoundApi): CommandDef[] {
         }
         return {
           items: parsed.data.data.map((row) => ({
-            id: row.id, title: row.title, classification: row.classification,
+            id: row.id, title: row.title, classification: row.classification ?? null,
             first_author: row.firstAuthor ?? null, publication_type: row.publicationType ?? null,
           })),
           total: parsed.data.total,
         };
-      }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification)} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+      }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification ?? "-")} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
     }),
     defineCommand({
       name: "persons_search",
-      description: "Search person contacts by name without modifying a draft.",
-      schema: { name: z.string().trim().min(1), ...listShape },
+      description: "Search person contacts by name, exact email, or both.",
+      schema: { name: optionalText, email: optionalText, ...listShape },
       output: out.persons,
       readOnly: true,
       example: { name: "Example" },
-      run: (input) => searchPersons(input),
+      run: (input) => {
+        if (!input.name && !input.email) throw new EditorClientError("validation", "Provide a name or email.", "invalid_arguments");
+        return searchPersons(input);
+      },
     }),
     defineCommand({
       name: "person_create",
@@ -1386,6 +1632,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       schema: {
         datasource: datasourceRef,
         keyword: optionalText,
+        keywords: z.array(z.string().trim().min(1).max(240)).min(1).optional().describe("Match any keyword in name or reference product"),
         process_id: optionalText,
         scope: z.enum(["mine", "tenant"]).default("mine"),
         ...listShape,
@@ -1397,12 +1644,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_show",
-      description: "Read one workspace process: basics, management metadata, cores and items.",
-      schema: { process_id: processIdSchema },
-      output: out.processShow,
+      description: "Read one or more workspace processes and their exchange tables.",
+      schema: { process_id: processIdSchema.optional(), process_ids: z.array(processIdSchema).min(1).optional(),
+        full: z.boolean().optional().describe("Return raw basic, management, core and exchange fields") },
+      output: out.processRead,
       readOnly: true,
       example: { process_id: "1868123456789012345" },
-      run: (input) => showProcess(input.process_id),
+      run: ({ process_id, process_ids, full }) => {
+        checkReadIds(process_id, process_ids, "process");
+        return process_id ? showProcess(process_id, full ?? true) : batchRead(process_ids!, (id) => showProcess(id, full ?? false));
+      },
     }),
     defineCommand({
       name: "flows_search",
@@ -1418,6 +1669,20 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { keyword: "电力", flow_type: "PRODUCT_FLOW", fields: ["id", "name", "unit"] },
       run: (input) => searchFlows(input),
+    }),
+    defineCommand({
+      name: "dictionary_search",
+      description: "Look up Editor dictionary IDs, locations and industry categories.",
+      schema: {
+        menu: z.string().regex(/^[a-z][a-z0-9_-]*$/).describe("Dictionary menu code, location, industry-classification or industry"),
+        keyword: optionalText,
+        classification_id: optionalText.describe("Industry classification ID; required with menu industry"),
+        ...listShape,
+      },
+      output: out.dictionary,
+      readOnly: true,
+      example: { menu: "technical_level" },
+      run: dictionary,
     }),
     defineCommand({
       name: "product_categories_search",
@@ -1465,6 +1730,94 @@ function buildOperations(api: BoundApi): CommandDef[] {
       run: (input) => updateProcess(input.process_id, input.patch, input.item_id, input.validate_only),
     }),
     defineCommand({
+      name: "market_options",
+      description: "List enabled market plans or, with a plan ID, its locations.",
+      schema: { plan_id: processIdSchema.optional() },
+      output: z.object({ items: z.array(z.object({ id: z.string(), name: z.string() })) }),
+      readOnly: true,
+      example: {},
+      run: async input => {
+        const items = await marketOptions(input.plan_id);
+        return { text: items.map(row => `${row.id} ${row.name}`).join("\n"), data: { items } };
+      },
+    }),
+    defineCommand({
+      name: "market_expand",
+      description: "Preview market expansion. Confirm to save and trial-calculate each successful target. Never repeat expansion to retry calculation.",
+      schema: {
+        plan_id: processIdSchema, system_model: processIdSchema.describe("Source system model code, e.g. CUT_OFF"),
+        process_ids: z.array(processIdSchema).min(1), location_ids: z.array(processIdSchema).min(1),
+        confirm: z.boolean().default(false).describe("Save the previewed selection"),
+        update_ids: z.array(processIdSchema).default([]).describe("Existing market IDs explicitly approved for overwrite"),
+        validate_only: validateOnly,
+      },
+      output: z.object({ written: z.boolean(), log_id: z.string().optional(), results: z.array(marketRow) }),
+      readOnly: false,
+      example: { plan_id: "123", system_model: "CUT_OFF", process_ids: ["456"], location_ids: ["789"] },
+      run: async input => {
+        const planId = input.plan_id;
+        if (!(await marketOptions()).some(plan => plan.id === planId)) {
+          throw new EditorClientError("validation", "Select an enabled plan from market-options.");
+        }
+        const locations = await marketOptions(planId);
+        const locationIds = [...new Set(input.location_ids)];
+        const processIds = [...new Set(input.process_ids)];
+        const invalid = locationIds.filter(id => !locations.some(loc => loc.id === id));
+        if (invalid.length) throw new EditorClientError("validation", `Locations outside this plan: ${invalid.join(", ")}`);
+        const body = { planId, systemModel: input.system_model, locationIds, processIds };
+        const preview = array((await api.post<unknown>("/datasetExpansion/getExpansionProcessList", body)).data);
+        const results: z.infer<typeof marketRow>[] = [];
+        const eligible: string[] = [];
+        for (const process_id of processIds) {
+          const source = preview.find(p => p.id === process_id);
+          const existing = object(source?.existingMarketIds);
+          if (source && !existing) throw new EditorClientError("upstream", "Editor did not return market update information. Nothing was saved.");
+          if (existing) eligible.push(process_id);
+          for (const location_id of locationIds) {
+            const ids = z.array(z.string()).parse(existing?.[location_id] ?? []);
+            const pair = { process_id, location_id, existing_ids: ids };
+            if (!existing) results.push({ ...pair, status: "excluded", message: "Not in preview for this plan and model" });
+            else if (ids.length > 1) results.push({ ...pair, status: "ambiguous", message: "Multiple existing markets" });
+            else results.push({ ...pair, status: ids.length ? "update" : "create" });
+          }
+        }
+        const render = () => results.map(r => [r.process_id, r.location_id, r.status, r.market_id ?? r.existing_ids.join(","), r.message].join(" ").trim()).join("\n");
+        if (!input.confirm || input.validate_only || !eligible.length) return { text: `Preview only\n${render()}`, data: { written: false, results } };
+        const confirmedMarketIds = results.filter(r => r.status === "update").flatMap(r => r.existing_ids);
+        if (confirmedMarketIds.some(id => !input.update_ids.includes(id)) || input.update_ids.some(id => !confirmedMarketIds.includes(id))) {
+          throw new EditorClientError("validation", "Preview again and specify the exact existing market IDs to overwrite with --update-ids.");
+        }
+        const receipt = await api.post<JsonObject>("/datasetExpansion/saveExpansion", { ...body, processIds: eligible, confirmedMarketIds }, { timeoutMs: 180_000 });
+        const details = array(receipt.data?.details);
+        for (const row of results) {
+          if (row.status !== "create" && row.status !== "update") continue;
+          const matches = details.filter(d => d.processId === row.process_id && d.locationId === row.location_id);
+          const detail = matches[0];
+          if (matches.length === 1 && detail.isSuccess === false) {
+            row.status = "failed";
+            row.message = string(detail.message) || "Expansion failed";
+            continue;
+          }
+          const target = string(detail?.subProcessId);
+          if (matches.length !== 1 || detail.isSuccess !== true || !target || details.filter(d => d.subProcessId === target).length !== 1) {
+            row.status = "unknown";
+            row.message = "No unique successful receipt; inspect the expansion log before retrying";
+            continue;
+          }
+          row.market_id = target;
+          try {
+            const calculation = await trialCalculate(target, false);
+            row.status = "calculated";
+            row.message = string(calculation.data.check_warning) || undefined;
+          } catch (error) {
+            row.status = error instanceof EditorClientError && error.code === "calculation_readback_pending" ? "pending" : "calculation_failed";
+            row.message = error instanceof Error ? error.message : String(error);
+          }
+        }
+        return { text: render(), data: { written: true, log_id: string(receipt.data?.id), results } };
+      },
+    }),
+    defineCommand({
       name: "process_trial_calculate",
       description: "Trial-calculate one workspace process and confirm it reads as calculated.",
       schema: { process_id: processIdSchema, validate_only: validateOnly },
@@ -1500,12 +1853,70 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "draft_show",
-      description: "Read one draft's metadata and full snapshot. With out_file the snapshot {draft_id, snapshot_version, data} goes to that absolute path instead.",
-      schema: { draft_id: draftIdSchema, out_file: z.string().trim().min(1).max(4_096).optional() },
+      description: "Read one or more drafts, with optional snapshot field selection.",
+      schema: { draft_id: draftIdSchema.optional(), draft_ids: z.array(draftIdSchema).min(1).optional(),
+        fields: z.array(z.string().trim().min(1)).min(1).optional().describe("Dotted snapshot paths; numeric segments select array elements"),
+        out_file: z.string().trim().min(1).max(4_096).optional().describe("Absolute output path for a single draft") },
       output: out.draftShow,
       readOnly: true,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
-      run: (input) => showDraft(input.draft_id, input.out_file),
+      run: ({ draft_id, draft_ids, out_file, fields }) => {
+        checkReadIds(draft_id, draft_ids, "draft");
+        if (draft_id) return showDraft(draft_id, out_file, fields);
+        if (out_file) throw new EditorClientError("validation", "Use --out-file with a single --draft-id.", "invalid_arguments");
+        return batchRead(draft_ids!, (id) => showDraft(id, undefined, fields));
+      },
+    }),
+    defineCommand({
+      name: "draft_upr_check",
+      description: "Check XLSX sheet structure and the current account's datasource list without writing.",
+      schema: { file: z.string().trim().min(1).max(4096).describe("Absolute path to XLSX"), datasource: datasourceRef },
+      output: out.uprCheck,
+      readOnly: true,
+      example: { file: "/abs/path/upr.xlsx", datasource: "HiQLCD" },
+      run: (input) => checkUpr(input.file, input.datasource),
+    }),
+    defineCommand({
+      name: "draft_upr_import",
+      description: "Import an XLSX as a new personal draft. This writes a draft and may create related resources.",
+      schema: { file: z.string().trim().min(1).max(4096).describe("Absolute path to XLSX"), datasource: datasourceRef },
+      output: out.uprImport,
+      readOnly: false,
+      example: { file: "/abs/path/upr.xlsx", datasource: "HiQLCD" },
+      run: (input) => importUpr(input.file, input.datasource),
+    }),
+    defineCommand({
+      name: "draft_upr_receipt",
+      description: "Read the current editor's workbook import receipt by request ID without retrying the import.",
+      schema: { request_id: z.uuid() },
+      output: out.uprReceipt,
+      readOnly: true,
+      example: { request_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
+      run: async ({ request_id }) => {
+        const { data } = await api.get<unknown>("/processDraft/receipt", { requestId: request_id });
+        const parsed = z.object({ draftId: z.string(), status: z.string(), lastSubmitTime: z.string().nullish() }).nullish().safeParse(data);
+        if (!parsed.success) throw new EditorClientError("upstream", "Editor returned an invalid import receipt.", "draft_receipt_contract_mismatch");
+        const row = parsed.data;
+        const receipt = row ? { draft_id: row.draftId, status: row.status, last_submit_time: row.lastSubmitTime ?? null } : null;
+        return { text: receipt ? `${receipt.draft_id} ${receipt.status}` : "No draft is currently visible for this request.",
+          data: { request_id, receipt } };
+      },
+    }),
+    defineCommand({
+      name: "review_history",
+      description: "Read visible approval status and submission time by workspace process ID.",
+      schema: { process_id: draftIdSchema },
+      output: out.reviewHistory,
+      readOnly: true,
+      example: { process_id: "1868123456789012345" },
+      run: async ({ process_id }) => {
+        const { data } = await api.post<unknown>("/approval/reviewHistory", { processId: process_id });
+        const parsed = z.array(z.object({ id: z.string(), approvalStatus: z.string().nullable(), startTime: z.string().nullable() })).safeParse(data);
+        if (!parsed.success) throw new EditorClientError("upstream", "Editor returned invalid approval history.", "review_history_contract_mismatch");
+        const items = parsed.data.map((row) => ({ application_id: row.id, approval_status: row.approvalStatus,
+          approval_submitted_at: row.startTime }));
+        return { text: items.map((item) => JSON.stringify(item)).join("\n") || "No visible applications.", data: { items } };
+      },
     }),
     defineCommand({
       name: "draft_create",
@@ -1535,7 +1946,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "draft_save",
-      description: "Merge a partial patch into the draft's latest snapshot and save it. Objects merge recursively; arrays, including uprProcessData, replace the stored value.",
+      description: "Save a draft patch and return the saved field changes and submit preflight.",
       schema: {
         draft_id: draftIdSchema,
         snapshot_version: snapshotVersion,
@@ -1544,14 +1955,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
           modelingAndValidation: draftSection.optional(),
           managementInformation: draftSection.optional(),
           uprProcessData: z.array(draftSection).optional(),
-        }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one section"),
+        }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one section").optional(),
+        set: z.array(z.string().min(1)).min(1).optional().describe("Repeat section.field=value for scalar fields, instead of patch"),
         validate_only: validateOnly,
       },
       output: out.draftSave,
       readOnly: false,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e", snapshot_version: 1, patch: { basicInformation: { descriptionGeneral: "更新说明" } } },
       verify: (input) => `hiq-editor draft-show --draft-id ${input.draft_id} --json`,
-      run: (input) => saveDraft(input.draft_id, input.patch, input.snapshot_version, input.validate_only),
+      run: ({ draft_id, patch, set, snapshot_version, validate_only }) => {
+        if (Boolean(patch) === Boolean(set)) throw new EditorClientError("validation", "Provide --patch or --set.", "invalid_arguments");
+        return saveDraft(draft_id, patch ?? scalarPatch(set!), snapshot_version, validate_only);
+      },
     }),
     defineCommand({
       name: "draft_submit",
@@ -1648,7 +2063,7 @@ export function createEditorOperations(transport: EditorTransport): EditorOperat
         const next = error.data?.next ?? (error.kind === "config" ? ["hiq-editor doctor --json", "hiq-editor login"]
           : error.kind === "validation" ? [describe]
             : bound.verify ? [bound.verify(parsed.data)] : []);
-        throw new EditorClientError(error.kind, error.message, error.code ?? `${error.kind}_error`, { ...error.data, next });
+        throw new EditorClientError(error.kind, error.message, error.code ?? `${error.kind}_error`, { ...error.data, next }, error.httpStatus);
       }
     },
   };

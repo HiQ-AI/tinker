@@ -4,9 +4,11 @@
 import { readFileSync } from "node:fs";
 import yargs from "yargs";
 import type { ArgumentsCamelCase } from "yargs";
-import { commandCatalog, errorSchema, executeCommand } from "./commands.js";
+import { commandCatalog, errorSchema, executeCommand, type CommandResult } from "./commands.js";
 import { loadConfig } from "./config.js";
-import { registerDomainCommands, commandAlias, type CatalogCommand } from "./commandOptions.js";
+import { createEditorTransport, DEFAULT_API_URL } from "./apiClient.js";
+import { createEditorOperations } from "./operations.js";
+import { registerDomainCommands, commandAlias, firstSentence, schemaToOptions, type CatalogCommand } from "./commandOptions.js";
 import { EditorClientError, exitCodeFor } from "./types.js";
 import { VERSION } from "./version.js";
 
@@ -35,36 +37,81 @@ function catalog(): CatalogCommand[] {
   }));
 }
 
-async function invoke(name: string, args: Record<string, unknown>): Promise<void> {
-  const result = await executeCommand(name, args);
+function emitResult(name: string, result: CommandResult): void {
   process.stdout.write(jsonMode
     ? `${JSON.stringify({ ok: true, command: name, text: result.text, data: result.data })}\n`
     : `${result.text}\n`);
 }
 
-function runList(asJson: boolean): void {
-  const commands = catalog();
-  if (asJson) {
-    process.stdout.write(`${JSON.stringify(commands, null, 2)}\n`);
-    return;
-  }
-  process.stdout.write(`${commands.map((command) => `${commandAlias(command.name)}\t${command.description}`).join("\n")}\n`);
+async function invoke(name: string, args: Record<string, unknown>): Promise<void> {
+  emitResult(name, await executeCommand(name, name === "process_show" ? { full: false, ...args } : args));
 }
 
-function runDescribe(name: string): void {
-  const command = catalog().find((item) => item.name === name || commandAlias(item.name) === name);
-  if (!command) throw new EditorClientError("validation", `Unknown command '${name}'.`);
-  if (jsonMode) {
-    process.stdout.write(`${JSON.stringify({ ...command, errorSchema: errorSchema() })}\n`);
+function authenticatedTransport(config: ReturnType<typeof loadConfig>) {
+  if (!config.credential) {
+    throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `hiq-editor login`.");
+  }
+  return createEditorTransport({ apiUrl: config.apiUrl, ssoUserInfoUrl: config.ssoUserInfoUrl, credential: config.credential });
+}
+
+async function shareDraft(draftId: string, ttlHours?: number): Promise<void> {
+  const config = loadConfig();
+  const transport = authenticatedTransport(config);
+  const apiOrigin = new URL(transport.apiUrl).origin;
+  const browserOrigin = apiOrigin === new URL(DEFAULT_API_URL).origin ? "https://editor.hiqlcd.com" : apiOrigin;
+  const { data } = await transport.post<{ token: string; expiresAt: string }>("/processDraft/share", { draftId, ttlHours });
+  if (!data) throw new EditorClientError("upstream", "The Editor did not return draft share details.");
+  const url = `${browserOrigin}/share/draft/${encodeURIComponent(data.token)}`;
+  emitResult("drafts_share", { text: url, data: { token: data.token, url, expiresAt: data.expiresAt } });
+}
+
+async function unshareDraft(token: string): Promise<void> {
+  await authenticatedTransport(loadConfig()).post<unknown>("/processDraft/unshare", { token });
+  emitResult("drafts_unshare", { text: "Draft share link revoked.", data: { revoked: true } });
+}
+
+function runList(asJson: boolean, full: boolean): void {
+  const commands = catalog();
+  if (full) {
+    process.stdout.write(`${JSON.stringify(commands, null, asJson ? undefined : 2)}\n`);
     return;
   }
-  process.stdout.write(
-    `${commandAlias(command.name)} (native: ${command.name})\n${command.description ?? ""}\n\n` +
-    `Example input:\n${JSON.stringify(command.example)}\n\n` +
-    `Input schema:\n${JSON.stringify(command.inputSchema, null, 2)}\n\n` +
-    `Output schema (stdout with --json):\n${JSON.stringify(command.outputSchema, null, 2)}\n\n` +
-    `Error schema (stderr with --json):\n${JSON.stringify(errorSchema(), null, 2)}\n`,
-  );
+  const items = [...commands.map(({ name, description }) => ({ name: commandAlias(name), description: firstSentence(description, 92) })),
+    { name: "drafts share", description: "Create an expiring draft link." }, { name: "drafts unshare", description: "Revoke a draft link." }];
+  process.stdout.write(asJson ? `${JSON.stringify(items)}\n` : `${items.map(({ name, description }) => `${name}\t${description}`).join("\n")}\n`);
+}
+
+function describeFields(schema: unknown): string[] {
+  const value = schema as { properties?: Record<string, unknown>; anyOf?: unknown[]; oneOf?: unknown[] } | undefined;
+  return [...new Set([...Object.keys(value?.properties ?? {}), ...(value?.anyOf ?? value?.oneOf ?? []).flatMap(describeFields)])];
+}
+
+function runDescribe(words: string[], full: boolean): void {
+  const name = words.join(" ");
+  const share = ["drafts share", "draft-share", "drafts-share", "drafts_share"].includes(name);
+  const unshare = ["drafts unshare", "drafts-unshare", "drafts_unshare"].includes(name);
+  const command = catalog().find((item) => item.name === name || commandAlias(item.name) === name);
+  if (!command && !share && !unshare) throw new EditorClientError("validation", `Unknown command '${name}'.`);
+  if (full && command) {
+    process.stdout.write(`${JSON.stringify({ ...command, errorSchema: errorSchema() }, null, jsonMode ? undefined : 2)}\n`);
+    return;
+  }
+  const description = command?.description ?? (share ? "Create an expiring draft link." : "Revoke a draft link.");
+  const parameters = command ? schemaToOptions(command.inputSchema).map(({ flag, opt }) => ({
+    flag: `--${flag}`, type: opt.type, ...(opt.demandOption ? { required: true } : {}), ...(opt.describe ? { description: opt.describe } : {}),
+    ...(opt.choices ? { choices: opt.choices } : {}),
+  })) : share ? [{ flag: "<draftId>", type: "string", required: true }, { flag: "--ttl-hours", type: "number", description: "1–720; default 72" }]
+    : [{ flag: "<token>", type: "string", required: true }];
+  const example = command?.example ?? (share ? "hiq-editor drafts share <draftId> --ttl-hours 24" : "hiq-editor drafts unshare <token>");
+  const fields = command ? describeFields((command.outputSchema as { properties?: { data?: unknown } }).properties?.data)
+    : share ? ["token", "url", "expiresAt"] : ["revoked"];
+  const display = command ? commandAlias(command.name) : share ? "drafts share" : "drafts unshare";
+  const info = { name: display, description, parameters, example, returns: fields };
+  process.stdout.write(jsonMode ? `${JSON.stringify(info)}\n` : [
+    `hiq-editor ${display}: ${description}`, ...parameters.map((param) => `  ${param.flag} (${param.type}${"required" in param ? ", required" : ""})${param.description ? `: ${param.description}` : ""}`),
+    `Example: ${typeof example === "string" ? example : `hiq-editor call ${command!.name} --args '${JSON.stringify(example)}'`}`,
+    `Returns: ${fields.join(", ")}`,
+  ].join("\n") + "\n");
 }
 
 async function runCall(name: string, argsJson: string, fromStdin: boolean): Promise<void> {
@@ -89,32 +136,50 @@ async function runDoctor(offline = false): Promise<void> {
       : `hiq-editor ${VERSION}\nComplete native bundle verified (${bundle.platform}).\n`);
     return;
   }
-  const config = loadConfig();
   const started = Date.now();
+  let config: ReturnType<typeof loadConfig> | undefined;
+  let stage: "config" | "sso_identity" | "editor_datasources" | null = "config";
   let identity: Record<string, unknown> | null = null;
   let datasources = 0;
   let error: string | null = null;
   let cause: unknown;
   try {
-    const result = await executeCommand("datasources_list", {});
+    config = loadConfig();
+    const transport = authenticatedTransport(config);
+    stage = "sso_identity";
+    await transport.identity();
+    stage = "editor_datasources";
+    const result = await createEditorOperations(transport).execute("datasources_list", {});
     identity = result.data.account as Record<string, unknown>;
-    datasources = Array.isArray(result.data.items) ? result.data.items.length : 0;
+    datasources = result.data.total as number;
+    stage = null;
   } catch (failure) {
     cause = failure;
-    error = failure instanceof Error ? failure.message : String(failure);
+    error = stage === "config" ? failure instanceof EditorClientError ? failure.message : "Configuration loading failed."
+      : stage === "sso_identity" ? "SSO identity lookup failed."
+        : "Editor datasource lookup failed.";
   }
+  const hint = stage === "config"
+    ? "Check the environment credential configuration; stored login is used only when both environment credentials are unset. Confirm the authorization scope before signing in."
+    : stage === "sso_identity"
+      ? "Check the credential source and SSO access. Confirm the authorization scope before signing in; do not share credentials or device authorization links."
+      : stage === "editor_datasources"
+        ? "Check Editor datasource access with your administrator. Do not share credentials or device authorization links."
+        : null;
   const report = {
     ok: error === null,
     version: VERSION,
-    api_url: config.apiUrl,
-    sso_url: config.ssoUserInfoUrl,
-    credential_kind: config.credential?.kind ?? null,
+    api_url: error === null && config ? new URL(config.apiUrl).origin : null,
+    sso_url: error === null && config ? new URL(config.ssoUserInfoUrl).origin : null,
+    credential_kind: config?.credential?.kind ?? null,
     identity,
     datasources,
     latency_ms: Date.now() - started,
     error,
-    kind: cause instanceof EditorClientError ? cause.kind : error === null ? null : "unknown",
-    code: cause instanceof EditorClientError ? cause.code ?? null : null,
+    stage,
+    hint,
+    kind: cause instanceof EditorClientError ? cause.httpStatus === 401 ? "config" : cause.kind : error === null ? null : "unknown",
+    code: cause instanceof EditorClientError && (cause.code === "datasource_contract_mismatch" || /^\d{1,3}$/.test(cause.code ?? "")) ? cause.code : null,
   };
   process.stdout.write(jsonMode
     ? `${JSON.stringify(report)}\n`
@@ -123,15 +188,16 @@ async function runDoctor(offline = false): Promise<void> {
       `api:          ${report.api_url}`,
       `credential:   ${report.credential_kind ?? "MISSING"}`,
       `connectivity: ${report.ok ? `ok (${datasources} datasources, ${report.latency_ms}ms)` : `FAILED — ${error}`}`,
+      ...(report.stage ? [`stage:        ${report.stage}`, `next:         ${report.hint}`] : []),
     ].join("\n") + "\n");
-  if (!report.ok) process.exit(exitCodeFor(cause));
+  if (!report.ok) process.exit(cause instanceof EditorClientError && cause.httpStatus === 401 ? 2 : exitCodeFor(cause));
 }
 
 function emitLifecycle(result: unknown): void {
   process.stdout.write(`${JSON.stringify(result, null, jsonMode ? undefined : 2)}\n`);
 }
 
-const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "login", "logout", "version", "install", "install-skill", "installation", "upgrade", "uninstall"]);
+const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "login", "logout", "version", "install", "install-skill", "installation", "upgrade", "uninstall", "drafts"]);
 
 async function main(): Promise<void> {
   const rawArgs = process.argv.slice(2);
@@ -159,13 +225,25 @@ async function main(): Promise<void> {
     .epilogue(
       "Environment:\n" +
       "  HIQ_EDITOR_TOKEN       SSO token or Cortex task delegation JWT\n" +
-      "  HIQ_EDITOR_API_KEY     HiQ API key (mutually exclusive with token)\n" +
+      "  HIQ_EDITOR_API_KEY     Personal HiQ API key (mutually exclusive with token)\n" +
       "  HIQ_EDITOR_API_URL     Native API (default: https://x.hiqlcd.com/api/dataset)\n\n" +
+      "Host-injected credentials take priority over standalone login; blank or conflicting environment credentials prevent fallback.\n" +
+      "Confirm your authorization scope before login. Never share passwords, tokens, or device authorization links.\n\n" +
       "Exit codes: 0 ok · 2 config · 3 validation · 4 upstream · 5 transport · 1 unknown",
     )
     .demandCommand(1, "")
-    .command("list", "List stable Editor domain commands.", (value) => value, (argv) => runList(Boolean(argv.json)))
+    .command("list", "List Editor commands.", (value) => value.option("schema", { type: "boolean", default: false, describe: "Print the full domain command schemas" }), (argv) => runList(Boolean(argv.json), Boolean(argv.schema)))
+    .command("drafts", "Create or revoke a draft share link.", (value) => value
+      .demandCommand(1)
+      .command("share <draftId>", "Create an expiring link to a draft.", (sub) => sub
+        .positional("draftId", { type: "string", demandOption: true })
+        .option("ttl-hours", { type: "number", requiresArg: true, describe: "Link lifetime in hours (1 to 720; server default: 72)." }),
+      (argv) => shareDraft(argv.draftId, argv.ttlHours))
+      .command("unshare <token>", "Revoke a draft share link.", (sub) => sub
+        .positional("token", { type: "string", demandOption: true }),
+      (argv) => unshareDraft(argv.token)))
     .command("doctor", "Verify native bundle or actual SSO and Editor API access.", (value) => value
+      .epilogue("Host-injected credentials take priority over standalone login; blank or conflicting environment credentials prevent fallback. Confirm your authorization scope before login. Never share passwords, tokens, or device authorization links.")
       .option("offline", { type: "boolean", default: false, describe: "Verify the complete native distribution without opening credentials or making API requests." }), async (argv) => {
       try { await runDoctor(Boolean(argv.offline)); } catch (error) { emitError(error); }
     })
@@ -208,14 +286,18 @@ async function main(): Promise<void> {
       try { const { uninstall } = await import("./installation.js"); emitLifecycle(await uninstall({ root: argv.installRoot, directory: argv.directory, yes: argv.yes })); }
       catch (error) { emitError(error); }
     })
-    .command("login", "Sign in through the existing HiQ device flow.", (value) => value, async () => {
-      try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode); } catch (error) { emitError(error); }
+    .command("login", "Sign in through the existing HiQ device flow.", (value) => value
+      .epilogue("Confirm your authorization scope before login. Host-injected credentials take priority over stored login. Never share passwords, tokens, or device authorization links.")
+      .option("api-key", { type: "boolean", default: false, describe: "Store a personal API key issued with the approved sign-in instead of the expiring SSO session." }), async (argv) => {
+      try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode, Boolean(argv.apiKey)); } catch (error) { emitError(error); }
     })
     .command("logout", "Remove stored login credentials.", (value) => value, async () => {
       try { const { runLogout } = await import("./login.js"); runLogout(jsonMode); } catch (error) { emitError(error); }
     })
-    .command("describe <command>", "Print one command contract.", (value) => value.positional("command", { type: "string" }), (argv: ArgumentsCamelCase<{ command?: string }>) => {
-      try { runDescribe(String(argv.command ?? "")); } catch (error) { emitError(error); }
+    .command("describe <words..>", "Print parameters, an example and return fields.", (value) => value
+      .positional("words", { type: "string", array: true, demandOption: true })
+      .option("schema", { type: "boolean", default: false, describe: "Print the full domain command schemas" }), (argv) => {
+      try { runDescribe(argv.words ?? [], Boolean(argv.schema)); } catch (error) { emitError(error); }
     })
     .command("call <command>", "Invoke a domain command with a JSON object.", (value) => value
       .positional("command", { type: "string" })

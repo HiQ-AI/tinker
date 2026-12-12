@@ -1,6 +1,6 @@
 ---
 name: hiq-editor
-description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI or its stdio MCP tools - write a JSON process document (or bring an openLCA JSON-LD Process), validate it, create a draft-box draft, fix and submit it to the workspace, trial-calculate it and, with explicit authorization, submit it for review.
+description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI or its stdio MCP tools - write a JSON process document (or bring an openLCA JSON-LD Process), validate it, create a draft-box draft, fix and submit it to the workspace, trial-calculate it and, with explicit authorization, submit it for review. Use the CLI to create or revoke an expiring draft share link.
 ---
 
 # HiQ Editor expert
@@ -16,14 +16,15 @@ If the program is missing, read the [installation manual](https://download.hiq.e
 shows the signed-in account and whether the Editor answers.
 
 The CLI takes exactly one of `HIQ_EDITOR_TOKEN` and `HIQ_EDITOR_API_KEY`, or the
-login saved by `hiq-editor login` (the HiQ device flow). Never show, copy or ask
+login saved by `hiq-editor login` (the HiQ device flow; `--api-key` stores a
+long-lived personal key instead of the SSO session). Never show, copy or ask
 for the token in conversation. Installing grants no Editor data permission; the
 Editor decides account, datasource and process access.
 
 Before a write, know the account and the target datasource. Ask the user when
 either is ambiguous.
 
-## How every command works
+## How domain commands work
 
 - `hiq-editor list --json` lists the commands. `hiq-editor describe COMMAND --json`
   gives its `inputSchema`, `outputSchema`, `errorSchema` and a minimal `example`.
@@ -43,6 +44,19 @@ either is ambiguous.
 
 ## Families
 
+| Task | Command | Key fields |
+|---|---|---|
+| Check exchanges of several processes | `process-show --process-ids ID1,ID2` | `results[].process`, `exchanges`, per-ID errors |
+| Search by name or reference product | `processes-list --datasource NAME --keywords WORD1,WORD2` | `items[].id`, `name`, `status`, `location` |
+| Inspect selected draft fields | `draft-show --draft-ids ID1,ID2 --fields basicInformation.descriptionGeneral` | `results[].draft`, `data`, `missing_fields` |
+| Save a simple field change | `draft-save --draft-id ID --set 'basicInformation.descriptionGeneral=TEXT'` | `snapshot_version`, `changes`, `preflight` |
+| Find a dictionary value | `dictionary-search --menu technical_level` | `items[].id`, `code`, `name` |
+| Check if a saved draft can submit | `draft-submit --draft-id ID --validate-only` | `preflight.status`, `preflight.issues` |
+
+Check `preflight.status` even when `--validate-only` exits 0. Use `process-show --full`
+when raw sections are necessary. The exchange summary does not look up licensed
+background details. `describe drafts share` shows the share link command.
+
 **Lists** — `datasources-list`, `processes-list`, `flows-search`, `data-items-search`,
 `product-categories-search`, `sources-search`, `persons-search`, `drafts-list`. Each returns `data.items`,
 `data.total` and `data.next_cursor`. Pass `--cursor` for the next page or
@@ -51,16 +65,34 @@ either is ambiguous.
 For data item IDs, use `data-items-search --keyword NAME --json` and inspect
 all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
-**Reads** — `process-show`, `draft-show`. `draft-show --out-file ABS_PATH`
+**Reads** — `process-show`, `draft-show`, `draft-upr-check`. `draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
 
-**Writes** — `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,
+**Writes** — `draft-upr-import`, `draft-create`, `draft-save`, `draft-submit`, `draft-delete`,
 `process-update`, `process-item-update`, `process-trial-calculate`,
-`process-submit-review`. Every write takes `--validate-only` and writes nothing
+`process-submit-review`. Except for `draft-upr-import`, writes take `--validate-only` and write nothing
 (`data.written: false`). Checks depend on the command: `draft-save` previews the
-client-side merge; `draft-submit` runs the Editor's submit validation. A real
-write returns `data.written: true`; use `draft-show` to read a saved snapshot.
+client-side merge; `draft-submit` runs the Editor's submit validation. Those writes
+return `data.written: true`; use `draft-show` to read a saved snapshot.
 When a write's outcome is unknown, read it back before repeating it.
+
+For markets, run `market-options --json`, then `market-options --plan-id PLAN --json`.
+Preview with `market-expand --plan-id PLAN --process-ids P1,P2 --location-ids L1,L2 --system-model CUT_OFF --json`.
+Use the requested source model. Inspect `data.results` for each process/location. Add `--confirm` only after approval;
+for updates include `--update-ids M1,M2` with the approved existing market IDs. Inspect each status, not just `ok`.
+For `pending` or uncertain writes check `process-show --process-id MARKET_ID --json` and the editor log first.
+After a confirmed calculation failure, run only `process-trial-calculate --process-id MARKET_ID --json` using `market_id`.
+Never rerun expansion to retry calculation.
+
+For an existing UPR XLSX, run `datasources-list --json`, then
+`draft-upr-check --file ABS_PATH --datasource ID --json`. It checks sheet names,
+identity and the returned datasource list, not cell values, business rules,
+references, server validation or finer-grained authorization. After explicit
+authorization, `draft-upr-import --file ABS_PATH --datasource ID --json` writes a
+new personal draft and may write related resources; it does not submit to the
+workspace. Read the returned `draft_id` with `draft-show`. A failed or timed-out
+import can have an unknown outcome; inspect the draft list before deciding what
+to do, and do not automatically retry.
 
 ## Put a dataset into the Editor
 
@@ -109,8 +141,8 @@ needs no second confirmation.
 The draft box holds unfinished datasets outside the workspace. Saves are not
 validated, so a draft can be completed over many saves and submitted once.
 
-- For a confirmed person contact, use `persons-search --name NAME --json`,
-  inspect all pages and use the returned selector details to distinguish
+- For a confirmed person contact, use `persons-search --name NAME --json` or
+  `persons-search --email EMAIL --json`, inspect all pages and use the returned selector details to distinguish
   candidates. Ask the user to resolve ambiguity. The result does not establish
   who is responsible and does not modify a draft.
   The Editor uses the person ID and name for `dataSetGeneratorId` /
@@ -123,11 +155,20 @@ validated, so a draft can be completed over many saves and submitted once.
   link an account or modify a draft. The receipt has no contact ID; the person
   must inspect and confirm the read-only candidates. If the result is uncertain,
   do not retry; search first and verify the candidates.
-- For `managementInformation.dataSetFormatSourceId`, search with
-  `sources-search --title TITLE --classification DATA_SET_FORMATS --json`.
+- Search visible sources by title with `sources-search --title TITLE --json`.
+  Add `--classification` to filter by a supported category; for
+  `managementInformation.dataSetFormatSourceId`, use `DATA_SET_FORMATS`.
   Inspect all pages and use only the source confirmed by the user; this lookup
   does not select a candidate or modify a draft.
 
+- On `draft_import_outcome_unknown`, run the returned `draft-upr-receipt` command
+  with that request ID. It checks the original import without uploading again.
+- Use `review-history --process-id ID --json` for approval status and the recorded
+  first submission time. Use the workspace process ID, not the draft ID.
+- `drafts-list` and `draft-show` report `workspace_process_status` (the workspace
+  process status ID) and `active_approval_status` (current PENDING or REVIEWING
+  approval). A null field means the draft query did not supply that status.
+  `last_submit_time` is submission to the workspace, not submission for approval.
 - `draft-show` returns four sections in the Editor's own field names:
   `basicInformation`, `modelingAndValidation`, `managementInformation` and
   `uprProcessData` (cores with their `processDataList` items).
@@ -149,6 +190,21 @@ validated, so a draft can be completed over many saves and submitted once.
   last-change time, not these two submitted request values.
 - `draft-submit` creates the workspace process on first submission and updates
   it afterwards. `draft-delete` removes the draft only; its process stays.
+
+### Share a draft link
+
+- `hiq-editor drafts share DRAFT_ID --json` creates a link that expires after 72
+  hours by default. The Editor accepts an integer from 1 to 720 for `--ttl-hours`.
+  Give the intended recipient `data.url`; `data.expiresAt` gives the expiry in
+  UTC. `data.token` is the share token used to revoke this link. The link uses
+  `https://editor.hiqlcd.com` with the default API host. For a custom or UAT host,
+  it uses the origin (scheme, host and port) from `HIQ_EDITOR_API_URL`.
+- `hiq-editor drafts unshare SHARE_TOKEN --json` revokes that link and returns
+  `data.revoked: true`. Use the share token returned by `drafts share`, not a
+  draft ID or a login credential.
+
+Both commands use the signed-in Editor account and are CLI-only. Run
+`hiq-editor drafts --help` to see them. Sharing does not submit the draft.
 
 ### Complete a draft's flow
 

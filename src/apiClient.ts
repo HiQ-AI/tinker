@@ -103,14 +103,22 @@ function combinedSignal(timeoutMs: number, ...signals: Array<AbortSignal | undef
 }
 
 async function parseJson<T extends object>(response: Response, service: string): Promise<T> {
+  let body: T;
   try {
-    return await response.json() as T;
+    body = await response.json() as T;
   } catch {
     throw new EditorClientError(
       response.ok ? "transport" : "upstream",
       `${service} returned HTTP ${response.status} with a non-JSON body.`,
+      undefined,
+      undefined,
+      response.status,
     );
   }
+  if (body === null && response.status === 401) {
+    throw new EditorClientError("upstream", `${service} returned HTTP 401.`, undefined, undefined, response.status);
+  }
+  return body;
 }
 
 function checkEnvelope<T>(response: Response, envelope: NativeEnvelope<T>): NativeEnvelope<T> {
@@ -123,7 +131,7 @@ function checkEnvelope<T>(response: Response, envelope: NativeEnvelope<T>): Nati
       : response.status >= 500
         ? "upstream"
         : "validation";
-    throw new EditorClientError(kind, message, code == null ? undefined : String(code));
+    throw new EditorClientError(kind, message, code == null ? undefined : String(code), undefined, response.status);
   }
   return envelope;
 }
@@ -153,9 +161,9 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
   const token = unwrapSsoToken(credential.value);
   let identityPromise: Promise<EditorIdentity> | undefined;
 
-  const authHeaders = (): Record<string, string> => credential.kind === "api-key"
-    ? { Authorization: token, Cookie: `accessToken=${token}; satoken=${token}`, "X-API-Key": token }
-    : { Authorization: `Bearer ${token}` };
+  const authHeaders = (): Record<string, string> => ({
+    Authorization: `Bearer ${token}`,
+  });
 
   async function resolveIdentity(): Promise<EditorIdentity> {
     const url = new URL(ssoUserInfoUrl);
@@ -228,9 +236,6 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
         ...init,
         headers: {
           ...authHeaders(),
-          ...(credential.kind === "api-key" ? {
-            Cookie: `satoken=${who.accessToken}; userId=${who.userId}; accessToken=${who.accessToken}`,
-          } : {}),
           userId: who.userId,
           Accept: "application/json",
           ...init.headers,
@@ -249,10 +254,9 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
     credentialKind: credential.kind,
     identity: (opts) => abortable(identity(), combinedSignal(opts?.timeoutMs ?? requestTimeoutMs, options.signal, opts?.signal)),
     get: (path, params, opts) => request(pathWithQuery(path, params), { method: "GET" }, opts?.timeoutMs ?? requestTimeoutMs, opts?.signal),
-    post: (path, body, opts) => request(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }, opts?.timeoutMs ?? requestTimeoutMs, opts?.signal),
+    post: (path, body, opts) => request(path, body instanceof FormData
+      ? { method: "POST", body }
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    opts?.timeoutMs ?? requestTimeoutMs, opts?.signal),
   };
 }
