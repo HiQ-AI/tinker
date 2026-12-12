@@ -140,6 +140,8 @@ hiq-editor process-submit-review --process-id <id> --json
 | `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
 | `process-item-update` | Patch an item's value or description under the server lock and read back. |
 | `process-trial-calculate` | Check, calculate and poll until the process reads as calculated. |
+| `market-options` | List enabled plans, or locations with `--plan-id ID`. |
+| `market-expand` | Preview a plan for selected locations and source system model; `--confirm` saves and calculates successful targets. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
 
 Conventions shared by every command:

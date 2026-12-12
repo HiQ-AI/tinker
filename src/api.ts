@@ -113,6 +113,8 @@ export interface EditorClient {
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processItemUpdate(input: { process_id: string; item_id: string; patch: { val?: number; description?: string } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processTrialCalculate(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  marketOptions(input: { plan_id?: string }, options?: RequestOptions): Promise<CommandResult>;
+  marketExpand(input: { plan_id: string; process_ids: string[]; location_ids: string[]; system_model: string; confirm?: boolean; update_ids?: string[] } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processSubmitReview(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftsList(input?: DraftsListInput, options?: RequestOptions): Promise<CommandResult>;
   draftShow(input: ({ draft_id: string; out_file?: string } | { draft_ids: string[] }) & { fields?: string[] }, options?: RequestOptions): Promise<CommandResult>;
@@ -163,6 +165,8 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     processUpdate: (input, o) => run("process_update", input, o),
     processItemUpdate: (input, o) => run("process_item_update", input, o),
     processTrialCalculate: (input, o) => run("process_trial_calculate", input, o),
+    marketOptions: (input, o) => run("market_options", input, o),
+    marketExpand: (input, o) => run("market_expand", input, o),
     processSubmitReview: (input, o) => run("process_submit_review", input, o),
     draftsList: (input, o) => run("drafts_list", input ?? {}, o),
     draftShow: (input, o) => run("draft_show", input, o),
