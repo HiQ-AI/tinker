@@ -6,7 +6,7 @@ JSON-LD Process) and land in the Editor draft box. Every command publishes its
 input and output JSON Schema. Its physical Skill guides the Editor operations. The CLI calls the Editor's
 native Spring Boot API through the existing APISIX route; it does not use MCP as
 its transport. An optional stdio MCP adapter exposes the stable domain commands
-except `person-create` to third-party MCP hosts.
+except `person-create`, `source-create` and `source-attach` to third-party MCP hosts.
 
 ## Architecture
 
@@ -125,7 +125,9 @@ hiq-editor process-submit-review --process-id <id> --json
 | `flow-properties-list` | Read properties by flow ID with BASIC_FLOW view permission. |
 | `flows-search` | Flows by name with id, type, category and unit. |
 | `data-items-search` | Read-only data item candidates by name, with string IDs. |
-| `sources-search` | Read-only source candidates by title, optionally filtered by classification. |
+| `source-create` / `source-attach` | Create a source or upload local evidence after confirmation. |
+| `source-show` | Inspect source and attachment. |
+| `source-search` / `sources-search` | Read-only source candidates by title, optionally filtered by classification. |
 | `persons-search` | Read-only person contact candidates by name or exact email with selector details. |
 | `person-create` | Create a person contact after explicit confirmation, then list candidates for manual identification. |
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
@@ -135,13 +137,14 @@ hiq-editor process-submit-review --process-id <id> --json
 | `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |
 | `draft-upr-receipt` | Check the current account’s workbook import by request ID without a new upload. |
 | `review-history` | Read visible approval statuses and submission times by workspace process ID. |
+| `review-status` | Read your submission status and responsibility counts by application ID. |
 | `draft-create` | `POST /processDraft/create`: the Editor resolves every name and returns all problems at once; missing data items and the reference flow are created, the draft is saved idempotently by `request_id` and read back row by row. |
 | `draft-save` | Save a patch or scalar `--set` assignments; return saved field changes and submit preflight. |
 | `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
 | `draft-delete` | Delete one draft and confirm it is gone. |
 | `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
 | `process-item-update` | Patch an item's value or description under the server lock and read back. |
-| `process-trial-calculate` | Check, calculate and poll until the process reads as calculated. |
+| `process-trial-calculate` | Check even for validation and reuse. Blocking messages stop calculation; warnings appear in `check_warning`. |
 | `market-options` | List enabled plans, or locations with `--plan-id ID`. |
 | `market-expand` | Preview a plan for selected locations and source system model; `--confirm` saves and calculates successful targets. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
@@ -236,6 +239,21 @@ matching order, for example `"[\"id1\",\"id2\"]"` and
 `"[\"name1\",\"name2\"]"`. Searching neither selects a candidate nor modifies a
 draft; a result does not establish who is responsible for a dataset.
 
+Download the original evidence locally. Search first, create only if missing,
+then upload the original and verify `data.source.attachment`:
+
+```sh
+hiq-editor source-search --title Report --json
+hiq-editor source-create --title Report --classification REFERENCE_CITATION --first-author Publisher --publication-type MONOGRAPH --confirm --json
+hiq-editor source-attach --source-id ID --file /absolute/path/report.pdf --confirm --json
+hiq-editor source-show --source-id ID --json
+```
+
+Set `source_id` on every exchange (comma-separated for multiple UUIDs).
+`description` alone is not a citation. Check `data.readback.all_match`:
+`rows` compares each saved `sourceId`, and `source_infos` compares the
+unique references with the process `sourceInfos`.
+
 Search all visible sources by title, or filter by a classification:
 
 ```sh
@@ -259,6 +277,13 @@ Use `hiq-editor review-history --process-id <workspace-process-id> --json` to re
 `approval_status` and `approval_submitted_at` from visible applications. The time
 is the application record’s first submission in Beijing time, not workspace
 submission or a later resubmission.
+
+With your own Editor login, use `hiq-editor review-status --application-id <application_id> --json`
+with an ID from `review-history`. Assigned reviewers and administrators can read
+`approval_status`, `current_round`, `submitted_by_me`, `completed_responsibilities`
+and `required_responsibilities`. A local draft is not a formal submission.
+`submitted_by_me` is null for an unassigned administrator. Prior final decisions
+can count toward completion without a new submission this round.
 
 ## Management information times
 
@@ -454,7 +479,7 @@ command's input object.
 ## MCP adapter
 
 `hiq-editor-mcp` is an optional local adapter. Its tools use the same command
-schemas and local implementations as the CLI, except that `person_create` is
+schemas and local implementations as the CLI, except that `person_create`, `source_create` and `source_attach` are
 not exposed or callable through MCP. It does not connect to the remote
 `/mcp/editor` endpoint and cannot expose arbitrary server tools.
 

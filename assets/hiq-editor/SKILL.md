@@ -6,7 +6,7 @@ description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI o
 # HiQ Editor expert
 
 Work through the installed `hiq-editor` CLI or the matching `hiq-editor-mcp`
-tools; shared commands have the same inputs and results. `person-create` is not
+tools; shared commands have the same inputs and results. `person-create`, `source-create` and `source-attach` are not
 available through MCP.
 
 ## Installation and account
@@ -157,6 +157,13 @@ validated, so a draft can be completed over many saves and submitted once.
   link an account or modify a draft. The receipt has no contact ID; the person
   must inspect and confirm the read-only candidates. If the result is uncertain,
   do not retry; search first and verify the candidates.
+- Download original evidence locally. Run `source-search --title TITLE --json`.
+  If missing, use `source-create --title TITLE --classification CLASS --first-author REF --publication-type TYPE`.
+  Upload with `source-attach --source-id ID --file ABS_PATH`; use `--confirm` for each authorized write.
+  Verify `source-show --source-id ID --json` returns the intended `data.source.attachment`.
+  Set `source_id` on every exchange (multiple UUIDs separated by commas); `description` alone is insufficient.
+  Inspect `data.readback.rows` and `data.readback.source_infos` before using the draft.
+  Resolve blocking trial messages and inspect `check_warning` even on validation or reuse.
 - Search visible sources by title with `sources-search --title TITLE --json`.
   Add `--classification` to filter by a supported category; for
   `managementInformation.dataSetFormatSourceId`, use `DATA_SET_FORMATS`.
@@ -167,6 +174,10 @@ validated, so a draft can be completed over many saves and submitted once.
   with that request ID. It checks the original import without uploading again.
 - Use `review-history --process-id ID --json` for approval status and the recorded
   first submission time. Use the workspace process ID, not the draft ID.
+- Use `review-status --application-id ID --json` with the `application_id` from
+  `review-history`. `submitted_by_me` tracks formal submission this round, not a
+  local draft. Null means unassigned. Read the decision from `approval_status`,
+  not from the completed and required responsibility counts.
 - `drafts-list` and `draft-show` report `workspace_process_status` (the workspace
   process status ID) and `active_approval_status` (current PENDING or REVIEWING
   approval). A null field means the draft query did not supply that status.
