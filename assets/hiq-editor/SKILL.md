@@ -174,6 +174,10 @@ validated, so a draft can be completed over many saves and submitted once.
   with that request ID. It checks the original import without uploading again.
 - Use `review-history --process-id ID --json` for approval status and the recorded
   first submission time. Use the workspace process ID, not the draft ID.
+- Use `review-status --application-id ID --json` with the `application_id` from
+  `review-history`. `submitted_by_me` tracks formal submission this round, not a
+  local draft. Null means unassigned. Read the decision from `approval_status`,
+  not from the completed and required responsibility counts.
 - `drafts-list` and `draft-show` report `workspace_process_status` (the workspace
   process status ID) and `active_approval_status` (current PENDING or REVIEWING
   approval). A null field means the draft query did not supply that status.

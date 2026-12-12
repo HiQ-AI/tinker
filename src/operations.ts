@@ -240,6 +240,10 @@ function outputSchemas() {
     reviewHistory: z.object({ items: z.array(z.object({
       application_id: text, approval_status: nullableText, approval_submitted_at: nullableText,
     })) }),
+    reviewStatus: z.object({
+      application_id: text, approval_status: text, current_round: count,
+      submitted_by_me: z.boolean().nullable(), required_responsibilities: count, completed_responsibilities: count,
+    }),
     draftCreate: written(
       {
         ...conversion, process_name: text, datasource_id: nullableText, reference_flow_id: nullableText,
@@ -2023,6 +2027,28 @@ function buildOperations(api: BoundApi): CommandDef[] {
         const items = parsed.data.map((row) => ({ application_id: row.id, approval_status: row.approvalStatus,
           approval_submitted_at: row.startTime }));
         return { text: items.map((item) => JSON.stringify(item)).join("\n") || "No visible applications.", data: { items } };
+      },
+    }),
+    defineCommand({
+      name: "review_status",
+      description: "Read approval status, current round, my formal submission this round (null if unassigned), and completed/required responsibilities by application ID from review-history.",
+      schema: { application_id: draftIdSchema },
+      output: out.reviewStatus,
+      readOnly: true,
+      example: { application_id: "1868123456789012345" },
+      run: async ({ application_id }) => {
+        const { data } = await api.get<unknown>("/approval/reviewStatus", { applicationId: application_id });
+        const parsed = z.object({
+          applicationId: z.literal(application_id), approvalStatus: z.string().trim().min(1), currentRound: z.number().int().positive(),
+          submittedByMe: z.boolean().nullable(), requiredResponsibilities: z.number().int().nonnegative(),
+          completedResponsibilities: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative()),
+        }).safeParse(data);
+        if (!parsed.success) throw new EditorClientError("upstream", "Editor returned invalid approval status.", "review_status_contract_mismatch");
+        const row = parsed.data;
+        const status = { application_id, approval_status: row.approvalStatus, current_round: row.currentRound,
+          submitted_by_me: row.submittedByMe, required_responsibilities: row.requiredResponsibilities,
+          completed_responsibilities: row.completedResponsibilities };
+        return { text: JSON.stringify(status), data: status };
       },
     }),
     defineCommand({

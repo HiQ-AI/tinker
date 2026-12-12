@@ -137,6 +137,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |
 | `draft-upr-receipt` | Check the current account’s workbook import by request ID without a new upload. |
 | `review-history` | Read visible approval statuses and submission times by workspace process ID. |
+| `review-status` | Read your submission status and responsibility counts by application ID. |
 | `draft-create` | `POST /processDraft/create`: the Editor resolves every name and returns all problems at once; missing data items and the reference flow are created, the draft is saved idempotently by `request_id` and read back row by row. |
 | `draft-save` | Save a patch or scalar `--set` assignments; return saved field changes and submit preflight. |
 | `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
@@ -276,6 +277,13 @@ Use `hiq-editor review-history --process-id <workspace-process-id> --json` to re
 `approval_status` and `approval_submitted_at` from visible applications. The time
 is the application record’s first submission in Beijing time, not workspace
 submission or a later resubmission.
+
+With your own Editor login, use `hiq-editor review-status --application-id <application_id> --json`
+with an ID from `review-history`. Assigned reviewers and administrators can read
+`approval_status`, `current_round`, `submitted_by_me`, `completed_responsibilities`
+and `required_responsibilities`. A local draft is not a formal submission.
+`submitted_by_me` is null for an unassigned administrator. Prior final decisions
+can count toward completion without a new submission this round.
 
 ## Management information times
 
