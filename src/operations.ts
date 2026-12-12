@@ -20,7 +20,7 @@ import { readBytes, requireAbsolute } from "./files.js";
 import { EditorClientError } from "./types.js";
 import { isOlcaProcess, mapOlcaProcess } from "./olcaProcess.js";
 import { scalarPatch, snapshotChanges, snapshotField } from "./snapshot.js";
-import { issuesFromZod, processDocumentSchema, processName as documentProcessName, requiredMessage, validateProcessDocument,
+import { issuesFromZod, processDocumentSchema, sourceIdSchema, processName as documentProcessName, requiredMessage, validateProcessDocument,
   type DocumentIssue, type ProcessDocument } from "./processDocument.js";
 
 const MIDDLE_FLOW_CATEGORY_UUID = "f4d1d8ab-e974-46a3-aa49-387029c473b";
@@ -202,6 +202,9 @@ function outputSchemas() {
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
     dictionary: page(z.object({ id: text, code: nullableText, name: text, status: z.union([z.number(), text]).nullable() }), { menu: text }),
     sources: page(z.object({ id: text, title: text, classification: nullableText, first_author: nullableText, publication_type: nullableText })),
+    sourceCreate: written({}, { id: text, title: text }),
+    sourceShow: z.object({ source: anyObject }),
+    sourceAttach: written({}, { attachment: anyObject }),
     persons: page(z.object({
       id: text, name: text, type: z.literal("person"), company_name: nullableText,
       address: nullableText, telephone: nullableText, telefax: nullableText, email: nullableText,
@@ -219,7 +222,7 @@ function outputSchemas() {
       { process_id: text, item_id: text.optional(), patch: anyObject, readback: processShow },
     ),
     trialCalculate: written(
-      { process_id: text, process_name: text, calculated: z.boolean(), items: count },
+      { process_id: text, process_name: text, calculated: z.boolean(), items: count, check_warning: text.optional() },
       { process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional(), check_warning: text.optional() },
     ),
     submitReview: written(
@@ -250,9 +253,10 @@ function outputSchemas() {
         reference_flow_id: text, reference_flow_created: z.boolean(), data_items_created: z.array(text),
         readback: z.object({
           all_match: z.boolean(), matched: count, extra_rows: count,
+          source_infos: z.object({ expected: z.array(text), actual: z.array(text), matches: z.boolean() }),
           rows: z.array(z.object({
-            index: count, data_item: text, category: text, value: z.number(), unit: text,
-            draft: z.object({ data_item: nullableText, element_id: nullableText, value: z.unknown(), unit: nullableText, category_id: nullableText }).nullable(),
+            index: count, data_item: text, category: text, value: z.number(), unit: text, source_id: nullableText,
+            draft: z.object({ data_item: nullableText, element_id: nullableText, value: z.unknown(), unit: nullableText, category_id: nullableText, source_id: nullableText }).nullable(),
             matches: z.boolean(), differences: z.array(text),
           })),
         }),
@@ -940,6 +944,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         if (Number(draft.val) !== input.value) differences.push(`value reads back as '${String(draft.val ?? "")}'`);
         if (string(draft.unitName) !== input.unit || !string(draft.unitId)) differences.push(`unit reads back as '${string(draft.unitName)}'`);
         if (!string(draft.categoryId)) differences.push("category was not recognized");
+        if (input.source_id !== undefined && (draft.sourceId ?? "") !== input.source_id) differences.push(`source_id reads back as '${draft.sourceId ?? ""}'`);
       }
       return {
         index,
@@ -947,12 +952,14 @@ function buildOperations(api: BoundApi): CommandDef[] {
         category: input.category,
         value: input.value,
         unit: input.unit,
+        source_id: input.source_id ?? null,
         draft: draft ? {
           data_item: string(draft.materialName) || null,
           element_id: string(draft.elementId) || null,
           value: draft.val ?? null,
           unit: string(draft.unitName) || null,
           category_id: string(draft.categoryId) || null,
+          source_id: typeof draft.sourceId === "string" ? draft.sourceId : null,
         } : null,
         matches: differences.length === 0,
         differences,
@@ -1032,7 +1039,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }
     const summary = draftSummary(record);
     const readback = readbackRows(document, object(record.data));
-    const allMatch = readback.matched === document.exchanges.length && readback.extra === 0;
+    const expectedSources = [...new Set(document.exchanges.flatMap((row) => (row.source_id ?? "").split(",").map((id) => id.trim()).filter(Boolean)))].sort();
+    const actualSources = array(object(object(record.data)?.modelingAndValidation)?.sourceInfos).map((item) => string(item.id)).sort();
+    const sourcesMatch = JSON.stringify(expectedSources) === JSON.stringify(actualSources);
+    const allMatch = readback.matched === document.exchanges.length && readback.extra === 0 && sourcesMatch;
     return {
       text: [
         `Draft ${server.replayed ? "already existed for this request_id" : "created"}: ${draftId}; the workspace was not changed.`,
@@ -1041,7 +1051,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         `Data items created: ${written.data_items_created.length}`,
         allMatch
           ? `Readback: all ${document.exchanges.length} exchanges match.`
-          : `Readback: ${readback.matched}/${document.exchanges.length} exchanges match${readback.extra ? `, ${readback.extra} extra rows` : ""}; see data.readback.`,
+          : `Readback: ${readback.matched}/${document.exchanges.length} exchanges match${readback.extra ? `, ${readback.extra} extra rows` : ""}${sourcesMatch ? "" : ", process sources differ"}; see data.readback.`,
       ].join("\n"),
       data: {
         written: true,
@@ -1056,7 +1066,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
         reference_flow_id: referenceFlow.flowId,
         reference_flow_created: referenceFlow.created,
         data_items_created: written.data_items_created,
-        readback: { all_match: allMatch, matched: readback.matched, extra_rows: readback.extra, rows: readback.rows },
+        readback: { all_match: allMatch, matched: readback.matched, extra_rows: readback.extra,
+          source_infos: { expected: expectedSources, actual: actualSources, matches: sourcesMatch }, rows: readback.rows },
         ...(olca ? { unmapped } : {}),
       },
     };
@@ -1114,29 +1125,26 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const process = object(before.data.process)!;
     const processName = string(process.name);
     const items = integer(object(before.data.counts)?.items) ?? 0;
-    if (!before.data.calculated && items === 0) {
-      throw new EditorClientError("validation", `Process '${processName}' has no process items.`, "process_empty",
-        { next: [`hiq-editor process-show --process-id ${processId} --json`] });
-    }
-    if (validateOnly) {
-      return { text: `Process '${processName}' (${processId}) ${before.data.calculated ? "is already calculated" : `can be calculated (${items} items)`}; nothing was written.`,
-        data: { written: false, process_id: processId, process_name: processName, calculated: before.data.calculated === true, items } };
-    }
-    if (before.data.calculated === true) {
-      return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1`, data: { written: true, process_id: processId, calculated: true, reused: true } };
-    }
     const body = { processId, processName };
     const { data: check } = await api.post<{ ignored: boolean; message: string }>("/calculation/check", body, { timeoutMs: 180_000 });
     if (check != null && check.ignored !== true) {
       throw new EditorClientError("validation", check.message || "Calculation check failed", "calculation_blocked");
     }
     const warning = check?.message;
+    const warningText = warning ? `\n${warning}` : "";
+    if (validateOnly) {
+      return { text: `Process '${processName}' (${processId}) ${before.data.calculated ? "is already calculated" : `can be calculated (${items} items)`}; nothing was written.${warningText}`,
+        data: { written: false, process_id: processId, process_name: processName, calculated: before.data.calculated === true, items, check_warning: warning } };
+    }
+    if (before.data.calculated === true) {
+      return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1${warningText}`, data: { written: true, process_id: processId, calculated: true, reused: true, check_warning: warning } };
+    }
     await api.post<unknown>("/calculation/add", body, { timeoutMs: 180_000 });
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const readback = await showProcess(processId);
       if (readback.data.calculated === true) {
         return {
-          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1${warning ? `\n${warning}` : ""}`,
+          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1${warningText}`,
           data: { written: true, process_id: processId, process_name: processName, calculated: true, readback: readback.data, check_warning: warning },
         };
       }
@@ -1144,8 +1152,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }
     throw new EditorClientError(
       "upstream",
-      `Calculation was accepted but process '${processId}' was not confirmed as calculated within the readback window.`,
-      "calculation_readback_pending",
+      `Calculation was accepted but process '${processId}' was not confirmed as calculated within the readback window.${warningText}`,
+      "calculation_readback_pending", { check_warning: warning },
     );
   }
 
@@ -1552,8 +1560,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
         return { items: parsed.data.data, total: parsed.data.total };
       }, (row) => `[${String(row.id)}] ${String(row.name)}`),
     }),
-    defineCommand({
-      name: "sources_search",
+    ...["sources_search", "source_search"].map((name) => defineCommand({
+      name,
       description: "Search visible sources by title and optional classification without modifying a draft.",
       schema: {
         title: z.string().trim().min(1),
@@ -1585,6 +1593,70 @@ function buildOperations(api: BoundApi): CommandDef[] {
           total: parsed.data.total,
         };
       }, (row) => `[${String(row.id)}] ${String(row.title)} | ${String(row.classification ?? "-")} | ${String(row.first_author ?? "-")} | ${String(row.publication_type ?? "-")}`),
+    })),
+    defineCommand({
+      name: "source_create",
+      description: "Create a source only with explicit confirmation.",
+      schema: {
+        title: z.string().trim().min(1),
+        classification: sourceClassification,
+        first_author: z.string().trim().min(1).describe("Source reference"),
+        publication_type: z.enum(["UNDEFINED", "ARTICLE_IN_PERIODICAL", "CHAPTER_IN_ANTHOLOGY", "MONOGRAPH", "DIRECT_MEASUREMENT", "ORAL_COMMUNICATION", "PERSONAL_WRITTEN_COMMUNICATION", "QUESTIONNAIRE", "SOFTWARE_OR_DATABASE", "OTHER_UNPUBLISHED_AND_GREY_LITERATURE"]),
+        reference_to_digital_file: z.string().optional(),
+        details: z.string().optional(),
+        confirm: z.boolean().default(false).describe("Explicitly confirm creating a new source"),
+        validate_only: validateOnly,
+      },
+      output: out.sourceCreate,
+      readOnly: false,
+      example: { title: "Example", classification: "REFERENCE_CITATION", first_author: "Example reference", publication_type: "MONOGRAPH", validate_only: true },
+      run: async (input) => {
+        if (input.validate_only) return { text: "Input valid; no source was created.", data: { written: false } };
+        if (!input.confirm) throw new EditorClientError("validation", "Creating a source requires --confirm.", "confirmation_required");
+        const response = await api.post<unknown>("/basicInfo/source/manage/add", {
+          title: input.title, classification: input.classification, firstAuthor: input.first_author,
+          publicationType: input.publication_type, referenceToDigitalFile: input.reference_to_digital_file, details: input.details,
+        });
+        const source = z.object({ id: z.string().min(1), title: z.string() }).parse(response.data);
+        return { text: `Source created: [${source.id}] ${source.title}`, data: { written: true, id: source.id, title: source.title } };
+      },
+    }),
+    defineCommand({
+      name: "source_show",
+      description: "Show a source and its attachment.",
+      schema: { source_id: sourceIdSchema },
+      output: out.sourceShow,
+      readOnly: true,
+      example: { source_id: "00000000-0000-4000-8000-000000000001" },
+      run: async (input) => {
+        const response = await api.post<unknown>(`/basicInfo/source/manage/detail/${encodeURIComponent(input.source_id)}`, {});
+        if (response.data == null) throw new EditorClientError("validation", `Source '${input.source_id}' was not found.`, "source_not_found");
+        const source = z.record(z.string(), z.unknown()).parse(response.data);
+        return { text: JSON.stringify(source, null, 2), data: { source } };
+      },
+    }),
+    defineCommand({
+      name: "source_attach",
+      description: "Upload a local evidence file to a source only with explicit confirmation.",
+      schema: {
+        source_id: sourceIdSchema,
+        file: z.string().min(1).describe("Absolute path of the evidence file"),
+        confirm: z.boolean().default(false),
+        validate_only: validateOnly,
+      },
+      output: out.sourceAttach,
+      readOnly: false,
+      example: { source_id: "00000000-0000-4000-8000-000000000001", file: "/path/evidence.pdf", validate_only: true },
+      run: async (input) => {
+        const bytes = await readBytes(input.file);
+        if (input.validate_only) return { text: "File read; no attachment was uploaded.", data: { written: false } };
+        if (!input.confirm) throw new EditorClientError("validation", "Uploading an attachment requires --confirm.", "confirmation_required");
+        const form = new FormData();
+        form.append("file", new Blob([new Uint8Array(bytes)]), basename(input.file));
+        const response = await api.post<unknown>(`/basicInfo/source/manage/${encodeURIComponent(input.source_id)}/attachment/upload`, form);
+        const attachment = z.object({ id: z.string().min(1) }).passthrough().parse(response.data);
+        return { text: `Attachment uploaded to source ${input.source_id}.`, data: { written: true, attachment } };
+      },
     }),
     defineCommand({
       name: "persons_search",
@@ -1854,7 +1926,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_trial_calculate",
-      description: "Trial-calculate one workspace process and confirm it reads as calculated.",
+      description: "Check before trial calculation, validation or reuse. Blocking issues stop calculation; warnings appear in check_warning.",
       schema: { process_id: processIdSchema, validate_only: validateOnly },
       output: out.trialCalculate,
       readOnly: false,
@@ -1955,7 +2027,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "draft_create",
-      description: "Create one draft from a process document or an olca-schema Process. The Editor resolves datasource, location, unit, data item and dictionary names and reports every problem at once; missing data items and the reference flow are created, the draft is saved and each exchange is read back. The workspace is not changed.",
+      description: "Create one draft from a process document or an olca-schema Process. Upload evidence with source-attach and set source_id on each exchange. The Editor resolves datasource, location, unit, data item and dictionary names and reports every problem at once; missing data items and the reference flow are created, the draft is saved and each exchange is read back. The workspace is not changed.",
       schema: {
         file: z.string().trim().min(1).max(4_096).optional(),
         document: z.record(z.string(), z.unknown()).optional(),
