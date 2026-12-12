@@ -76,6 +76,14 @@ client-side merge; `draft-submit` runs the Editor's submit validation. Those wri
 return `data.written: true`; use `draft-show` to read a saved snapshot.
 When a write's outcome is unknown, read it back before repeating it.
 
+For markets, run `market-options --json`, then `market-options --plan-id PLAN --json`.
+Preview with `market-expand --plan-id PLAN --process-ids P1,P2 --location-ids L1,L2 --system-model CUT_OFF --json`.
+Use the requested source model. Inspect `data.results` for each process/location. Add `--confirm` only after approval;
+for updates include `--update-ids M1,M2` with the approved existing market IDs. Inspect each status, not just `ok`.
+For `pending` or uncertain writes check `process-show --process-id MARKET_ID --json` and the editor log first.
+After a confirmed calculation failure, run only `process-trial-calculate --process-id MARKET_ID --json` using `market_id`.
+Never rerun expansion to retry calculation.
+
 For an existing UPR XLSX, run `datasources-list --json`, then
 `draft-upr-check --file ABS_PATH --datasource ID --json`. It checks sheet names,
 identity and the returned datasource list, not cell values, business rules,

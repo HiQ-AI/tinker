@@ -212,7 +212,7 @@ function outputSchemas() {
     ),
     trialCalculate: written(
       { process_id: text, process_name: text, calculated: z.boolean(), items: count },
-      { process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional() },
+      { process_id: text, process_name: text.optional(), calculated: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional(), check_warning: text.optional() },
     ),
     submitReview: written(
       { process_id: text, process_name: text, calculated: z.boolean(), submitted: z.boolean() },
@@ -1100,14 +1100,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
       return { text: `Process '${processName}' (${processId}) is already calculated.\nStatus: isCalculated=1`, data: { written: true, process_id: processId, calculated: true, reused: true } };
     }
     const body = { processId, processName };
-    await api.post<unknown>("/calculation/check", body, { timeoutMs: 180_000 });
+    const { data: check } = await api.post<{ ignored: boolean; message: string }>("/calculation/check", body, { timeoutMs: 180_000 });
+    if (check != null && check.ignored !== true) {
+      throw new EditorClientError("validation", check.message || "Calculation check failed", "calculation_blocked");
+    }
+    const warning = check?.message;
     await api.post<unknown>("/calculation/add", body, { timeoutMs: 180_000 });
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const readback = await showProcess(processId);
       if (readback.data.calculated === true) {
         return {
-          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1`,
-          data: { written: true, process_id: processId, process_name: processName, calculated: true, readback: readback.data },
+          text: `Calculation completed successfully.\nProcess: ${processName} (${processId})\nStatus: isCalculated=1${warning ? `\n${warning}` : ""}`,
+          data: { written: true, process_id: processId, process_name: processName, calculated: true, readback: readback.data, check_warning: warning },
         };
       }
       await delay(1_000);
@@ -1117,6 +1121,13 @@ function buildOperations(api: BoundApi): CommandDef[] {
       `Calculation was accepted but process '${processId}' was not confirmed as calculated within the readback window.`,
       "calculation_readback_pending",
     );
+  }
+
+  async function marketOptions(planId?: string) {
+    const response = planId
+      ? await api.get<unknown>("/datasetExpansion/getExpansionPlanLocationList", { planId })
+      : await api.post<unknown>("/datasetExpansion/getEnabledExpansionPlan", { name: "" });
+    return array(response.data).map(row => ({ id: string(row.id), name: string(row.name) }));
   }
 
   async function submitReview(processId: string, validateOnly: boolean): Promise<CommandResult> {
@@ -1453,6 +1464,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   const optionalText = z.string().trim().min(1).max(240).optional();
   const processIdSchema = z.string().trim().min(1).max(200);
+  const marketRow = z.object({
+    process_id: z.string(), location_id: z.string(), existing_ids: z.array(z.string()),
+    status: z.enum(["create", "update", "excluded", "ambiguous", "failed", "unknown", "calculated", "calculation_failed", "pending"]),
+    market_id: z.string().optional(), message: z.string().optional(),
+  });
   const draftIdSchema = z.string().trim().min(1).max(200);
   const snapshotVersion = z.number().int().min(1).optional()
     .describe("Expected current snapshot_version; the write is refused when the draft has moved on");
@@ -1712,6 +1728,94 @@ function buildOperations(api: BoundApi): CommandDef[] {
       example: { process_id: "1868123456789012345", item_id: "1868123456789012399", patch: { val: 0.42 }, validate_only: true },
       verify: (input) => `hiq-editor process-show --process-id ${input.process_id} --json`,
       run: (input) => updateProcess(input.process_id, input.patch, input.item_id, input.validate_only),
+    }),
+    defineCommand({
+      name: "market_options",
+      description: "List enabled market plans or, with a plan ID, its locations.",
+      schema: { plan_id: processIdSchema.optional() },
+      output: z.object({ items: z.array(z.object({ id: z.string(), name: z.string() })) }),
+      readOnly: true,
+      example: {},
+      run: async input => {
+        const items = await marketOptions(input.plan_id);
+        return { text: items.map(row => `${row.id} ${row.name}`).join("\n"), data: { items } };
+      },
+    }),
+    defineCommand({
+      name: "market_expand",
+      description: "Preview market expansion. Confirm to save and trial-calculate each successful target. Never repeat expansion to retry calculation.",
+      schema: {
+        plan_id: processIdSchema, system_model: processIdSchema.describe("Source system model code, e.g. CUT_OFF"),
+        process_ids: z.array(processIdSchema).min(1), location_ids: z.array(processIdSchema).min(1),
+        confirm: z.boolean().default(false).describe("Save the previewed selection"),
+        update_ids: z.array(processIdSchema).default([]).describe("Existing market IDs explicitly approved for overwrite"),
+        validate_only: validateOnly,
+      },
+      output: z.object({ written: z.boolean(), log_id: z.string().optional(), results: z.array(marketRow) }),
+      readOnly: false,
+      example: { plan_id: "123", system_model: "CUT_OFF", process_ids: ["456"], location_ids: ["789"] },
+      run: async input => {
+        const planId = input.plan_id;
+        if (!(await marketOptions()).some(plan => plan.id === planId)) {
+          throw new EditorClientError("validation", "Select an enabled plan from market-options.");
+        }
+        const locations = await marketOptions(planId);
+        const locationIds = [...new Set(input.location_ids)];
+        const processIds = [...new Set(input.process_ids)];
+        const invalid = locationIds.filter(id => !locations.some(loc => loc.id === id));
+        if (invalid.length) throw new EditorClientError("validation", `Locations outside this plan: ${invalid.join(", ")}`);
+        const body = { planId, systemModel: input.system_model, locationIds, processIds };
+        const preview = array((await api.post<unknown>("/datasetExpansion/getExpansionProcessList", body)).data);
+        const results: z.infer<typeof marketRow>[] = [];
+        const eligible: string[] = [];
+        for (const process_id of processIds) {
+          const source = preview.find(p => p.id === process_id);
+          const existing = object(source?.existingMarketIds);
+          if (source && !existing) throw new EditorClientError("upstream", "Editor did not return market update information. Nothing was saved.");
+          if (existing) eligible.push(process_id);
+          for (const location_id of locationIds) {
+            const ids = z.array(z.string()).parse(existing?.[location_id] ?? []);
+            const pair = { process_id, location_id, existing_ids: ids };
+            if (!existing) results.push({ ...pair, status: "excluded", message: "Not in preview for this plan and model" });
+            else if (ids.length > 1) results.push({ ...pair, status: "ambiguous", message: "Multiple existing markets" });
+            else results.push({ ...pair, status: ids.length ? "update" : "create" });
+          }
+        }
+        const render = () => results.map(r => [r.process_id, r.location_id, r.status, r.market_id ?? r.existing_ids.join(","), r.message].join(" ").trim()).join("\n");
+        if (!input.confirm || input.validate_only || !eligible.length) return { text: `Preview only\n${render()}`, data: { written: false, results } };
+        const confirmedMarketIds = results.filter(r => r.status === "update").flatMap(r => r.existing_ids);
+        if (confirmedMarketIds.some(id => !input.update_ids.includes(id)) || input.update_ids.some(id => !confirmedMarketIds.includes(id))) {
+          throw new EditorClientError("validation", "Preview again and specify the exact existing market IDs to overwrite with --update-ids.");
+        }
+        const receipt = await api.post<JsonObject>("/datasetExpansion/saveExpansion", { ...body, processIds: eligible, confirmedMarketIds }, { timeoutMs: 180_000 });
+        const details = array(receipt.data?.details);
+        for (const row of results) {
+          if (row.status !== "create" && row.status !== "update") continue;
+          const matches = details.filter(d => d.processId === row.process_id && d.locationId === row.location_id);
+          const detail = matches[0];
+          if (matches.length === 1 && detail.isSuccess === false) {
+            row.status = "failed";
+            row.message = string(detail.message) || "Expansion failed";
+            continue;
+          }
+          const target = string(detail?.subProcessId);
+          if (matches.length !== 1 || detail.isSuccess !== true || !target || details.filter(d => d.subProcessId === target).length !== 1) {
+            row.status = "unknown";
+            row.message = "No unique successful receipt; inspect the expansion log before retrying";
+            continue;
+          }
+          row.market_id = target;
+          try {
+            const calculation = await trialCalculate(target, false);
+            row.status = "calculated";
+            row.message = string(calculation.data.check_warning) || undefined;
+          } catch (error) {
+            row.status = error instanceof EditorClientError && error.code === "calculation_readback_pending" ? "pending" : "calculation_failed";
+            row.message = error instanceof Error ? error.message : String(error);
+          }
+        }
+        return { text: render(), data: { written: true, log_id: string(receipt.data?.id), results } };
+      },
     }),
     defineCommand({
       name: "process_trial_calculate",
