@@ -64,7 +64,7 @@ Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
   instead of the SSO session, so unattended agents keep working after the session
   expires or the account signs in elsewhere.
 
-The CLI sends the credential as `Authorization: Bearer …`. It first calls
+The CLI sends the credential as `Authorization: Bearer …` without cookies. It first calls
 `/api/sso/user/info/current` to resolve the authenticated `userId`, then sends the
 same credential plus `userId` to the native Editor API. Device login uses the
 existing `editor` disclosure scope and returns a full SSO login token. That scope

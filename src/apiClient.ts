@@ -163,7 +163,6 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
 
   const authHeaders = (): Record<string, string> => ({
     Authorization: `Bearer ${token}`,
-    Cookie: `accessToken=${token}; satoken=${token}`,
   });
 
   async function resolveIdentity(): Promise<EditorIdentity> {
@@ -237,7 +236,6 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
         ...init,
         headers: {
           ...authHeaders(),
-          Cookie: `satoken=${who.accessToken}; userId=${who.userId}; accessToken=${who.accessToken}`,
           userId: who.userId,
           Accept: "application/json",
           ...init.headers,
