@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import spawn from 'cross-spawn';
+import { tsImport } from 'tsx/esm/api';
 import { fixtureEnvironment } from '../tests/fixtureEnvironment.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -82,7 +83,8 @@ const evidence = [];
 try {
   assert.equal((await run(cli, ['version'])).stdout.trim(), receipt.version);
   const catalog = await json(cli, ['list', '--schema', '--json']);
-  assert.equal(catalog.length, 31);
+  const { COMMAND_NAMES } = await tsImport('../src/operations.ts', import.meta.url);
+  assert.deepEqual(catalog.map(({ name }) => name), COMMAND_NAMES);
   const doctor = await json(cli, ['doctor', '--offline', '--json'], { ...env, HIQ_EDITOR_API_KEY: 'synthetic-conflict' });
   assert.equal(doctor.bundle.payloadSha256, receipt.payloadSha256);
   assert.equal(requests.length, 0);
