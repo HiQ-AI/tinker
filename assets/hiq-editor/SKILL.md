@@ -86,6 +86,32 @@ For `pending` or uncertain writes check `process-show --process-id MARKET_ID --j
 After a confirmed calculation failure, run only `process-trial-calculate --process-id MARKET_ID --json` using `market_id`.
 Never rerun expansion to retry calculation.
 
+### Use JSON to edit a process
+
+Choose one input and a new absolute output path:
+
+```bash
+hiq-editor draft-upr-convert --file /work/upr.xlsx --datasource HiQLCD --out-file /work/process.json --json
+hiq-editor draft-export --draft-id ID --out-file /work/process.json --json
+hiq-editor process-export --process-id ID --out-file /work/process.json --json
+```
+
+Conversion is offline. Exports read the Editor. `draft-show --out-file` saves a snapshot, not a process document.
+Review `data.unmapped` before editing: workbook cells use sheet and 1-based row/column; exports use field pointers.
+P- sheets become one exchange table. Restore missing modeling fields and check each `background_id` against the intended version and system model: an ID can occur in multiple versions.
+
+```bash
+hiq-editor draft-create --file /work/process.json --validate-only --json
+hiq-editor draft-create --file /work/process.json --json
+hiq-editor draft-show --draft-id RETURNED_ID --json
+```
+
+Fix `data.issues` before creating a draft. Compare the returned exchanges and sources with the edited document.
+
+### Direct workbook upload
+
+Use this only when the requester supplied only a workbook and explicitly wants the Editor's native import.
+
 For an existing UPR XLSX, run `datasources-list --json`, then
 `draft-upr-check --file ABS_PATH --datasource ID --json`. It checks sheet names,
 identity and the returned datasource list, not cell values, business rules,
