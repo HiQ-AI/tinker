@@ -97,6 +97,9 @@ hiq-editor process-export --process-id ID --out-file /work/process.json --json
 ```
 
 Conversion is offline. Exports read the Editor. `draft-show --out-file` saves a snapshot, not a process document.
+For all three commands, `ok: true` (exit 0) means the file was written, even for an incomplete document.
+Fix `data.issues` in that file, then run `data.next` to validate it with the Editor.
+`ok: false` (nonzero exit) means no completed export. Check the input and choose a new, writable output path.
 Review `data.unmapped` before editing: workbook cells use sheet and 1-based row/column; exports use field pointers.
 P- sheets become one exchange table. Restore missing modeling fields and check each `background_id` against the intended version and system model: an ID can occur in multiple versions.
 
