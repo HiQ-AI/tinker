@@ -1097,28 +1097,40 @@ function buildOperations(api: BoundApi): CommandDef[] {
         ...changes.map((row) => `${row.field}: ${JSON.stringify(row.from)} -> ${JSON.stringify(row.to)}`)].join("\n"),
       data: { written: false, ...known, changes } };
     }
+    const lookup = `hiq-editor process-show --process-id ${/^[\w-]+$/.test(processId) ? processId : "'<process_id>'"} --full --json`;
+    const inspect = { ...known, next: [itemId && /^[\w-]+$/.test(itemId)
+      ? `${lookup} | jq '.data.items[] | select(.id == "${itemId}")'` : lookup] };
     let response: NativeEnvelope<unknown>;
     try {
       response = await api.post<unknown>(itemId ? "/processEdit/itemPatch" : "/processEdit/patch", { ...known, patch });
     } catch (error) {
-      if (error instanceof EditorClientError && error.kind === "upstream" && error.code === "403") throw error;
+      if (error instanceof EditorClientError) {
+        const status = error.httpStatus;
+        if (status === 404) {
+          throw new EditorClientError("validation", "Editor update endpoint or resource not found (HTTP 404).", "404", inspect, status);
+        }
+        if (error.kind === "config" || (status === 200 && error.kind === "validation") ||
+            (status !== undefined && status >= 400 && status < 500 && status !== 408)) {
+          throw new EditorClientError(error.kind, error.message, error.code ?? (status && status >= 400 ? String(status) : "update_rejected"), known, status);
+        }
+      }
       throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
-        "Update failed or its outcome is uncertain. Inspect the known process before repeating it.", "update_outcome_unknown", known);
+        "Update outcome is uncertain. Inspect the saved fields before repeating it.", "update_outcome_unknown", inspect);
     }
     const receipt = object(response.data);
     if (!receipt || receipt.process_id !== processId || receipt.updated !== true || receipt.calculated !== false || (itemId && receipt.item_id !== itemId)) {
-      throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", known);
+      throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", inspect);
     }
     let after: CommandResult;
     try { after = await showProcess(processId); }
     catch (error) {
-      throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
+      throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", inspect);
     }
     const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
     const matches = updated && Object.entries(patch).every(([key, value]) => key === "val"
       ? Number(updated[key]) === Number(value) : updated[key] === value);
     if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
-      throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", { process_id: processId, ...(itemId ? { item_id: itemId } : {}) });
+      throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", inspect);
     }
     return { text: `Updated and read back process '${processId}'${itemId ? ` item '${itemId}'` : ""}.`,
       data: { written: true, ...known, patch, readback: after.data } };
