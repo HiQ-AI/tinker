@@ -15,6 +15,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import readXlsxFile from "read-excel-file/node";
 import { z } from "zod";
 import type { EditorTransport, NativeEnvelope, QueryParams, RequestOptions } from "./apiClient.js";
+import { convertWorkbook } from "./uprDocument.js";
+import { exportDocument } from "./exportDocument.js";
 import { ensureDataItems } from "./dataItems.js";
 import { readBytes, requireAbsolute } from "./files.js";
 import { EditorClientError } from "./types.js";
@@ -1306,6 +1308,27 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }, draftLine, datasource ? { datasource: { id: datasource.id, name: datasource.name } } : {});
   }
 
+  async function outputDocument(outFile: string, result: Awaited<ReturnType<typeof convertWorkbook>> | ReturnType<typeof exportDocument>) {
+    requireAbsolute("out_file", outFile);
+    const { candidate, unmapped } = result;
+    const checked = validateProcessDocument(candidate);
+    if (!checked.document) {
+      if ("locations" in result) {
+        for (const issue of checked.issues) {
+          const location = result.locations.get(issue.pointer.split("/").slice(0, issue.pointer.startsWith("/exchanges/") ? 4 : 3).join("/"));
+          if (location) result.unmapped.push({ ...location, reason: issue.message });
+        }
+      }
+      throw invalidDocument(checked.issues, { unmapped });
+    }
+    await writeFile(outFile, `${JSON.stringify(checked.document, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+    const next = `hiq-editor draft-create --file '${outFile.replaceAll("'", "'\\''")}' --validate-only --json`;
+    return {
+      text: `${checked.document.exchanges.length} exchanges written to ${outFile}. Review ${unmapped.length} unmapped fields. Next: ${next}`,
+      data: { out_file: outFile, exchanges: checked.document.exchanges.length, unmapped, next },
+    };
+  }
+
   async function checkUpr(file: string, datasource: string): Promise<CommandResult> {
     const bytes = await readBytes(file);
     let sheets: string[];
@@ -1524,6 +1547,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
     .describe("Expected current snapshot_version; the write is refused when the draft has moved on");
   const draftSection = z.record(z.string(), z.unknown());
   const validateOnly = z.boolean().default(false).describe("Check everything and report what would change; write nothing");
+  const documentFile = z.string().trim().min(1).describe("New absolute path for process-document JSON");
+  const documentOutput = z.object({ out_file: z.string(), exchanges: z.number(), unmapped: z.array(z.object({
+    pointer: z.string().optional(), sheet: z.string().optional(), row: z.number().optional(), column: z.number().optional(), reason: z.string(),
+  })), next: z.string() });
   const datasourceRef = z.string().trim().min(1).max(200).describe("Datasource id or name");
   const listShape = {
     cursor: z.string().regex(/^[1-9]\d*$/u).optional().describe("next_cursor from the previous page"),
@@ -1988,6 +2015,44 @@ function buildOperations(api: BoundApi): CommandDef[] {
         if (draft_id) return showDraft(draft_id, out_file, fields);
         if (out_file) throw new EditorClientError("validation", "Use --out-file with a single --draft-id.", "invalid_arguments");
         return batchRead(draft_ids!, (id) => showDraft(id, undefined, fields));
+      },
+    }),
+    defineCommand({
+      name: "draft_upr_convert",
+      description: "Convert a UPR workbook offline to process-document JSON. Review unmapped cells before validation.",
+      schema: { file: z.string().trim().min(1), datasource: datasourceRef, out_file: documentFile },
+      output: documentOutput,
+      readOnly: false,
+      example: { file: "/abs/path/upr.xlsx", datasource: "HiQLCD", out_file: "/abs/path/process.json" },
+      run: async ({ file, datasource, out_file }) => outputDocument(out_file, await convertWorkbook(await readBytes(file), datasource)),
+    }),
+    defineCommand({
+      name: "draft_export",
+      description: "Export a draft to process-document JSON and list unrepresented snapshot fields.",
+      schema: { draft_id: draftIdSchema, out_file: documentFile },
+      output: documentOutput,
+      readOnly: false,
+      example: { draft_id: "1868123456789012345", out_file: "/abs/path/process.json" },
+      run: async ({ draft_id, out_file }) => {
+        const record = await findDraft(draft_id);
+        const data = object(record.data);
+        return outputDocument(out_file, exportDocument(object(record.metadata) ?? {}, object(data?.basicInformation) ?? {},
+          object(data?.modelingAndValidation) ?? {}, object(data?.managementInformation) ?? {},
+          array(data?.uprProcessData).map(group => object(group.processCore) ?? {}), draftItems(data)));
+      },
+    }),
+    defineCommand({
+      name: "process_export",
+      description: "Export a workspace process to process-document JSON and list unrepresented fields.",
+      schema: { process_id: processIdSchema, out_file: documentFile },
+      output: documentOutput,
+      readOnly: false,
+      example: { process_id: "1868123456789012345", out_file: "/abs/path/process.json" },
+      run: async ({ process_id, out_file }) => {
+        const { data } = await showProcess(process_id);
+        const result = exportDocument({}, object(data.base_info) ?? {}, {}, object(data.management_info) ?? {}, array(data.cores), array(data.items));
+        result.unmapped.push({ pointer: "/modeling", reason: "Workspace details do not return modeling and validation" });
+        return outputDocument(out_file, result);
       },
     }),
     defineCommand({

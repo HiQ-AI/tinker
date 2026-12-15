@@ -119,6 +119,9 @@ export interface EditorClient {
   processSubmitReview(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   draftsList(input?: DraftsListInput, options?: RequestOptions): Promise<CommandResult>;
   draftShow(input: ({ draft_id: string; out_file?: string } | { draft_ids: string[] }) & { fields?: string[] }, options?: RequestOptions): Promise<CommandResult>;
+  draftUprConvert(input: { file: string; datasource: string; out_file: string }, options?: RequestOptions): Promise<CommandResult>;
+  draftExport(input: { draft_id: string; out_file: string }, options?: RequestOptions): Promise<CommandResult>;
+  processExport(input: { process_id: string; out_file: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprCheck(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprImport(input: { file: string; datasource: string }, options?: RequestOptions): Promise<CommandResult>;
   draftUprReceipt(input: { request_id: string }, options?: RequestOptions): Promise<CommandResult>;
@@ -173,6 +176,9 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     processSubmitReview: (input, o) => run("process_submit_review", input, o),
     draftsList: (input, o) => run("drafts_list", input ?? {}, o),
     draftShow: (input, o) => run("draft_show", input, o),
+    draftUprConvert: (input, o) => run("draft_upr_convert", input, o),
+    draftExport: (input, o) => run("draft_export", input, o),
+    processExport: (input, o) => run("process_export", input, o),
     draftUprCheck: (input, o) => run("draft_upr_check", input, o),
     draftUprImport: (input, o) => run("draft_upr_import", input, o),
     draftUprReceipt: (input, o) => run("draft_upr_receipt", input, o),

@@ -133,6 +133,8 @@ hiq-editor process-submit-review --process-id <id> --json
 | `product-categories-search` | CPC categories by name or code, each read back to verify its code. |
 | `drafts-list` | The account's drafts with version, workspace link, current status and item counts. |
 | `draft-show` | Read one or more drafts and select dotted snapshot paths with `--fields`. |
+| `draft-upr-convert` | Convert a UPR workbook to process JSON offline. |
+| `draft-export`, `process-export` | Save draft or workspace data as process JSON. |
 | `draft-upr-check` | Read-only XLSX sheet, account and datasource check. |
 | `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |
 | `draft-upr-receipt` | Check the current account’s workbook import by request ID without a new upload. |
@@ -165,7 +167,31 @@ Conventions shared by every command:
 - **describe** prints parameters, an example and key return fields. `describe drafts share` documents the share command.
 - **list** prints command names and short descriptions. Add `--schema --json` to `list` or `describe COMMAND` for the full domain schemas.
 
-### Import an XLSX as your draft
+### Use JSON to edit a process
+
+Choose one input and a new absolute output path:
+
+```bash
+hiq-editor draft-upr-convert --file /work/upr.xlsx --datasource HiQLCD --out-file /work/process.json --json
+hiq-editor draft-export --draft-id ID --out-file /work/process.json --json
+hiq-editor process-export --process-id ID --out-file /work/process.json --json
+```
+
+Conversion is offline. Exports read the Editor. `draft-show --out-file` saves a snapshot, not a process document.
+Review `data.unmapped` before editing: workbook cells use sheet and 1-based row/column; exports use field pointers.
+P- sheets become one exchange table. Restore missing modeling fields and check each `background_id` against the intended version and system model: an ID can occur in multiple versions.
+
+```bash
+hiq-editor draft-create --file /work/process.json --validate-only --json
+hiq-editor draft-create --file /work/process.json --json
+hiq-editor draft-show --draft-id RETURNED_ID --json
+```
+
+Fix `data.issues` before creating a draft. Compare the returned exchanges and sources with the edited document.
+
+### Direct workbook upload
+
+Use this only when the requester supplied only a workbook and explicitly wants the Editor's native import.
 
 Use your existing account credential with `hiq-editor login`, `HIQ_EDITOR_TOKEN`, or
 `HIQ_EDITOR_API_KEY`. Select a datasource already authorized for your account:
