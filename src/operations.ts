@@ -1115,7 +1115,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         }
       }
       throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
-        "Update outcome is uncertain. Inspect the saved fields before repeating it.", "update_outcome_unknown", inspect);
+        "Update outcome is uncertain. Do not retry. Inspect the saved fields using the read-only command below.", "update_outcome_unknown", inspect);
     }
     const receipt = object(response.data);
     if (!receipt || receipt.process_id !== processId || receipt.updated !== true || receipt.calculated !== false || (itemId && receipt.item_id !== itemId)) {
