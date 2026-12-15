@@ -182,7 +182,11 @@ For all three commands, `ok: true` (exit 0) means the file was written, even for
 Fix `data.issues` in that file, then run `data.next` to validate it with the Editor.
 `ok: false` (nonzero exit) means no completed export. Check the input and choose a new, writable output path.
 Review `data.unmapped` before editing: workbook cells use sheet and 1-based row/column; exports use field pointers.
-P- sheets become one exchange table. Restore missing modeling fields and check each `background_id` against the intended version and system model: an ID can occur in multiple versions.
+P- sheets become one exchange table. Restore missing modeling fields before validation.
+
+For each background exchange, copy `datasetRef` from `environmental-data search` unchanged. The CLI runs `environmental-data lookup` on PATH and uses the returned `id`, `source.version` and `systemModel.code`.
+Alternatively supply all three as `background_id`, `data_version`, `system_model` instead of `datasetRef`. Exports include the coordinates returned by the Editor.
+An ID alone can match several versions. For `background_data_ambiguous`, choose the intended pair from `data.issues[].allowed`; for `background_data_not_found`, repeat the search. Check `data.readback.rows[].differences` after creation.
 
 ```bash
 hiq-editor draft-create --file /work/process.json --validate-only --json

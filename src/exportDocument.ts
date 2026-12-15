@@ -37,6 +37,7 @@ const modelingPaths = {
 const exchangePaths = {
   data_item: "materialName", category: "categoryName", value: "val", unit: "unitName", description: "description",
   source_id: "sourceId", yield: "production", elementary_flow_id: "lciElementId", background_id: "upElementId",
+  data_version: "dataVersion", system_model: "systemModel",
   uncertainty: "jsonbData.basicUncertainty", activity_quality: "jsonbData.dataQuality.score.indicatorScores",
   background_quality: "jsonbData.backgroundDataQuality.score.indicatorScores",
 };

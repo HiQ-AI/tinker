@@ -104,14 +104,22 @@ export const exchangeSchema = z.object({
   }, "Expected comma-separated source UUIDs").optional().describe("引用来源 UUID（source-search，多个用英文逗号分隔）；每条交换行均应填写，来源须上传原件"),
   yield: z.number().finite().optional().describe("产量"),
   elementary_flow_id: optionalText("基本流ID（编辑器流 ID）"),
-  background_id: optionalText("背景数据唯一ID（编辑器数据集 ID）"),
+  datasetRef: z.string().trim().regex(/^(?!-)[^,\s]+$/u).optional().describe("environmental-data 返回的单条 datasetRef，与背景三元组二选一"),
+  background_id: optionalText("背景记录 ID，须同时指定 data_version 和 system_model"),
+  data_version: optionalText("背景数据源版本（source.version）"),
+  system_model: optionalText("背景系统模型代码（systemModel.code）"),
   activity_quality: z.object({
     reliability: score, completeness: score, temporalCorrelation: score, geographicalCorrelation: score, technologyCorrelation: score,
   }).strict().optional().describe("活动数据质量，各项 1-5"),
   background_quality: z.object({
     temporalCorrelation: score, geographicalCorrelation: score, technologyCorrelation: score,
   }).strict().optional().describe("背景数据质量，各项 1-5"),
-}).strict();
+}).strict().meta({
+  dependencies: {
+    datasetRef: { not: { anyOf: [{ required: ["background_id"] }, { required: ["data_version"] }, { required: ["system_model"] }] } },
+    background_id: ["data_version", "system_model"], data_version: ["background_id", "system_model"], system_model: ["background_id", "data_version"],
+  },
+});
 
 export const processDocumentSchema = z.object({
   $schema: z.string().optional(),
@@ -162,11 +170,19 @@ function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-function crossFieldIssues(raw: unknown): DocumentIssue[] {
+function crossFieldIssues(raw: unknown, diagnoseIdOnly: boolean): DocumentIssue[] {
   const issues: DocumentIssue[] = [];
   const basic = record(record(raw).basic);
   const exchanges = Array.isArray(record(raw).exchanges) ? (record(raw).exchanges as unknown[]).map(record) : [];
   const trimmed = (value: unknown) => typeof value === "string" ? value.trim() : "";
+  exchanges.forEach((row, index) => {
+    const count = [row.background_id, row.data_version, row.system_model].filter(value => value !== undefined).length;
+    if (diagnoseIdOnly && row.datasetRef === undefined && count === 1 && row.background_id !== undefined) return;
+    if (row.datasetRef !== undefined ? count > 0 : count > 0 && count < 3) {
+      issues.push({ pointer: `/exchanges/${index}/background_id`, code: "background_reference_incomplete",
+        message: "Use datasetRef alone or provide background_id, data_version and system_model together" });
+    }
+  });
   if (basic.activity_type === "生产混合" && basic.market_type !== undefined) {
     issues.push({ pointer: "/basic/market_type", message: "Omit market_type when activity_type is 生产混合" });
   }
@@ -189,10 +205,10 @@ function crossFieldIssues(raw: unknown): DocumentIssue[] {
   return issues;
 }
 
-export function validateProcessDocument(raw: unknown):
+export function validateProcessDocument(raw: unknown, diagnoseIdOnly = false):
   { document: ProcessDocument; issues: [] } | { document?: undefined; issues: DocumentIssue[] } {
   const parsed = processDocumentSchema.safeParse(raw, { error: requiredMessage });
-  const issues = [...(parsed.success ? [] : issuesFromZod(parsed.error.issues)), ...crossFieldIssues(raw)];
+  const issues = [...(parsed.success ? [] : issuesFromZod(parsed.error.issues)), ...crossFieldIssues(raw, diagnoseIdOnly)];
   return parsed.success && issues.length === 0 ? { document: parsed.data, issues: [] } : { issues };
 }
 

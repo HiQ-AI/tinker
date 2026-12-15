@@ -8,6 +8,8 @@
  * readOnly flags) needs no transport.
  */
 
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
@@ -912,6 +914,46 @@ function buildOperations(api: BoundApi): CommandDef[] {
     return createHash("sha256").update(JSON.stringify(document)).digest("hex").slice(0, 32);
   }
 
+  async function resolveBackgrounds(document: ProcessDocument) {
+    const refs = [...new Set(document.exchanges.flatMap(row => row.datasetRef ? [row.datasetRef] : []))];
+    if (!refs.length) return;
+    const lookupRow = z.object({
+      datasetRef: z.string(), found: z.literal(true), id: z.string().min(1),
+      source: z.object({ version: z.string().min(1) }), systemModel: z.object({ code: z.string().min(1) }),
+    });
+    const resolved = new Map<string, { background_id: string; data_version: string; system_model: string }>();
+    for (let start = 0; start < refs.length; start += 200) {
+      const batch = refs.slice(start, start + 200);
+      let stdout: string;
+      try {
+        ({ stdout } = await promisify(execFile)("environmental-data", ["lookup", batch.join(","), "--json"], { maxBuffer: 16 * 1024 * 1024 }));
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        throw new EditorClientError("config", code === "ENOENT" ? "Install environmental-data on PATH or supply explicit background coordinates."
+          : `environmental-data lookup failed (${code}). Check access with environmental-data lookup <datasetRef> --json.`, "background_lookup_failed");
+      }
+      const rows = JSON.parse(stdout)?.data?.data;
+      if (!Array.isArray(rows)) throw new EditorClientError("upstream", "Expected environmental-data lookup data.data rows", "background_lookup_invalid");
+      for (const value of rows) {
+        if (value.found === false) continue;
+        const row = lookupRow.parse(value);
+        resolved.set(row.datasetRef, { background_id: row.id, data_version: row.source.version, system_model: row.systemModel.code });
+      }
+    }
+    const issues: DocumentIssue[] = [];
+    document.exchanges.forEach((row, index) => {
+      if (!row.datasetRef) return;
+      const background = resolved.get(row.datasetRef);
+      if (!background) issues.push({ pointer: `/exchanges/${index}/datasetRef`, code: "background_lookup_missing",
+        message: "Choose a datasetRef whose lookup returns id, source.version and systemModel.code" });
+      else {
+        delete row.datasetRef;
+        Object.assign(row, background);
+      }
+    });
+    if (issues.length) throw invalidDocument(issues, {});
+  }
+
   async function checkDocument(input: DraftCreateInput) {
     const raw = await documentInput(input);
     const olca = isOlcaProcess(raw);
@@ -920,9 +962,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const unmapped = mapped?.unmapped ?? [];
     const sourceFormat = olca ? "olca-schema Process" : "hiq-editor process document";
     const conversion = olca ? { document: candidate, unmapped } : {};
-    const checked = validateProcessDocument(candidate);
+    const checked = validateProcessDocument(candidate, true);
     if (!checked.document) throw invalidDocument(checked.issues, { source_format: sourceFormat, ...conversion });
     const document: ProcessDocument = checked.document;
+    await resolveBackgrounds(document);
     const referenceUnit = document.exchanges.find((row) => row.category === "产品" && row.data_item === document.basic.reference_product)!.unit;
     const reference: ReferenceProduct = { referenceProduct: document.basic.reference_product, referenceUnit };
     const issues: DocumentIssue[] = [];
@@ -934,6 +977,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
       .map((issue) => document.exchanges[Number(issue.pointer.split("/")[2])]!.data_item))];
     issues.push(...server.issues.filter((issue) => issue.code !== "data_item_not_found"
       && !(issue.code === "reference_product_not_found" && referencePlan && !referencePlan.existing)));
+    document.exchanges.forEach((row, index) => {
+      const pointer = `/exchanges/${index}/background_id`;
+      if (row.background_id && !row.data_version && !issues.some(issue => issue.pointer === pointer)) {
+        issues.push({ pointer, code: "background_reference_incomplete", message: "Replace the ID with datasetRef, or add data_version and system_model" });
+      }
+    });
     if (issues.length) throw invalidDocument(issues, { source_format: sourceFormat, ...conversion });
     return { document, reference, sourceFormat, olca, unmapped, conversion, datasourceId: server.datasourceId ?? null,
       missing, referencePlan: referencePlan! };
@@ -951,6 +1000,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
         if (Number(draft.val) !== input.value) differences.push(`value reads back as '${String(draft.val ?? "")}'`);
         if (string(draft.unitName) !== input.unit || !string(draft.unitId)) differences.push(`unit reads back as '${string(draft.unitName)}'`);
         if (!string(draft.categoryId)) differences.push("category was not recognized");
+        if (input.background_id || draft.upElementId) {
+          for (const [key, field] of [["background_id", "upElementId"], ["data_version", "dataVersion"], ["system_model", "systemModel"]] as const) {
+            const actual = string(draft[field]);
+            if (actual !== (input[key] ?? "")) differences.push(`${key}: expected '${input[key] ?? ""}', read back '${actual}'`);
+          }
+        }
         if (input.source_id !== undefined && (draft.sourceId ?? "") !== input.source_id) differences.push(`source_id reads back as '${draft.sourceId ?? ""}'`);
       }
       return {
