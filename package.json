@@ -1,6 +1,6 @@
 {
   "name": "@hiq-ai/hiq-editor",
-  "version": "1.0.28",
+  "version": "1.0.29",
   "description": "HiQ LCA dataset editing expert for agents — structured JSON process documents, host Agent Skill, native CLI, shared API and stdio MCP adapter.",
   "license": "Apache-2.0",
   "type": "module",
