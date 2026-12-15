@@ -449,8 +449,23 @@
             "type": "string",
             "minLength": 1
           },
+          "datasetRef": {
+            "description": "environmental-data 返回的单条 datasetRef，与背景三元组二选一",
+            "type": "string",
+            "pattern": "^(?!-)[^,\\s]+$"
+          },
           "background_id": {
-            "description": "背景数据唯一ID（编辑器数据集 ID）",
+            "description": "背景记录 ID，须同时指定 data_version 和 system_model",
+            "type": "string",
+            "minLength": 1
+          },
+          "data_version": {
+            "description": "背景数据源版本（source.version）",
+            "type": "string",
+            "minLength": 1
+          },
+          "system_model": {
+            "description": "背景系统模型代码（systemModel.code）",
             "type": "string",
             "minLength": 1
           },
@@ -527,7 +542,42 @@
           "value",
           "unit"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "dependencies": {
+          "datasetRef": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "background_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "data_version"
+                  ]
+                },
+                {
+                  "required": [
+                    "system_model"
+                  ]
+                }
+              ]
+            }
+          },
+          "background_id": [
+            "data_version",
+            "system_model"
+          ],
+          "data_version": [
+            "background_id",
+            "system_model"
+          ],
+          "system_model": [
+            "background_id",
+            "data_version"
+          ]
+        }
       },
       "description": "工序清单，每行一个输入或输出"
     }
