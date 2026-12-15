@@ -1869,7 +1869,13 @@ function buildOperations(api: BoundApi): CommandDef[] {
         if (typeof row.referenceFlowId !== "string" || !row.referenceFlowId.trim()
             || typeof row.referenceUnit !== "string" || !row.referenceUnit.trim()) return miss("REFERENCE_INCOMPLETE");
         const reference_flow_name = typeof row.referenceFlowName === "string" ? row.referenceFlowName : null;
-        return { text: `${datasource_code} ${data_version} ${row.systemModel}: ${reference_flow_name || row.referenceFlowId} (${row.referenceUnit})`,
+        return { text: [
+            `${datasource_code} ${data_version} ${row.systemModel}`,
+            `Record ID: ${process_id}`,
+            `Activity UUID: ${row.processUuid}`,
+            `Reference flow ID: ${row.referenceFlowId}${reference_flow_name ? ` (${reference_flow_name})` : ""}`,
+            `Reference unit: ${row.referenceUnit}`,
+          ].join("\n"),
           data: { found: true, datasource_code, data_version, process_id, process_uuid: row.processUuid, system_model: row.systemModel,
             reference_flow_id: row.referenceFlowId, reference_flow_name, reference_unit: row.referenceUnit } };
       },
