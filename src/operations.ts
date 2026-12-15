@@ -1815,7 +1815,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "datasources_list",
-      description: "List the datasources the signed-in account can use.",
+      description: "List workspace datasources, not licensed background versions.",
       schema: { ...listShape },
       output: out.datasources,
       readOnly: true,
@@ -1837,6 +1837,42 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { datasource: "HiQLCD", keyword: "玻璃", where: { calculated: false }, fields: ["id", "name", "status"] },
       run: (input) => listProcesses(input),
+    }),
+    defineCommand({
+      name: "background_locate",
+      description: "Verify a background reference without exchanges; if found=false, inspect reason instead of using a candidate.",
+      schema: {
+        datasource_code: optionalText.unwrap().describe("Background source code, not its display name"),
+        data_version: optionalText.unwrap().describe("Exact published version"),
+        process_id: processIdSchema.describe("Original background record ID (upElementId)"),
+        process_uuid: processIdSchema.describe("Activity UUID (upElementUuid), not the record ID"),
+        system_model: optionalText.unwrap().describe("Original system model code"),
+      },
+      output: z.discriminatedUnion("found", [
+        z.object({ found: z.literal(false), reason: z.string().describe("No verified unique match") }),
+        z.object({ found: z.literal(true), datasource_code: z.string(), data_version: z.string(),
+          process_id: z.string().describe("Background record ID"), process_uuid: z.string().describe("Activity UUID"),
+          system_model: z.string(), reference_flow_id: z.string(), reference_flow_name: z.string().nullable(), reference_unit: z.string() }),
+      ]),
+      readOnly: true,
+      example: { datasource_code: "hiqlcd", data_version: "1.5.0", process_id: "record-id", process_uuid: "activity-uuid", system_model: "CUT_OFF" },
+      run: async ({ datasource_code, data_version, process_id, process_uuid, system_model }) => {
+        const { data } = await api.get<unknown>("/backgroundDbBrowse/upstream/locate", {
+          datasourceCode: datasource_code, version: data_version, processId: process_id, processUuid: process_uuid, systemModel: system_model,
+        });
+        const row = object(data);
+        const miss = (reason: string) => ({ text: `No verified background match: ${reason}`, data: { found: false, reason } });
+        if (row?.found === false && typeof row.reason === "string" && /^[A-Z_]+$/.test(row.reason)) return miss(row.reason);
+        if (row?.found !== true || row.datasourceCode !== datasource_code || row.version !== data_version || row.processId !== process_id
+            || typeof row.processUuid !== "string" || row.processUuid.toLowerCase() !== process_uuid.toLowerCase()
+            || typeof row.systemModel !== "string" || row.systemModel.toUpperCase() !== system_model.toUpperCase()) return miss("REFERENCE_MISMATCH");
+        if (typeof row.referenceFlowId !== "string" || !row.referenceFlowId.trim()
+            || typeof row.referenceUnit !== "string" || !row.referenceUnit.trim()) return miss("REFERENCE_INCOMPLETE");
+        const reference_flow_name = typeof row.referenceFlowName === "string" ? row.referenceFlowName : null;
+        return { text: `${datasource_code} ${data_version} ${row.systemModel}: ${reference_flow_name || row.referenceFlowId} (${row.referenceUnit})`,
+          data: { found: true, datasource_code, data_version, process_id, process_uuid: row.processUuid, system_model: row.systemModel,
+            reference_flow_id: row.referenceFlowId, reference_flow_name, reference_unit: row.referenceUnit } };
+      },
     }),
     defineCommand({
       name: "process_show",

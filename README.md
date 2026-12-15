@@ -118,7 +118,8 @@ hiq-editor process-submit-review --process-id <id> --json
 
 | Command | Behavior |
 |---|---|
-| `datasources-list` | The signed-in account and its datasources. |
+| `datasources-list` | Workspace datasources only, not licensed background versions. |
+| `background-locate --datasource-code CODE --data-version VERSION --process-id RECORD_ID --process-uuid ACTIVITY_UUID --system-model MODEL --json` | Verify the original background reference without reading exchanges. Only `data.found=true` returns a reference flow and unit. Otherwise check `data.reason`; never guess another version. |
 | `processes-list` | Personal or tenant workspace processes of one datasource (id or name). |
 | `process-show` | Exchange table for one or more workspace processes; `--full` returns the raw process sections. |
 | `dictionary-search` | Query a dictionary code such as `technical_level`, `location`, or an industry classification. |
