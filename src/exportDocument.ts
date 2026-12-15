@@ -1,6 +1,10 @@
 import { basicSchema, exchangeSchema, modelingSchema } from "./processDocument.js";
 
 type Fields = Record<string, unknown>;
+const bookkeeping = new Set([
+  "id", "createTime", "createId", "updateId", "updateTime", "deleteTime", "deleteId", "isDeleted", "tenantId",
+  "processId", "coreId", "categoryId", "unitId", "unitGroupId", "referenceFlowId", "locationId", "elementId",
+]);
 const categories = new Map([
   ["15889391711698944", "能源及能源介质（热电）"], ["15889393230266368", "原材料和燃料"],
   ["15889394206359552", "辅助材料"], ["15889396600848385", "废弃物（不可回收）"],
@@ -79,7 +83,7 @@ export function exportDocument(meta: Fields, base: Fields, model: Fields, manage
     function report(obj: Fields, path: string) {
       for (const [key, value] of Object.entries(obj)) {
         const field = path + key;
-        if (used.has(field) || value == null || value === "" || (Array.isArray(value) && !value.length)) continue;
+        if (bookkeeping.has(field) || used.has(field) || value == null || value === "" || (Array.isArray(value) && !value.length)) continue;
         if (typeof value === "object" && !Array.isArray(value)) report(fields(value), `${field}.`);
         else unmapped.push({ pointer: `${prefix}/${field.replaceAll(".", "/")}`, reason: "Not represented in the process document" });
       }

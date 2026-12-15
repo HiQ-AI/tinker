@@ -132,6 +132,8 @@ const olcaProcessShape = z.object({
   exchanges: z.array(z.record(z.string(), z.unknown())),
 }).passthrough().describe("openLCA JSON-LD Process (olca-schema 2); mapped fields and the fields it cannot map are reported");
 
+const documentIssue = z.object({ pointer: z.string(), code: z.string().optional(), message: z.string(), allowed: z.array(z.string()).optional() });
+
 function outputSchemas() {
   const text = z.string();
   const nullableText = z.string().nullable();
@@ -168,14 +170,13 @@ function outputSchemas() {
     can_submit_to_workspace: z.boolean().nullable(), submit_blocked_reason: nullableText,
     counts: z.object({ cores: count, items: count, items_without_data_item: count }),
   });
-  const issue = z.object({ pointer: text, code: text.optional(), message: text, allowed: z.array(text).optional() });
-  const preflight = z.object({ status: z.enum(["ready", "blocked", "unavailable"]), issues: z.array(issue.extend({ next: text.optional() })), error: text.optional() });
+  const preflight = z.object({ status: z.enum(["ready", "blocked", "unavailable"]), issues: z.array(documentIssue.extend({ next: text.optional() })), error: text.optional() });
   const draftChange = z.object({ path: text, before: z.unknown().optional(), after: z.unknown().optional() });
   const readBatch = (item: z.ZodType) => z.object({ results: z.array(z.union([item, z.object({ id: text, error: anyObject })])) });
   const draftShow = z.object({ draft, out_file: text.optional(), data: anyObject.nullable().optional(), missing_fields: z.array(text).optional() });
   const conversion = {
     source_format: z.enum(["hiq-editor process document", "olca-schema Process"]),
-    unmapped: z.array(issue).optional().describe("olca-schema fields that have no Editor counterpart"),
+    unmapped: z.array(documentIssue).optional().describe("olca-schema fields that have no Editor counterpart"),
   };
   const written = <A extends z.ZodRawShape, B extends z.ZodRawShape>(dry: A, wet: B) => z.discriminatedUnion("written", [
     z.object({ written: z.literal(false), ...dry }).describe("validate_only: nothing was written"),
@@ -1312,20 +1313,17 @@ function buildOperations(api: BoundApi): CommandDef[] {
     requireAbsolute("out_file", outFile);
     const { candidate, unmapped } = result;
     const checked = validateProcessDocument(candidate);
-    if (!checked.document) {
-      if ("locations" in result) {
-        for (const issue of checked.issues) {
-          const location = result.locations.get(issue.pointer.split("/").slice(0, issue.pointer.startsWith("/exchanges/") ? 4 : 3).join("/"));
-          if (location) result.unmapped.push({ ...location, reason: issue.message });
-        }
-      }
-      throw invalidDocument(checked.issues, { unmapped });
-    }
-    await writeFile(outFile, `${JSON.stringify(checked.document, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+    const issues = checked.issues.map(issue => {
+      if (!("locations" in result)) return issue;
+      const path = issue.pointer.split("/").slice(0, issue.pointer.startsWith("/exchanges/") ? 4 : 3).join("/");
+      return { ...issue, ...result.locations.get(path) };
+    });
+    const document = checked.document ?? candidate;
+    await writeFile(outFile, `${JSON.stringify(document, null, 2)}\n`, { flag: "wx", mode: 0o600 });
     const next = `hiq-editor draft-create --file '${outFile.replaceAll("'", "'\\''")}' --validate-only --json`;
     return {
-      text: `${checked.document.exchanges.length} exchanges written to ${outFile}. Review ${unmapped.length} unmapped fields. Next: ${next}`,
-      data: { out_file: outFile, exchanges: checked.document.exchanges.length, unmapped, next },
+      text: `${document.exchanges.length} exchanges written to ${outFile}. Fix ${issues.length} issues and review ${unmapped.length} unmapped fields before validation: ${next}`,
+      data: { out_file: outFile, exchanges: document.exchanges.length, issues, unmapped, next },
     };
   }
 
@@ -1548,9 +1546,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
   const draftSection = z.record(z.string(), z.unknown());
   const validateOnly = z.boolean().default(false).describe("Check everything and report what would change; write nothing");
   const documentFile = z.string().trim().min(1).describe("New absolute path for process-document JSON");
-  const documentOutput = z.object({ out_file: z.string(), exchanges: z.number(), unmapped: z.array(z.object({
-    pointer: z.string().optional(), sheet: z.string().optional(), row: z.number().optional(), column: z.number().optional(), reason: z.string(),
-  })), next: z.string() });
+  const cell = { sheet: z.string().optional(), row: z.number().optional(), column: z.number().optional() };
+  const documentOutput = z.object({
+    out_file: z.string(), exchanges: z.number(), issues: z.array(documentIssue.extend(cell)),
+    unmapped: z.array(z.object({ pointer: z.string().optional(), ...cell, reason: z.string() })), next: z.string(),
+  });
   const datasourceRef = z.string().trim().min(1).max(200).describe("Datasource id or name");
   const listShape = {
     cursor: z.string().regex(/^[1-9]\d*$/u).optional().describe("next_cursor from the previous page"),
