@@ -1172,6 +1172,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
   function matchesItem(item: JsonObject, fields: JsonObject): boolean {
     return Object.entries(fields).every(([key, expected]) => {
       const actual = itemValue(item, key);
+      if (key === "dataVersion" && expected === null) return actual == null;
       if (key === "val") return actual != null && Number(actual) === Number(expected);
       const scores = object(expected);
       if (!scores || !qualityKeys.includes(key)) return actual === expected;
@@ -1185,6 +1186,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const { group_index, item_index, background, ...fields } = patch;
     const selection = object(background);
     if (!selection) return fields;
+    if (selection.data_version === undefined) return { ...fields, upElementId: selection.background_id, dataVersion: null };
     return { ...fields, upElementId: selection.background_id, dataVersion: selection.data_version, upElementSystemModel: selection.system_model };
   }
 
@@ -1719,7 +1721,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
   const draftSection = z.record(z.string(), z.unknown());
   const scoreGroup = z.record(z.string().min(1), z.number().int()).refine(v => Object.keys(v).length > 0, "Pass all indicator scores or null to clear").nullable().optional();
   const itemPatch = { val: z.number().finite().optional(), unitId: processIdSchema.optional(), dataQuality: scoreGroup, backgroundDataQuality: scoreGroup };
-  const background = z.object({ background_id: processIdSchema, data_version: processIdSchema, system_model: processIdSchema }).strict();
+  const background = z.union([
+    z.object({ background_id: processIdSchema }).strict(),
+    z.object({ background_id: processIdSchema, data_version: processIdSchema, system_model: processIdSchema }).strict(),
+  ]).describe("Use background_id alone for the same workspace datasource. For published data also pass data_version and system_model.");
   const validateOnly = z.boolean().default(false).describe("Check everything and report what would change; write nothing");
   const documentFile = z.string().trim().min(1).describe("New absolute path for process-document JSON");
   const cell = { sheet: z.string().optional(), row: z.number().optional(), column: z.number().optional() };
