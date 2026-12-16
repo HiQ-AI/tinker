@@ -1976,8 +1976,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "background_locate",
       description: "Verify a background reference without exchanges; if found=false, inspect reason instead of using a candidate.",
       schema: {
-        datasource_code: optionalText.unwrap().describe("Background source code, not its display name"),
-        data_version: optionalText.unwrap().describe("Exact published version"),
+        datasource_code: optionalText.unwrap().describe("Editor dataSource or published source.code, not the display name"),
+        data_version: optionalText.unwrap().describe("Exact dataVersion or source.version from the same published reference"),
         process_id: processIdSchema.describe("Original background record ID (upElementId)"),
         process_uuid: processIdSchema.describe("Activity UUID (upElementUuid), not the record ID"),
         system_model: optionalText.unwrap().describe("Original system model code"),
@@ -1991,11 +1991,25 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: true,
       example: { datasource_code: "hiqlcd", data_version: "1.5.0", process_id: "record-id", process_uuid: "activity-uuid", system_model: "CUT_OFF" },
       run: async ({ datasource_code, data_version, process_id, process_uuid, system_model }) => {
-        const { data } = await api.get<unknown>("/backgroundDbBrowse/upstream/locate", {
-          datasourceCode: datasource_code, version: data_version, processId: process_id, processUuid: process_uuid, systemModel: system_model,
-        });
-        const row = object(data);
+        if (/^(null|undefined)$/i.test(data_version)) {
+          throw new EditorClientError("validation", "Missing --data-version. Use dataVersion from the reference or source.version from environmental-data lookup of its original datasetRef. Do not infer a version from the record ID.", "missing_background_version");
+        }
         const miss = (reason: string) => ({ text: `No verified background match: ${reason}`, data: { found: false, reason } });
+        const locate = async (datasourceCode: string) => object((await api.get<unknown>("/backgroundDbBrowse/upstream/locate", {
+          datasourceCode, version: data_version, processId: process_id, processUuid: process_uuid, systemModel: system_model,
+        })).data);
+        let row = await locate(datasource_code);
+        if (row?.found === false && row.reason === "DATASOURCE_NOT_FOUND") {
+          const response = await api.get<unknown>("/backgroundDbBrowse/databases", { keyword: datasource_code, page: 1, size: 100 });
+          const page = object(response.data);
+          const entries = array(page?.records);
+          if (integer(page?.total) !== entries.length) return miss("SOURCE_LIST_INCOMPLETE");
+          const sources = entries.filter(entry => typeof entry.code === "string" && entry.code.toLowerCase() === datasource_code.toLowerCase());
+          if (sources.length > 1) return miss("AMBIGUOUS_DATASOURCE");
+          if (!sources.length || sources[0].code === datasource_code) return miss("DATASOURCE_NOT_FOUND");
+          datasource_code = string(sources[0].code);
+          row = await locate(datasource_code);
+        }
         if (row?.found === false && typeof row.reason === "string" && /^[A-Z_]+$/.test(row.reason)) return miss(row.reason);
         if (row?.found !== true || row.datasourceCode !== datasource_code || row.version !== data_version || row.processId !== process_id
             || typeof row.processUuid !== "string" || row.processUuid.toLowerCase() !== process_uuid.toLowerCase()

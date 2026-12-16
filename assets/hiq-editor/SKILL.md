@@ -68,6 +68,8 @@ background details. `describe drafts share` shows the share link command.
 For data item IDs, use `data-items-search --keyword NAME --json` and inspect
 all candidates. Each `id` is a string data item ID, not a flow or process ID.
 
+For `background-locate`, use `dataSource`, `dataVersion`, `upElementId`, `upElementUuid` and `upElementSystemModel` from the same reference. If the version is missing, use `source.version` from `environmental-data lookup` of the original `datasetRef`. Never pass `null` or pick the latest version for an ID.
+
 **Reads** — `process-show`, `draft-show`, `draft-upr-check`. `draft-show --out-file ABS_PATH`
 writes `{draft_id, snapshot_version, data}` to a file instead of returning it.
 
