@@ -1186,6 +1186,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const { group_index, item_index, background, ...fields } = patch;
     const selection = object(background);
     if (!selection) return fields;
+    if (fields.flow !== undefined) fields.lciElementId = fields.flow;
     if (selection.data_version === undefined) return { ...fields, upElementId: selection.background_id, dataVersion: null };
     return { ...fields, upElementId: selection.background_id, dataVersion: selection.data_version, upElementSystemModel: selection.system_model };
   }
@@ -1217,6 +1218,13 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
     const expected = itemId ? itemFields(patch) : section ? object(patch[section])! : patch;
     if (validateOnly) {
+      if (itemId) {
+        const response = await api.post<unknown>("/processEdit/itemPatch", { ...known, patch, validate_only: true });
+        const receipt = object(response.data);
+        if (receipt?.process_id !== processId || receipt.item_id !== itemId || receipt.updated !== false) {
+          throw new EditorClientError("upstream", "Editor did not confirm item validation without writing.", "validation_contract_mismatch");
+        }
+      }
       const current = section === "managementInformation" ? object(before.data.management_info) ?? {} :
         section === "modelingAndValidation" ? await readModel(processId) : previousItem ?? base;
       const changes = Object.entries(expected).map(([field, to]) => ({ field, from: itemValue(current, field) ?? null, to }));
@@ -2044,11 +2052,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Change one workspace item's val, unitId (requires val), description, background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back.",
+      description: "Change one workspace item's val, unitId (requires val), description, flow (requires matching background), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back. No automatic unit conversion.",
       schema: {
         process_id: processIdSchema,
         item_id: z.string().trim().min(1).max(200),
-        patch: z.object({ ...itemPatch, description: z.string().max(100_000).optional(), background: background.optional() }).strict()
+        patch: z.object({ ...itemPatch, description: z.string().max(100_000).optional(), flow: processIdSchema.optional(), background: background.optional() }).strict()
+          .refine(p => !p.flow || p.background, "Pass background with flow")
           .refine(p => !p.unitId || p.val !== undefined, "Pass val with unitId")
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field"),
         validate_only: validateOnly,

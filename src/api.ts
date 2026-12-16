@@ -115,7 +115,10 @@ export interface EditorClient {
   dictionarySearch(input: { menu: string; keyword?: string; classification_id?: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   productCategoriesSearch(input: { keyword: string } & ListInput, options?: RequestOptions): Promise<CommandResult>;
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
-  processItemUpdate(input: { process_id: string; item_id: string; patch: { val?: number; description?: string } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
+  processItemUpdate(input: { process_id: string; item_id: string; patch: {
+    val?: number; unitId?: string; description?: string; flow?: string;
+    background?: { background_id: string; data_version?: string; system_model?: string };
+  } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processTrialCalculate(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   marketOptions(input: { plan_id?: string }, options?: RequestOptions): Promise<CommandResult>;
   marketExpand(input: { plan_id: string; process_ids: string[]; location_ids: string[]; system_model: string; confirm?: boolean; update_ids?: string[] } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
