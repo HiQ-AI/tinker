@@ -153,6 +153,8 @@ function outputSchemas() {
     status: nullableText, status_code: nullableText, calculated: z.boolean(), approval_status: z.unknown(),
     editor_id: nullableText, editor: nullableText, changed_at: z.unknown(),
   });
+  const scoreOptions = z.record(text, z.array(z.number().int()));
+  const quality = z.object({ method_id: text, dataQuality: scoreOptions, backgroundDataQuality: scoreOptions });
   const processShow = z.object({
     process: processRow, base_info: anyObject, management_info: z.unknown(), cores: z.array(anyObject),
     items: z.array(anyObject), counts: z.object({ cores: count, items: count }), calculated: z.boolean(), submitted: z.boolean(),
@@ -190,7 +192,7 @@ function outputSchemas() {
       { account: z.object({ user_id: text, user_name: text, tenant_id: text }) }),
     processes: page(processRow, { datasource }),
     processShow,
-    processRead: z.union([processSummary, processShow, readBatch(z.union([processSummary, processShow]))]),
+    processRead: z.union([quality, processSummary, processShow, readBatch(z.union([processSummary, processShow]))]),
     dataItems: page(z.object({ id: text.describe("Data item ID, not a flow or process ID"), name: text })),
     flows: page(z.object({
       id: text, name: text, type: text, category_id: nullableText, category: nullableText, unit_id: nullableText,
@@ -235,7 +237,7 @@ function outputSchemas() {
       { process_id: text, process_name: text.optional(), submitted: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional() },
     ),
     draftsList: page(draft, { datasource: datasource.optional() }),
-    draftShow: z.union([draftShow, readBatch(draftShow)]),
+    draftShow: z.union([quality, draftShow, readBatch(draftShow)]),
     uprCheck: z.object({ account: z.object({ user_id: text, user_name: text, tenant_id: text }), datasource,
       sheets: z.array(text), basic_information: text, modeling_and_validation: nullableText, processes: z.array(text), unchecked: z.array(text) }),
     uprImport: z.object({ request_id: text, draft_id: text, draft, data: anyObject }),
@@ -1137,6 +1139,26 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   // The server owns the process lock, account ACL and finite atomic patch.
   // This read is presentation/preflight only; no prior DTO is sent back.
+  const qualityFlag = z.boolean().optional().describe("Show only indicator codes and selectable scores for a single record's current quality method");
+
+  async function qualityOptions(id: unknown): Promise<CommandResult> {
+    const methodId = string(id);
+    if (!methodId) throw new EditorClientError("validation", "Select a quality method in basic information first.");
+    const response = await api.get<unknown>("/dataQuality/getMethodById", { methodId });
+    const method = object(object(response.data)?.jsonbData);
+    if (!method) throw new EditorClientError("upstream", "The current quality method is unavailable.");
+    function options(group: JsonObject | undefined) {
+      const levels = array(group?.scores);
+      return Object.fromEntries(array(group?.indicators).map(indicator => {
+        const codes = new Set(array(indicator.indicatorScores).map(option => option.scoreCode));
+        return [string(indicator.code), levels.filter(level => codes.has(level.code)).map(level => level.value)];
+      }));
+    }
+    const data = { method_id: methodId, dataQuality: options(object(method.dataQualityIndicators)),
+      backgroundDataQuality: options(object(method.backgroundDataQualityIndicators)) };
+    return { data, text: JSON.stringify(data, null, 2) };
+  }
+
   const qualityKeys = ["dataQuality", "backgroundDataQuality"];
 
   function itemValue(item: JsonObject, key: string): unknown {
@@ -1904,12 +1926,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "process_show",
       description: "Read one or more workspace processes and their exchange tables.",
       schema: { process_id: processIdSchema.optional(), process_ids: z.array(processIdSchema).min(1).optional(),
-        full: z.boolean().optional().describe("Return raw basic, management, core and exchange fields") },
+        quality_options: qualityFlag, full: z.boolean().optional().describe("Return raw basic, management, core and exchange fields") },
       output: out.processRead,
       readOnly: true,
       example: { process_id: "1868123456789012345" },
-      run: ({ process_id, process_ids, full }) => {
+      run: async ({ process_id, process_ids, full, quality_options }) => {
         checkReadIds(process_id, process_ids, "process");
+        if (quality_options) {
+          if (!process_id || full) throw new EditorClientError("validation", "Use --quality-options with one --process-id and without --full.");
+          return qualityOptions(object(await processSection(process_id, "baseInfo"))?.dataQualityMethodId);
+        }
         return process_id ? showProcess(process_id, full ?? true) : batchRead(process_ids!, (id) => showProcess(id, full ?? false));
       },
     }),
@@ -2123,13 +2149,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "draft_show",
       description: "Read one or more drafts, with optional snapshot field selection.",
       schema: { draft_id: draftIdSchema.optional(), draft_ids: z.array(draftIdSchema).min(1).optional(),
-        fields: z.array(z.string().trim().min(1)).min(1).optional().describe("Dotted snapshot paths; numeric segments select array elements"),
+        quality_options: qualityFlag, fields: z.array(z.string().trim().min(1)).min(1).optional().describe("Dotted snapshot paths; numeric segments select array elements"),
         out_file: z.string().trim().min(1).max(4_096).optional().describe("Absolute output path for a single draft") },
       output: out.draftShow,
       readOnly: true,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
-      run: ({ draft_id, draft_ids, out_file, fields }) => {
+      run: async ({ draft_id, draft_ids, out_file, fields, quality_options }) => {
         checkReadIds(draft_id, draft_ids, "draft");
+        if (quality_options) {
+          if (!draft_id || out_file || fields) throw new EditorClientError("validation", "Use --quality-options with one --draft-id and without --out-file or --fields.");
+          const draft = await findDraft(draft_id);
+          return qualityOptions(object(object(draft.data)?.basicInformation)?.dataQualityMethodId);
+        }
         if (draft_id) return showDraft(draft_id, out_file, fields);
         if (out_file) throw new EditorClientError("validation", "Use --out-file with a single --draft-id.", "invalid_arguments");
         return batchRead(draft_ids!, (id) => showDraft(id, undefined, fields));

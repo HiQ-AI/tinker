@@ -324,7 +324,10 @@ read the draft and compare its version and fields before retrying. Actual
 For quality scores use `dataQuality` (activity) and `backgroundDataQuality` in
 the item patch, or inside `item_background` for a personal draft. Each is an
 object mapping every indicator code in that method's group to its numeric
-score. Read existing codes from `jsonbData.<group>.score.indicatorScores`.
+score. Before scoring, run `hiq-editor draft-show --draft-id DRAFT --quality-options --json`
+or `hiq-editor process-show --process-id PROCESS --quality-options --json`.
+Each group lists the current method's indicator codes and allowed values, even
+for an unscored item. Choose one value per code. An empty group is unavailable.
 Omit a group to preserve it, use null to clear it. Never fill missing scores
 with 1. The server checks available levels and calculates totals at save time.
 
