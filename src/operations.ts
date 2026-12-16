@@ -22,6 +22,7 @@ import { exportDocument } from "./exportDocument.js";
 import { ensureDataItems } from "./dataItems.js";
 import { readBytes, requireAbsolute } from "./files.js";
 import { EditorClientError } from "./types.js";
+import { allowedApproach, containsPatch, draftSections, scalarSections, workspacePatch } from "./authorSections.js";
 import { isOlcaProcess, mapOlcaProcess } from "./olcaProcess.js";
 import { scalarPatch, snapshotChanges, snapshotField } from "./snapshot.js";
 import { issuesFromZod, processDocumentSchema, sourceIdSchema, processName as documentProcessName, requiredMessage, validateProcessDocument,
@@ -156,7 +157,7 @@ function outputSchemas() {
   const scoreOptions = z.record(text, z.array(z.number().int()));
   const quality = z.object({ method_id: text, dataQuality: scoreOptions, backgroundDataQuality: scoreOptions });
   const processShow = z.object({
-    process: processRow, base_info: anyObject, management_info: z.unknown(), cores: z.array(anyObject),
+    process: processRow, base_info: anyObject, management_info: z.unknown(), modelingAndValidation: anyObject.optional(), cores: z.array(anyObject),
     items: z.array(anyObject), counts: z.object({ cores: count, items: count }), calculated: z.boolean(), submitted: z.boolean(),
   });
   const processSummary = z.object({ process: processRow.pick({ id: true, name: true, status: true, location: true, reference_product: true }),
@@ -1187,10 +1188,24 @@ function buildOperations(api: BoundApi): CommandDef[] {
     return { ...fields, upElementId: selection.background_id, dataVersion: selection.data_version, upElementSystemModel: selection.system_model };
   }
 
+  async function readModel(processId: string): Promise<JsonObject> {
+    const response = await api.get<unknown>("/dataHouse/model/check/info", { processId, scene: 0 });
+    const info = object(response.data);
+    if (!info) throw new EditorClientError("upstream", "Missing modeling and validation details.");
+    const { model, method, dataSetId, lciMethodPrinciple, coverageRatio, check, reviewRecord, ...fields } = info;
+    const row = object(model);
+    return { ...fields, integrity: row?.integrity,
+      lciMethod: { dataSetId, lciMethodId: object(method)?.id, lciMethodPrinciple, lciMethodDeviate: row?.dataOtherEvaluation },
+      dataSource: { dataCompleteness: row?.dataCompleteness, dataSelection: row?.dataSelection, dataTreatment: row?.dataTreatment,
+        coverageRatio: coverageRatio ?? row?.coverageRatio, samplingProcedure: row?.samplingProcedure, dataCollectionPeriod: row?.dataCollectionPeriod } };
+  }
+
   async function updateProcess(processId: string, patch: JsonObject, itemId: string | undefined, validateOnly: boolean): Promise<CommandResult> {
     const before = await showProcess(processId);
     const base = object(before.data.base_info)!;
-    if (string(base.id) !== processId || string(base.statusCode) !== "process01") {
+    const section = Object.keys(draftSections).find(key => Object.hasOwn(patch, key));
+    const resetsCalculation = !section || section === "basicInformation";
+    if (string(base.id) !== processId || (!section && string(base.statusCode) !== "process01")) {
       throw new EditorClientError("validation", "Only an identified draft process may be edited.");
     }
     const previousItem = itemId ? array(before.data.items).find((item) => string(item.id) === itemId) : undefined;
@@ -1198,9 +1213,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("validation", "The item must belong to the requested process and core.");
     }
     const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
-    const expected = itemId ? itemFields(patch) : patch;
+    const expected = itemId ? itemFields(patch) : section ? object(patch[section])! : patch;
     if (validateOnly) {
-      const current = previousItem ?? base;
+      const current = section === "managementInformation" ? object(before.data.management_info) ?? {} :
+        section === "modelingAndValidation" ? await readModel(processId) : previousItem ?? base;
       const changes = Object.entries(expected).map(([field, to]) => ({ field, from: itemValue(current, field) ?? null, to }));
       return { text: [`Would update process '${processId}'${itemId ? ` item '${itemId}'` : ""}; nothing was written.`,
         ...changes.map((row) => `${row.field}: ${JSON.stringify(row.from)} -> ${JSON.stringify(row.to)}`)].join("\n"),
@@ -1227,17 +1243,21 @@ function buildOperations(api: BoundApi): CommandDef[] {
         "Update outcome is uncertain. Do not retry. Inspect the saved fields using the read-only command below.", "update_outcome_unknown", inspect);
     }
     const receipt = object(response.data);
-    if (!receipt || receipt.process_id !== processId || receipt.updated !== true || receipt.calculated !== false || (itemId && receipt.item_id !== itemId)) {
+    if (!receipt || receipt.process_id !== processId || receipt.updated !== true || (resetsCalculation && receipt.calculated !== false) || (itemId && receipt.item_id !== itemId)) {
       throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", inspect);
     }
     let after: CommandResult;
-    try { after = await showProcess(processId); }
+    try {
+      after = await showProcess(processId);
+      if (section === "modelingAndValidation") after.data.modelingAndValidation = await readModel(processId);
+    }
     catch (error) {
       throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", inspect);
     }
-    const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
-    const matches = updated && matchesItem(updated, expected);
-    if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
+    const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) :
+      object(section === "managementInformation" ? after.data.management_info : section === "modelingAndValidation" ? after.data.modelingAndValidation : after.data.base_info);
+    const matches = updated && (itemId ? matchesItem(updated, expected) : containsPatch(updated, expected));
+    if (!matches || (resetsCalculation && after.data.calculated !== false) || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
       throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", inspect);
     }
     return { text: `Updated and read back process '${processId}'${itemId ? ` item '${itemId}'` : ""}.`,
@@ -1517,6 +1537,23 @@ function buildOperations(api: BoundApi): CommandDef[] {
       return Array.isArray(items) ? object(items[Number(selection?.item_index)]) : undefined;
     };
     let data = mergePatch(current.data ?? {}, patch);
+    const manager = object(object(data)?.managementInformation);
+    if (patch.managementInformation && Array.isArray(manager?.convertedOriginalDataSetFromSourceId) && manager.convertedOriginalDataSetFromSourceId.length &&
+        Array.isArray(manager.unchangedRePublicationSourceId) && manager.unchangedRePublicationSourceId.length) {
+      throw new EditorClientError("validation", "Choose converted originals or unchanged republication sources, not both.");
+    }
+    const model = object(object(data)?.modelingAndValidation);
+    const modelPatch = object(patch.modelingAndValidation);
+    if (model && modelPatch) {
+      const principle = object(model.lciMethod)?.lciMethodPrinciple;
+      const approach = modelPatch.lciMethodApproaches;
+      if (typeof approach === "string" && approach && !allowedApproach(principle, approach)) {
+        throw new EditorClientError("validation", "Choose an LCI approach compatible with the principle.");
+      }
+      if (approach === undefined && principle !== snapshotField(current.data, "modelingAndValidation.lciMethod.lciMethodPrinciple")) {
+        model.lciMethodApproaches = "";
+      }
+    }
     if (selection) {
       if (requestedVersion === undefined) throw new EditorClientError("validation", "Pass --snapshot-version from draft-show for an indexed item.");
       data = structuredClone(current.data);
@@ -1988,16 +2025,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_update",
-      description: "Change descriptive fields of a draft-status workspace process and read it back.",
+      description: "Patch one writable workspace section (basicInformation, managementInformation or modelingAndValidation) and read back.",
       schema: {
         process_id: processIdSchema,
-        patch: z.object({
-          descriptionGeneral: z.string().max(100_000).optional(),
-          productProcessDescription: z.string().max(100_000).optional(),
-          activityDescription: z.string().max(100_000).optional(),
-          descriptionTechnology: z.string().max(100_000).optional(),
-          descriptionLocation: z.string().max(100_000).optional(),
-        }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one field"),
+        patch: workspacePatch,
         validate_only: validateOnly,
       },
       output: out.processUpdate,
@@ -2310,9 +2341,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         draft_id: draftIdSchema,
         snapshot_version: snapshotVersion,
         patch: z.object({
-          basicInformation: draftSection.optional(),
-          modelingAndValidation: draftSection.optional(),
-          managementInformation: draftSection.optional(),
+          ...draftSections,
           uprProcessData: z.array(draftSection).optional(),
           item_background: z.object({ group_index: z.number().int().nonnegative(), item_index: z.number().int().nonnegative(), ...itemPatch, background: background.optional() }).strict()
             .refine(p => !p.unitId || p.val !== undefined, "Pass val with unitId")
@@ -2328,7 +2357,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       verify: (input) => `hiq-editor draft-show --draft-id ${input.draft_id} --json`,
       run: ({ draft_id, patch, set, snapshot_version, validate_only }) => {
         if (Boolean(patch) === Boolean(set)) throw new EditorClientError("validation", "Provide --patch or --set.", "invalid_arguments");
-        return saveDraft(draft_id, patch ?? scalarPatch(set!), snapshot_version, validate_only);
+        return saveDraft(draft_id, patch ?? scalarSections(scalarPatch(set!)), snapshot_version, validate_only);
       },
     }),
     defineCommand({
