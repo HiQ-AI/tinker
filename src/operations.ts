@@ -1718,6 +1718,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   const optionalText = z.string().trim().min(1).max(240).optional();
   const processIdSchema = z.string().trim().min(1).max(200);
+  const versionHint = "Use dataVersion from the reference or source.version from environmental-data lookup of its original datasetRef. Do not infer a version from the record ID.";
   const marketRow = z.object({
     process_id: z.string(), location_id: z.string(), existing_ids: z.array(z.string()),
     status: z.enum(["create", "update", "excluded", "ambiguous", "failed", "unknown", "calculated", "calculation_failed", "pending"]),
@@ -1977,7 +1978,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       description: "Verify a background reference without exchanges; if found=false, inspect reason instead of using a candidate.",
       schema: {
         datasource_code: optionalText.unwrap().describe("Editor dataSource or published source.code, not the display name"),
-        data_version: optionalText.unwrap().describe("Exact dataVersion or source.version from the same published reference"),
+        data_version: z.string({ error: versionHint }).trim().min(1, versionHint).max(240).describe(versionHint),
         process_id: processIdSchema.describe("Original background record ID (upElementId)"),
         process_uuid: processIdSchema.describe("Activity UUID (upElementUuid), not the record ID"),
         system_model: optionalText.unwrap().describe("Original system model code"),
@@ -1992,7 +1993,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       example: { datasource_code: "hiqlcd", data_version: "1.5.0", process_id: "record-id", process_uuid: "activity-uuid", system_model: "CUT_OFF" },
       run: async ({ datasource_code, data_version, process_id, process_uuid, system_model }) => {
         if (/^(null|undefined)$/i.test(data_version)) {
-          throw new EditorClientError("validation", "Missing --data-version. Use dataVersion from the reference or source.version from environmental-data lookup of its original datasetRef. Do not infer a version from the record ID.", "missing_background_version");
+          throw new EditorClientError("validation", `Missing --data-version. ${versionHint}`, "missing_background_version");
         }
         const miss = (reason: string) => ({ text: `No verified background match: ${reason}`, data: { found: false, reason } });
         const locate = async (datasourceCode: string) => object((await api.get<unknown>("/backgroundDbBrowse/upstream/locate", {
