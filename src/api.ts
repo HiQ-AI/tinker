@@ -86,6 +86,9 @@ export interface DraftPatch {
   uprProcessData?: DraftSection[];
 }
 export interface ProcessPatch {
+  basicInformation?: DraftSection;
+  managementInformation?: DraftSection;
+  modelingAndValidation?: DraftSection;
   descriptionGeneral?: string;
   productProcessDescription?: string;
   activityDescription?: string;
