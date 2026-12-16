@@ -324,13 +324,13 @@ read the draft and compare its version and fields before retrying. Actual
 Prefer the draft. For a draft-status workspace process without one, run
 `process-update` (descriptive fields) or `process-item-update` (an item's value
 or description) with `--validate-only` first to show the changes, then without.
-For background only, use the exact dataset ID, version and model chosen by the author. Do not guess by name. A linked flow must match the reference flow. An empty link takes the reference flow as in the web editor. Preview shows requested coordinates only; the server checks compatibility when saving.
+For both commands, supply the author’s explicit `val` with `unitId` (no automatic conversion). Omit both to keep the quantity. Omit `background` to keep the upstream. For a new background use the exact dataset ID, version and model chosen by the author. Do not guess by name. A linked flow must match the reference flow. An empty link takes the reference flow as in the web editor. Preview shows requested coordinates only; the server checks compatibility when saving.
 
 ```sh
-hiq-editor process-item-update --process-id PROCESS --item-id ITEM --patch '{"background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}' --json
+hiq-editor process-item-update --process-id PROCESS --item-id ITEM --patch '{"val":1,"unitId":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}' --json
 hiq-editor process-show --process-id PROCESS --full --json
-hiq-editor draft-save --draft-id DRAFT --snapshot-version 3 --patch '{"item_background":{"group_index":0,"item_index":1,"background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}}' --json
+hiq-editor draft-save --draft-id DRAFT --snapshot-version 3 --patch '{"item_background":{"group_index":0,"item_index":1,"val":1,"unitId":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}}' --json
 hiq-editor draft-show --draft-id DRAFT --json
 ```
 
-For personal drafts use the exact snapshot version and zero-based `uprProcessData[group_index].processDataList[item_index]` from `draft-show`. Verify `upElementId`, `dataVersion`, `upElementSystemModel` after saving. No submission is needed.
+For personal drafts use the exact snapshot version and zero-based `uprProcessData[group_index].processDataList[item_index]` from `draft-show`. Verify `val`, `unitId`, `upElementId`, `dataVersion`, `upElementSystemModel` after saving. No submission is needed.
