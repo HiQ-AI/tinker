@@ -1137,6 +1137,27 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   // The server owns the process lock, account ACL and finite atomic patch.
   // This read is presentation/preflight only; no prior DTO is sent back.
+  const qualityKeys = ["dataQuality", "backgroundDataQuality"];
+
+  function itemValue(item: JsonObject, key: string): unknown {
+    if (!qualityKeys.includes(key)) return item[key];
+    const group = object(object(item.jsonbData)?.[key]);
+    if (!group) return null;
+    return Object.fromEntries(array(object(group.score)?.indicatorScores).map(row => [string(row.indicatorCode), row.value]));
+  }
+
+  function matchesItem(item: JsonObject, fields: JsonObject): boolean {
+    return Object.entries(fields).every(([key, expected]) => {
+      const actual = itemValue(item, key);
+      if (key === "val") return actual != null && Number(actual) === Number(expected);
+      const scores = object(expected);
+      if (!scores || !qualityKeys.includes(key)) return actual === expected;
+      const saved = object(actual);
+      return !!saved && Object.keys(saved).length === Object.keys(scores).length &&
+        Object.entries(scores).every(([code, value]) => saved[code] === value);
+    });
+  }
+
   function itemFields(patch: JsonObject): JsonObject {
     const { group_index, item_index, background, ...fields } = patch;
     const selection = object(background);
@@ -1158,7 +1179,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const expected = itemId ? itemFields(patch) : patch;
     if (validateOnly) {
       const current = previousItem ?? base;
-      const changes = Object.entries(expected).map(([field, to]) => ({ field, from: current[field] ?? null, to }));
+      const changes = Object.entries(expected).map(([field, to]) => ({ field, from: itemValue(current, field) ?? null, to }));
       return { text: [`Would update process '${processId}'${itemId ? ` item '${itemId}'` : ""}; nothing was written.`,
         ...changes.map((row) => `${row.field}: ${JSON.stringify(row.from)} -> ${JSON.stringify(row.to)}`)].join("\n"),
       data: { written: false, ...known, changes } };
@@ -1193,8 +1214,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", inspect);
     }
     const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
-    const matches = updated && Object.entries(expected).every(([key, value]) => key === "val"
-      ? updated[key] != null && Number(updated[key]) === Number(value) : updated[key] === value);
+    const matches = updated && matchesItem(updated, expected);
     if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
       throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", inspect);
     }
@@ -1480,7 +1500,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
       data = structuredClone(current.data);
       const item = target(data);
       if (!item) throw new EditorClientError("validation", "No item at the specified zero-based group_index and item_index.");
-      Object.assign(item, itemFields(selection));
+      for (const [key, value] of Object.entries(itemFields(selection))) {
+        if (!qualityKeys.includes(key)) item[key] = value;
+        else {
+          const json = object(item.jsonbData) ?? {};
+          const scores = object(value);
+          if (!scores) delete json[key];
+          else json[key] = { score: { indicatorScores: Object.entries(scores).map(([indicatorCode, value]) => ({ indicatorCode, value })) } };
+          item.jsonbData = json;
+        }
+      }
     }
     if (validateOnly) {
       return { text: `Would save draft '${draftId}' as snapshot_version ${version + 1} (sections: ${Object.keys(patch).join(", ")}); nothing was written.`,
@@ -1504,7 +1533,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       const reopened = await findDraft(draftId);
       const item = target(reopened.data);
       if (currentVersion(reopened, undefined) !== version + 1 || !item ||
-          !Object.entries(itemFields(selection)).every(([key, value]) => key === "val" ? item[key] != null && Number(item[key]) === value : item[key] === value)) {
+          !matchesItem(item, itemFields(selection))) {
         throw new EditorClientError("upstream", "Saved item not confirmed. Read draft-show before retrying.", "draft_background_mismatch");
       }
     }
@@ -1629,7 +1658,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
   const snapshotVersion = z.number().int().min(1).optional()
     .describe("Expected current snapshot_version; the write is refused when the draft has moved on");
   const draftSection = z.record(z.string(), z.unknown());
-  const quantity = { val: z.number().finite().optional(), unitId: processIdSchema.optional() };
+  const scoreGroup = z.record(z.string().min(1), z.number().int()).refine(v => Object.keys(v).length > 0, "Pass all indicator scores or null to clear").nullable().optional();
+  const itemPatch = { val: z.number().finite().optional(), unitId: processIdSchema.optional(), dataQuality: scoreGroup, backgroundDataQuality: scoreGroup };
   const background = z.object({ background_id: processIdSchema, data_version: processIdSchema, system_model: processIdSchema }).strict();
   const validateOnly = z.boolean().default(false).describe("Check everything and report what would change; write nothing");
   const documentFile = z.string().trim().min(1).describe("New absolute path for process-document JSON");
@@ -1952,11 +1982,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Change one workspace draft item's val, unitId (requires val), description or background (background_id, data_version, system_model) and read it back.",
+      description: "Change one workspace item's val, unitId (requires val), description, background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back.",
       schema: {
         process_id: processIdSchema,
         item_id: z.string().trim().min(1).max(200),
-        patch: z.object({ ...quantity, description: z.string().max(100_000).optional(), background: background.optional() }).strict()
+        patch: z.object({ ...itemPatch, description: z.string().max(100_000).optional(), background: background.optional() }).strict()
           .refine(p => !p.unitId || p.val !== undefined, "Pass val with unitId")
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field"),
         validate_only: validateOnly,
@@ -2244,7 +2274,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "draft_save",
-      description: "Save a draft patch. For item_background pass snapshot_version, zero-based group_index and item_index, and val, unitId (requires val) or background coordinates.",
+      description: "Save a draft patch. For item_background pass snapshot_version, zero-based group_index and item_index, and val, unitId (requires val), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group).",
       schema: {
         draft_id: draftIdSchema,
         snapshot_version: snapshotVersion,
@@ -2253,9 +2283,9 @@ function buildOperations(api: BoundApi): CommandDef[] {
           modelingAndValidation: draftSection.optional(),
           managementInformation: draftSection.optional(),
           uprProcessData: z.array(draftSection).optional(),
-          item_background: z.object({ group_index: z.number().int().nonnegative(), item_index: z.number().int().nonnegative(), ...quantity, background: background.optional() }).strict()
+          item_background: z.object({ group_index: z.number().int().nonnegative(), item_index: z.number().int().nonnegative(), ...itemPatch, background: background.optional() }).strict()
             .refine(p => !p.unitId || p.val !== undefined, "Pass val with unitId")
-            .refine(p => p.val !== undefined || !!p.background, "Pass val or background").optional(),
+            .refine(p => Object.keys(p).length > 2, "Pass val, background or quality scores").optional(),
         }).strict().refine(p => !p.item_background || Object.keys(p).length === 1, "Send item_background separately")
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one section").optional(),
         set: z.array(z.string().min(1)).min(1).optional().describe("Repeat section.field=value for scalar fields, instead of patch"),
