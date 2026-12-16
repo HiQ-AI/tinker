@@ -114,6 +114,7 @@ export function registerDomainCommands(
           yy = yy.version(false);
         }
         for (const sp of specs) {
+          if (t.name === "background_locate" && sp.prop === "data_version") sp.opt.demandOption = sp.opt.describe;
           yy = yy.option(sp.flag, sp.opt);
         }
         if (stdinProp) {
