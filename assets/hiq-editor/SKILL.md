@@ -223,17 +223,18 @@ validated, so a draft can be completed over many saves and submitted once.
   `snapshot_version` you read; `snapshot_conflict` means someone saved since,
   so read again and reapply. When several sub-agents gather data for one
   dataset, one coordinator saves.
-- Snapshot `managementInformation.createTime` and `updateTime` are management
-  fields, not draft `metadata` timestamps. Their backend Jackson format is
-  `yyyy-MM-dd HH:mm:ss` in GMT+8. Web draft save/submit fills an empty
-  `createTime` and overwrites `updateTime` with the current UTC time as a
-  timezone-less string. The backend parses those digits as GMT+8: for example,
-  `12:00:00Z` becomes `12:00:00` and is parsed as `04:00:00Z`, eight hours
-  earlier. A nonempty `createTime` is retained. `draft-save` recursively
-  merges the patch into the latest snapshot and does not assign these fields;
-  omitted values remain and explicit values are sent as supplied. Workspace
-  management readback uses the process creation time and a server-generated
-  last-change time, not these two submitted request values.
+- Use the same section names with `process-update --process-id ID --patch @FILE`
+  (one page per update) or `draft-save --draft-id ID --snapshot-version N --patch @FILE`.
+  Preview with `--validate-only`. Get the writable keys via `hiq-editor describe process-update --full`.
+  IDs of the record, attribution, timestamps, version and review fields are read-only.
+  Examples of separate patches:
+  `{"basicInformation":{"descriptionDate":"2025 survey"}}`,
+  `{"managementInformation":{"intendedApplication":"Internal assessment"}}`,
+  `{"modelingAndValidation":{"dataSource":{"samplingProcedure":"Census"}}}`.
+  Use `industryIds` (comma-separated), `industrySelections` (keys by system),
+  `nameExtend` (JSON-encoded object), `completenessElementaryFlows` and
+  `complianceDeclarations` (JSON-encoded arrays). Supply contact names with IDs.
+  Changing the workspace quality method resets existing scores as on the web.
 - `draft-submit` creates the workspace process on first submission and updates
   it afterwards. `draft-delete` removes the draft only; its process stays.
 
@@ -332,7 +333,7 @@ Omit a group to preserve it, use null to clear it. Never fill missing scores
 with 1. The server checks available levels and calculates totals at save time.
 
 Prefer the draft. For a draft-status workspace process without one, run
-`process-update` (descriptive fields) or `process-item-update` (an item's value
+`process-update` (one author section) or `process-item-update` (an item's value
 or description) with `--validate-only` first to show the changes, then without.
 For both commands, supply the author’s explicit `val` with `unitId` (no automatic conversion). Omit both to keep the quantity. Omit `background` to keep the upstream. For a new background use the exact dataset ID, version and model chosen by the author. Do not guess by name. A linked flow must match the reference flow. An empty link takes the reference flow as in the web editor. Preview shows requested coordinates only; the server checks compatibility when saving.
 
