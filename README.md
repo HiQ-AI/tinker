@@ -145,7 +145,7 @@ hiq-editor process-submit-review --process-id <id> --json
 | `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
 | `draft-delete` | Delete one draft and confirm it is gone. |
 | `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
-| `process-item-update` | Patch an item's value or description under the server lock and read back. |
+| `process-item-update` | Patch an item's value, description, scores or background under the server lock and read back. |
 | `process-trial-calculate` | Check even for validation and reuse. Blocking messages stop calculation; warnings appear in `check_warning`. |
 | `market-options` | List enabled plans, or locations with `--plan-id ID`. |
 | `market-expand` | Preview a plan for selected locations and source system model; `--confirm` saves and calculates successful targets. |
@@ -317,6 +317,10 @@ with an ID from `review-history`. Assigned reviewers and administrators can read
 and `required_responsibilities`. A local draft is not a formal submission.
 `submitted_by_me` is null for an unassigned administrator. Prior final decisions
 can count toward completion without a new submission this round.
+
+## Change one item's upstream
+
+For `process-item-update --patch`, use `{"background":{"background_id":"<workspace-process-id>"}}` to select an upstream in the same datasource. For `draft-save --patch`, put the same `background` inside `item_background` alongside `group_index` and `item_index` and pass `--snapshot-version`. To select a published dataset, include both `data_version` and `system_model` inside `background`. An ID alone never searches published datasets.
 
 ## Management information times
 
