@@ -153,6 +153,8 @@ function outputSchemas() {
     status: nullableText, status_code: nullableText, calculated: z.boolean(), approval_status: z.unknown(),
     editor_id: nullableText, editor: nullableText, changed_at: z.unknown(),
   });
+  const scoreOptions = z.record(text, z.array(z.number().int()));
+  const quality = z.object({ method_id: text, dataQuality: scoreOptions, backgroundDataQuality: scoreOptions });
   const processShow = z.object({
     process: processRow, base_info: anyObject, management_info: z.unknown(), cores: z.array(anyObject),
     items: z.array(anyObject), counts: z.object({ cores: count, items: count }), calculated: z.boolean(), submitted: z.boolean(),
@@ -190,7 +192,7 @@ function outputSchemas() {
       { account: z.object({ user_id: text, user_name: text, tenant_id: text }) }),
     processes: page(processRow, { datasource }),
     processShow,
-    processRead: z.union([processSummary, processShow, readBatch(z.union([processSummary, processShow]))]),
+    processRead: z.union([quality, processSummary, processShow, readBatch(z.union([processSummary, processShow]))]),
     dataItems: page(z.object({ id: text.describe("Data item ID, not a flow or process ID"), name: text })),
     flows: page(z.object({
       id: text, name: text, type: text, category_id: nullableText, category: nullableText, unit_id: nullableText,
@@ -235,7 +237,7 @@ function outputSchemas() {
       { process_id: text, process_name: text.optional(), submitted: z.literal(true), reused: z.literal(true).optional(), readback: processShow.optional() },
     ),
     draftsList: page(draft, { datasource: datasource.optional() }),
-    draftShow: z.union([draftShow, readBatch(draftShow)]),
+    draftShow: z.union([quality, draftShow, readBatch(draftShow)]),
     uprCheck: z.object({ account: z.object({ user_id: text, user_name: text, tenant_id: text }), datasource,
       sheets: z.array(text), basic_information: text, modeling_and_validation: nullableText, processes: z.array(text), unchecked: z.array(text) }),
     uprImport: z.object({ request_id: text, draft_id: text, draft, data: anyObject }),
@@ -1137,6 +1139,47 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   // The server owns the process lock, account ACL and finite atomic patch.
   // This read is presentation/preflight only; no prior DTO is sent back.
+  const qualityFlag = z.boolean().optional().describe("Show only indicator codes and selectable scores for a single record's current quality method");
+
+  async function qualityOptions(id: unknown): Promise<CommandResult> {
+    const methodId = string(id);
+    if (!methodId) throw new EditorClientError("validation", "Select a quality method in basic information first.");
+    const response = await api.get<unknown>("/dataQuality/getMethodById", { methodId });
+    const method = object(object(response.data)?.jsonbData);
+    if (!method) throw new EditorClientError("upstream", "The current quality method is unavailable.");
+    function options(group: JsonObject | undefined) {
+      const levels = array(group?.scores);
+      return Object.fromEntries(array(group?.indicators).map(indicator => {
+        const codes = new Set(array(indicator.indicatorScores).map(option => option.scoreCode));
+        return [string(indicator.code), levels.filter(level => codes.has(level.code)).map(level => level.value)];
+      }));
+    }
+    const data = { method_id: methodId, dataQuality: options(object(method.dataQualityIndicators)),
+      backgroundDataQuality: options(object(method.backgroundDataQualityIndicators)) };
+    return { data, text: JSON.stringify(data, null, 2) };
+  }
+
+  const qualityKeys = ["dataQuality", "backgroundDataQuality"];
+
+  function itemValue(item: JsonObject, key: string): unknown {
+    if (!qualityKeys.includes(key)) return item[key];
+    const group = object(object(item.jsonbData)?.[key]);
+    if (!group) return null;
+    return Object.fromEntries(array(object(group.score)?.indicatorScores).map(row => [string(row.indicatorCode), row.value]));
+  }
+
+  function matchesItem(item: JsonObject, fields: JsonObject): boolean {
+    return Object.entries(fields).every(([key, expected]) => {
+      const actual = itemValue(item, key);
+      if (key === "val") return actual != null && Number(actual) === Number(expected);
+      const scores = object(expected);
+      if (!scores || !qualityKeys.includes(key)) return actual === expected;
+      const saved = object(actual);
+      return !!saved && Object.keys(saved).length === Object.keys(scores).length &&
+        Object.entries(scores).every(([code, value]) => saved[code] === value);
+    });
+  }
+
   function itemFields(patch: JsonObject): JsonObject {
     const { group_index, item_index, background, ...fields } = patch;
     const selection = object(background);
@@ -1158,7 +1201,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const expected = itemId ? itemFields(patch) : patch;
     if (validateOnly) {
       const current = previousItem ?? base;
-      const changes = Object.entries(expected).map(([field, to]) => ({ field, from: current[field] ?? null, to }));
+      const changes = Object.entries(expected).map(([field, to]) => ({ field, from: itemValue(current, field) ?? null, to }));
       return { text: [`Would update process '${processId}'${itemId ? ` item '${itemId}'` : ""}; nothing was written.`,
         ...changes.map((row) => `${row.field}: ${JSON.stringify(row.from)} -> ${JSON.stringify(row.to)}`)].join("\n"),
       data: { written: false, ...known, changes } };
@@ -1193,8 +1236,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", inspect);
     }
     const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
-    const matches = updated && Object.entries(expected).every(([key, value]) => key === "val"
-      ? updated[key] != null && Number(updated[key]) === Number(value) : updated[key] === value);
+    const matches = updated && matchesItem(updated, expected);
     if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
       throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", inspect);
     }
@@ -1480,7 +1522,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
       data = structuredClone(current.data);
       const item = target(data);
       if (!item) throw new EditorClientError("validation", "No item at the specified zero-based group_index and item_index.");
-      Object.assign(item, itemFields(selection));
+      for (const [key, value] of Object.entries(itemFields(selection))) {
+        if (!qualityKeys.includes(key)) item[key] = value;
+        else {
+          const json = object(item.jsonbData) ?? {};
+          const scores = object(value);
+          if (!scores) delete json[key];
+          else json[key] = { score: { indicatorScores: Object.entries(scores).map(([indicatorCode, value]) => ({ indicatorCode, value })) } };
+          item.jsonbData = json;
+        }
+      }
     }
     if (validateOnly) {
       return { text: `Would save draft '${draftId}' as snapshot_version ${version + 1} (sections: ${Object.keys(patch).join(", ")}); nothing was written.`,
@@ -1504,7 +1555,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       const reopened = await findDraft(draftId);
       const item = target(reopened.data);
       if (currentVersion(reopened, undefined) !== version + 1 || !item ||
-          !Object.entries(itemFields(selection)).every(([key, value]) => key === "val" ? item[key] != null && Number(item[key]) === value : item[key] === value)) {
+          !matchesItem(item, itemFields(selection))) {
         throw new EditorClientError("upstream", "Saved item not confirmed. Read draft-show before retrying.", "draft_background_mismatch");
       }
     }
@@ -1629,7 +1680,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
   const snapshotVersion = z.number().int().min(1).optional()
     .describe("Expected current snapshot_version; the write is refused when the draft has moved on");
   const draftSection = z.record(z.string(), z.unknown());
-  const quantity = { val: z.number().finite().optional(), unitId: processIdSchema.optional() };
+  const scoreGroup = z.record(z.string().min(1), z.number().int()).refine(v => Object.keys(v).length > 0, "Pass all indicator scores or null to clear").nullable().optional();
+  const itemPatch = { val: z.number().finite().optional(), unitId: processIdSchema.optional(), dataQuality: scoreGroup, backgroundDataQuality: scoreGroup };
   const background = z.object({ background_id: processIdSchema, data_version: processIdSchema, system_model: processIdSchema }).strict();
   const validateOnly = z.boolean().default(false).describe("Check everything and report what would change; write nothing");
   const documentFile = z.string().trim().min(1).describe("New absolute path for process-document JSON");
@@ -1874,12 +1926,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "process_show",
       description: "Read one or more workspace processes and their exchange tables.",
       schema: { process_id: processIdSchema.optional(), process_ids: z.array(processIdSchema).min(1).optional(),
-        full: z.boolean().optional().describe("Return raw basic, management, core and exchange fields") },
+        quality_options: qualityFlag, full: z.boolean().optional().describe("Return raw basic, management, core and exchange fields") },
       output: out.processRead,
       readOnly: true,
       example: { process_id: "1868123456789012345" },
-      run: ({ process_id, process_ids, full }) => {
+      run: async ({ process_id, process_ids, full, quality_options }) => {
         checkReadIds(process_id, process_ids, "process");
+        if (quality_options) {
+          if (!process_id || full) throw new EditorClientError("validation", "Use --quality-options with one --process-id and without --full.");
+          return qualityOptions(object(await processSection(process_id, "baseInfo"))?.dataQualityMethodId);
+        }
         return process_id ? showProcess(process_id, full ?? true) : batchRead(process_ids!, (id) => showProcess(id, full ?? false));
       },
     }),
@@ -1952,11 +2008,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Change one workspace draft item's val, unitId (requires val), description or background (background_id, data_version, system_model) and read it back.",
+      description: "Change one workspace item's val, unitId (requires val), description, background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back.",
       schema: {
         process_id: processIdSchema,
         item_id: z.string().trim().min(1).max(200),
-        patch: z.object({ ...quantity, description: z.string().max(100_000).optional(), background: background.optional() }).strict()
+        patch: z.object({ ...itemPatch, description: z.string().max(100_000).optional(), background: background.optional() }).strict()
           .refine(p => !p.unitId || p.val !== undefined, "Pass val with unitId")
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field"),
         validate_only: validateOnly,
@@ -2093,13 +2149,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
       name: "draft_show",
       description: "Read one or more drafts, with optional snapshot field selection.",
       schema: { draft_id: draftIdSchema.optional(), draft_ids: z.array(draftIdSchema).min(1).optional(),
-        fields: z.array(z.string().trim().min(1)).min(1).optional().describe("Dotted snapshot paths; numeric segments select array elements"),
+        quality_options: qualityFlag, fields: z.array(z.string().trim().min(1)).min(1).optional().describe("Dotted snapshot paths; numeric segments select array elements"),
         out_file: z.string().trim().min(1).max(4_096).optional().describe("Absolute output path for a single draft") },
       output: out.draftShow,
       readOnly: true,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
-      run: ({ draft_id, draft_ids, out_file, fields }) => {
+      run: async ({ draft_id, draft_ids, out_file, fields, quality_options }) => {
         checkReadIds(draft_id, draft_ids, "draft");
+        if (quality_options) {
+          if (!draft_id || out_file || fields) throw new EditorClientError("validation", "Use --quality-options with one --draft-id and without --out-file or --fields.");
+          const draft = await findDraft(draft_id);
+          return qualityOptions(object(object(draft.data)?.basicInformation)?.dataQualityMethodId);
+        }
         if (draft_id) return showDraft(draft_id, out_file, fields);
         if (out_file) throw new EditorClientError("validation", "Use --out-file with a single --draft-id.", "invalid_arguments");
         return batchRead(draft_ids!, (id) => showDraft(id, undefined, fields));
@@ -2244,7 +2305,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "draft_save",
-      description: "Save a draft patch. For item_background pass snapshot_version, zero-based group_index and item_index, and val, unitId (requires val) or background coordinates.",
+      description: "Save a draft patch. For item_background pass snapshot_version, zero-based group_index and item_index, and val, unitId (requires val), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group).",
       schema: {
         draft_id: draftIdSchema,
         snapshot_version: snapshotVersion,
@@ -2253,9 +2314,9 @@ function buildOperations(api: BoundApi): CommandDef[] {
           modelingAndValidation: draftSection.optional(),
           managementInformation: draftSection.optional(),
           uprProcessData: z.array(draftSection).optional(),
-          item_background: z.object({ group_index: z.number().int().nonnegative(), item_index: z.number().int().nonnegative(), ...quantity, background: background.optional() }).strict()
+          item_background: z.object({ group_index: z.number().int().nonnegative(), item_index: z.number().int().nonnegative(), ...itemPatch, background: background.optional() }).strict()
             .refine(p => !p.unitId || p.val !== undefined, "Pass val with unitId")
-            .refine(p => p.val !== undefined || !!p.background, "Pass val or background").optional(),
+            .refine(p => Object.keys(p).length > 2, "Pass val, background or quality scores").optional(),
         }).strict().refine(p => !p.item_background || Object.keys(p).length === 1, "Send item_background separately")
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one section").optional(),
         set: z.array(z.string().min(1)).min(1).optional().describe("Repeat section.field=value for scalar fields, instead of patch"),
