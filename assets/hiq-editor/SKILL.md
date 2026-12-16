@@ -47,6 +47,7 @@ either is ambiguous.
 | Task | Command | Key fields |
 |---|---|---|
 | Check exchanges of several processes | `process-show --process-ids ID1,ID2` | `results[].process`, `exchanges`, per-ID errors |
+| Verify a background reference | `background-locate --datasource-code CODE --data-version VERSION --process-id RECORD_ID --process-uuid ACTIVITY_UUID --system-model MODEL --json` | Check `data.found` before using `reference_flow_id` and `reference_unit`. If false, report `reason`; do not substitute another version. |
 | Search by name or reference product | `processes-list --datasource NAME --keywords WORD1,WORD2` | `items[].id`, `name`, `status`, `location` |
 | Inspect selected draft fields | `draft-show --draft-ids ID1,ID2 --fields basicInformation.descriptionGeneral` | `results[].draft`, `data`, `missing_fields` |
 | Save a simple field change | `draft-save --draft-id ID --set 'basicInformation.descriptionGeneral=TEXT'` | `snapshot_version`, `changes`, `preflight` |

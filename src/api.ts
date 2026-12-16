@@ -105,6 +105,7 @@ export interface EditorClient {
   execute(name: string, input: unknown, options?: RequestOptions): Promise<CommandResult>;
 
   datasourcesList(input?: ListInput, options?: RequestOptions): Promise<CommandResult>;
+  backgroundLocate(input: { datasource_code: string; data_version: string; process_id: string; process_uuid: string; system_model: string }, options?: RequestOptions): Promise<CommandResult>;
   processesList(input: ProcessesListInput, options?: RequestOptions): Promise<CommandResult>;
   processShow(input: ({ process_id: string } | { process_ids: string[] }) & { full?: boolean }, options?: RequestOptions): Promise<CommandResult>;
   flowsSearch(input: FlowsSearchInput, options?: RequestOptions): Promise<CommandResult>;
@@ -165,6 +166,7 @@ export function createEditorClient(options: EditorClientOptions): EditorClient {
     catalog: commandCatalog,
     execute: run,
     datasourcesList: (input, o) => run("datasources_list", input ?? {}, o),
+    backgroundLocate: (input, o) => run("background_locate", input, o),
     processesList: (input, o) => run("processes_list", input, o),
     processShow: (input, o) => run("process_show", input, o),
     flowsSearch: (input, o) => run("flows_search", input, o),
