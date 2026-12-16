@@ -22,7 +22,7 @@ import { exportDocument } from "./exportDocument.js";
 import { ensureDataItems } from "./dataItems.js";
 import { readBytes, requireAbsolute } from "./files.js";
 import { EditorClientError } from "./types.js";
-import { containsPatch, draftSections, scalarSections, workspacePatch } from "./authorSections.js";
+import { allowedApproach, containsPatch, draftSections, scalarSections, workspacePatch } from "./authorSections.js";
 import { isOlcaProcess, mapOlcaProcess } from "./olcaProcess.js";
 import { scalarPatch, snapshotChanges, snapshotField } from "./snapshot.js";
 import { issuesFromZod, processDocumentSchema, sourceIdSchema, processName as documentProcessName, requiredMessage, validateProcessDocument,
@@ -1543,8 +1543,16 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("validation", "Choose converted originals or unchanged republication sources, not both.");
     }
     const model = object(object(data)?.modelingAndValidation);
-    if (object(patch.modelingAndValidation)?.lciMethodApproaches && !object(model?.lciMethod)?.lciMethodPrinciple) {
-      throw new EditorClientError("validation", "Select an LCI method principle first.");
+    const modelPatch = object(patch.modelingAndValidation);
+    if (model && modelPatch) {
+      const principle = object(model.lciMethod)?.lciMethodPrinciple;
+      const approach = modelPatch.lciMethodApproaches;
+      if (typeof approach === "string" && approach && !allowedApproach(principle, approach)) {
+        throw new EditorClientError("validation", "Choose an LCI approach compatible with the principle.");
+      }
+      if (approach === undefined && principle !== snapshotField(current.data, "modelingAndValidation.lciMethod.lciMethodPrinciple")) {
+        model.lciMethodApproaches = "";
+      }
     }
     if (selection) {
       if (requestedVersion === undefined) throw new EditorClientError("validation", "Pass --snapshot-version from draft-show for an indexed item.");

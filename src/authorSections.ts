@@ -6,6 +6,23 @@ const list = z.array(text);
 const id = z.union([text, z.number().int()]);
 const record = z.record(z.string(), z.unknown());
 const nonempty = (value: object) => Object.keys(value).length > 0;
+const allocation = new Set(["market value", "gross calorific value", "net calorific value", "exergetic content", "element content",
+  "mass", "volume", "ability to bear", "marginal causality", "physical causality", "100% to main function", "other explicit assignment",
+  "equal distribution", "recycled content"].map(value => `Allocation - ${value}`));
+const substitution = new Set(["BAT", "average, market price correction", "average, technical properties correction",
+  "recycling potential", "average, no correction", "specific"].map(value => `Substitution - ${value}`));
+
+export function allowedApproach(principle: unknown, approach: string): boolean {
+  const consequential = approach === "Consequential effects - other";
+  switch (principle) {
+    case "ATTRIBUTIONAL": return allocation.has(approach) || substitution.has(approach);
+    case "CONSEQUENTIAL": return consequential || substitution.has(approach);
+    case "CONSEQUENTIAL_WITH_ATTRIBUTIONAL": return consequential || allocation.has(approach) || substitution.has(approach);
+    case "NOT_APPLICABLE": return approach === "Not applicable";
+    case "OTHER": return approach === "Other";
+    default: return false;
+  }
+}
 const encoded = (array: boolean) => text.refine(value => {
   try {
     const parsed: unknown = JSON.parse(value);
