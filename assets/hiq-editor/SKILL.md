@@ -322,14 +322,13 @@ read the draft and compare its version and fields before retrying. Actual
 ## Edit a workspace process
 
 Prefer the draft. For a draft-status workspace process without one, run
-`process-update` (descriptive fields) or `process-item-update` (an item's value
-or description) with `--validate-only` first to show the changes, then without.
-For background only, use the exact dataset ID, version and model chosen by the author. Do not guess by name. A linked flow must match the reference flow. An empty link takes the reference flow as in the web editor. Preview shows requested coordinates only; the server checks compatibility when saving.
+`process-update` (descriptive fields) or `process-item-update` with `--validate-only` first to show the changes, then without.
+Send the author's numeric `val`, statistical `unit_id` and `background` together for one atomic save. Omit unchanged fields. Changing units does not convert the value. Use the exact dataset ID, version and model chosen by the author. A linked flow must match the reference flow. An empty link takes the reference flow as in the web editor. Preview shows requested fields only; the server checks compatibility when saving.
 
 ```sh
-hiq-editor process-item-update --process-id PROCESS --item-id ITEM --patch '{"background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}' --json
+hiq-editor process-item-update --process-id PROCESS --item-id ITEM --patch '{"val":2,"unit_id":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}' --json
 hiq-editor process-show --process-id PROCESS --full --json
-hiq-editor draft-save --draft-id DRAFT --snapshot-version 3 --patch '{"item_background":{"group_index":0,"item_index":1,"background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}}' --json
+hiq-editor draft-save --draft-id DRAFT --snapshot-version 3 --patch '{"item_background":{"group_index":0,"item_index":1,"val":2,"unit_id":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}}' --json
 hiq-editor draft-show --draft-id DRAFT --json
 ```
 
