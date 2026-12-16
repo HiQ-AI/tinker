@@ -1001,7 +1001,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         if (string(draft.unitName) !== input.unit || !string(draft.unitId)) differences.push(`unit reads back as '${string(draft.unitName)}'`);
         if (!string(draft.categoryId)) differences.push("category was not recognized");
         if (input.background_id || draft.upElementId) {
-          for (const [key, field] of [["background_id", "upElementId"], ["data_version", "dataVersion"], ["system_model", "systemModel"]] as const) {
+          for (const [key, field] of [["background_id", "upElementId"], ["data_version", "dataVersion"], ["system_model", "upElementSystemModel"]] as const) {
             const actual = string(draft[field]);
             if (actual !== (input[key] ?? "")) differences.push(`${key}: expected '${input[key] ?? ""}', read back '${actual}'`);
           }
@@ -1137,6 +1137,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   // The server owns the process lock, account ACL and finite atomic patch.
   // This read is presentation/preflight only; no prior DTO is sent back.
+  function backgroundFields(selection: JsonObject): JsonObject {
+    return { upElementId: selection.background_id, dataVersion: selection.data_version, upElementSystemModel: selection.system_model };
+  }
+
   async function updateProcess(processId: string, patch: JsonObject, itemId: string | undefined, validateOnly: boolean): Promise<CommandResult> {
     const before = await showProcess(processId);
     const base = object(before.data.base_info)!;
@@ -1148,9 +1152,10 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("validation", "The item must belong to the requested process and core.");
     }
     const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
+    const expected = patch.background ? backgroundFields(object(patch.background)!) : patch;
     if (validateOnly) {
       const current = previousItem ?? base;
-      const changes = Object.entries(patch).map(([field, to]) => ({ field, from: current[field] ?? null, to }));
+      const changes = Object.entries(expected).map(([field, to]) => ({ field, from: current[field] ?? null, to }));
       return { text: [`Would update process '${processId}'${itemId ? ` item '${itemId}'` : ""}; nothing was written.`,
         ...changes.map((row) => `${row.field}: ${JSON.stringify(row.from)} -> ${JSON.stringify(row.to)}`)].join("\n"),
       data: { written: false, ...known, changes } };
@@ -1185,7 +1190,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       throw new EditorClientError("upstream", "Update was accepted but its readback failed. Do not repeat it automatically.", "update_readback_pending", inspect);
     }
     const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) : object(after.data.base_info);
-    const matches = updated && Object.entries(patch).every(([key, value]) => key === "val"
+    const matches = updated && Object.entries(expected).every(([key, value]) => key === "val"
       ? Number(updated[key]) === Number(value) : updated[key] === value);
     if (!matches || after.data.calculated !== false || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
       throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", inspect);
@@ -1460,14 +1465,28 @@ function buildOperations(api: BoundApi): CommandDef[] {
   async function saveDraft(draftId: string, patch: JsonObject, requestedVersion: number | undefined, validateOnly: boolean): Promise<CommandResult> {
     const current = await findDraft(draftId);
     const version = currentVersion(current, requestedVersion);
-    const data = mergePatch(current.data ?? {}, patch);
+    const selection = object(patch.item_background);
+    const target = (snapshot: unknown) => {
+      const groups = object(snapshot)?.uprProcessData;
+      const items = Array.isArray(groups) && groups[Number(selection?.group_index)]?.processDataList;
+      return Array.isArray(items) ? object(items[Number(selection?.item_index)]) : undefined;
+    };
+    let data = mergePatch(current.data ?? {}, patch);
+    if (selection) {
+      if (requestedVersion === undefined) throw new EditorClientError("validation", "Pass --snapshot-version from draft-show for an indexed item.");
+      data = structuredClone(current.data);
+      const item = target(data);
+      if (!item) throw new EditorClientError("validation", "No item at the specified zero-based group_index and item_index.");
+      Object.assign(item, backgroundFields(object(selection.background)!));
+    }
     if (validateOnly) {
       return { text: `Would save draft '${draftId}' as snapshot_version ${version + 1} (sections: ${Object.keys(patch).join(", ")}); nothing was written.`,
         data: { written: false, draft_id: draftId, snapshot_version: version, next_snapshot_version: version + 1, sections: Object.keys(patch), changes: snapshotChanges(current.data, data), data } };
     }
     let response: NativeEnvelope<unknown>;
     try {
-      response = await api.post<unknown>("/processDraft/saveOrSubmit", { draftId, snapshotVersion: version, operation: "SAVE", data });
+      response = await api.post<unknown>("/processDraft/saveOrSubmit", { draftId, snapshotVersion: version, operation: "SAVE",
+        ...(selection ? { itemBackground: selection } : { data }) });
     } catch (error) {
       writeOutcomeUnknown(error, "draft_save_outcome_unknown",
         "Draft save outcome is unknown. Read it with draft_show and compare snapshot_version before saving again", { draft_id: draftId, snapshot_version: version });
@@ -1477,6 +1496,14 @@ function buildOperations(api: BoundApi): CommandDef[] {
     if (!object(saved?.data) || summary.id !== draftId || summary.snapshot_version !== version + 1 || summary.last_operation !== "SAVE") {
       throw new EditorClientError("upstream", "Draft save returned an unexpected record. Read it with draft_show before saving again.",
         "draft_save_contract_mismatch", { draft_id: draftId });
+    }
+    if (selection) {
+      const reopened = await findDraft(draftId);
+      const item = target(reopened.data);
+      if (currentVersion(reopened, undefined) !== version + 1 || !item ||
+          !Object.entries(backgroundFields(object(selection.background)!)).every(([key, value]) => item[key] === value)) {
+        throw new EditorClientError("upstream", "Saved background not confirmed. Read draft-show before retrying.", "draft_background_mismatch");
+      }
     }
     const changes = snapshotChanges(current.data, saved!.data);
     let preflight: Awaited<ReturnType<typeof draftPreflight>> | { status: "unavailable"; issues: []; error: string };
@@ -1599,6 +1626,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
   const snapshotVersion = z.number().int().min(1).optional()
     .describe("Expected current snapshot_version; the write is refused when the draft has moved on");
   const draftSection = z.record(z.string(), z.unknown());
+  const background = z.object({ background_id: processIdSchema, data_version: processIdSchema, system_model: processIdSchema }).strict();
   const validateOnly = z.boolean().default(false).describe("Check everything and report what would change; write nothing");
   const documentFile = z.string().trim().min(1).describe("New absolute path for process-document JSON");
   const cell = { sheet: z.string().optional(), row: z.number().optional(), column: z.number().optional() };
@@ -1920,11 +1948,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Change the value or description of one item of a draft-status workspace process and read it back.",
+      description: "Change one workspace draft item's value, description or background (background_id, data_version, system_model) and read it back.",
       schema: {
         process_id: processIdSchema,
         item_id: z.string().trim().min(1).max(200),
-        patch: z.object({ val: z.number().finite().optional(), description: z.string().max(100_000).optional() }).strict()
+        patch: z.object({ val: z.number().finite().optional(), description: z.string().max(100_000).optional(), background: background.optional() }).strict()
+          .refine(p => !p.background || Object.keys(p).length === 1, "Send background separately")
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field"),
         validate_only: validateOnly,
       },
@@ -2211,7 +2240,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "draft_save",
-      description: "Save a draft patch and return the saved field changes and submit preflight.",
+      description: "Save a draft patch. For item_background pass snapshot_version, zero-based group_index and item_index, and background coordinates.",
       schema: {
         draft_id: draftIdSchema,
         snapshot_version: snapshotVersion,
@@ -2220,7 +2249,9 @@ function buildOperations(api: BoundApi): CommandDef[] {
           modelingAndValidation: draftSection.optional(),
           managementInformation: draftSection.optional(),
           uprProcessData: z.array(draftSection).optional(),
-        }).strict().refine((patch) => Object.keys(patch).length > 0, "Provide at least one section").optional(),
+          item_background: z.object({ group_index: z.number().int().nonnegative(), item_index: z.number().int().nonnegative(), background }).strict().optional(),
+        }).strict().refine(p => !p.item_background || Object.keys(p).length === 1, "Send item_background separately")
+          .refine((patch) => Object.keys(patch).length > 0, "Provide at least one section").optional(),
         set: z.array(z.string().min(1)).min(1).optional().describe("Repeat section.field=value for scalar fields, instead of patch"),
         validate_only: validateOnly,
       },
