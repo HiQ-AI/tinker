@@ -11,18 +11,13 @@ available through MCP.
 
 ## Installation and account
 
-If the program is missing, read the [installation manual](https://download.hiq.earth/cli/tinker/install.md).
-`tinker doctor --offline` verifies the installed package; `tinker doctor --json`
-shows the signed-in account and whether the Editor answers.
+Install [Tinker](https://download.hiq.earth/cli/tinker/install.md) if missing. The old `hiq-editor` launcher forwards to `tinker`. Check the installation with `tinker doctor --offline`.
 
-The CLI takes exactly one of `HIQ_EDITOR_TOKEN` and `HIQ_EDITOR_API_KEY`, or the
-login saved by `tinker login` (the HiQ device flow; `--api-key` stores a
-long-lived personal key instead of the SSO session). Never show, copy or ask
-for the token in conversation. Installing grants no Editor data permission; the
-Editor decides account, datasource and process access.
+Run `tinker whoami --json` before a write. Match the user, tenant, assistant and target datasource to the task. Use `tinker login` for a person or `tinker login --agent` for an assistant. The owner confirms the device and chooses the organization in the browser. Drafts require an enterprise identity. To change identity, use `tinker logout` and sign in again.
 
-Before a write, know the account and the target datasource. Ask the user when
-either is ambiguous.
+Device credentials rotate in `~/.config/tinker/credentials.json` (0600). Sign in again after an old SSO login. An existing personal key in `HIQ_EDITOR_API_KEY` or a host credential in `HIQ_EDITOR_TOKEN` takes priority; use only one. Keep credentials and device codes out of chat.
+
+The issuer defaults to `https://x.hiqlcd.com/oidc`. For UAT, set `HIQ_EDITOR_OAUTH_URL`, `HIQ_EDITOR_API_URL` and `HIQ_EDITOR_SSO_USER_INFO_URL` for the same environment.
 
 ## How domain commands work
 

@@ -1,4 +1,4 @@
-# Install the HiQ Editor expert
+# Install Tinker
 
 The standalone distribution is a **complete native package**, not a resource-free
 single file. Stable releases are available through
@@ -34,7 +34,7 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-Once `1.1.0` is released, use its archive and matching platform receipt below, or pass
+For the `1.1.0` release, use the matching archive and platform receipt below, or pass
 `--version 1.1.0` to the shell installer (`-Version 1.1.0` in PowerShell).
 The [checksums](https://download.hiq.earth/cli/tinker/releases/v1.1.0/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
@@ -118,16 +118,10 @@ notice assembly follows the exact compiler inputs and fails if any compiled
 dependency lacks its notice; release/CDN checks also require a complete receipt.
 A complete resource inventory alone is not proof of redistribution permission.
 
-After component verification, use `tinker login` and `tinker doctor`. Login stores credentials in `~/.config/tinker/credentials.json` (0600).
-Business calls still require the external SSO and native Editor API plus
-existing account/organization/data permissions. Device login issues an Editor-only credential. Use `tinker login --agent` for offline access.
-The server returns `data.metadata.id` for draft import readback;
-a missing ID or unsupported datasource response causes an explicit upstream
-contract error. End-to-end SSO/API-key authentication, account/organization ACLs
-and business integration remain unverified. Installation and MCP enumeration
-establish package readiness only. Verify the server contract, readback and
-permissions in a separately authorized environment before enabling business
-imports; do not use production writes for this validation.
+## Sign in
 
-If an import response or readback is incomplete, retain its known process ID
-and investigate with `process-show`; never automatically repeat the import.
+`hiq-editor` now forwards to `tinker`. Run `tinker login` again after upgrading an old SSO session. For an assistant, use `tinker login --agent` and have the account owner confirm offline access. Select the enterprise identity for drafts. Check `tinker whoami --json` and `tinker datasources-list --json` before writing.
+
+The CLI stores device credentials in `~/.config/tinker/credentials.json` (0600). `tinker logout` revokes the device grant and removes that file. Existing personal API keys work via `HIQ_EDITOR_API_KEY`. Host credentials take priority: unset both `HIQ_EDITOR_TOKEN` and `HIQ_EDITOR_API_KEY` to use device login.
+
+The default issuer is `https://x.hiqlcd.com/oidc`. Set `HIQ_EDITOR_OAUTH_URL`, `HIQ_EDITOR_API_URL` and `HIQ_EDITOR_SSO_USER_INFO_URL` together when switching environments.
