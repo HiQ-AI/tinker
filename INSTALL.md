@@ -118,7 +118,7 @@ notice assembly follows the exact compiler inputs and fails if any compiled
 dependency lacks its notice; release/CDN checks also require a complete receipt.
 A complete resource inventory alone is not proof of redistribution permission.
 
-After component verification, use `tinker login` and `tinker doctor`.
+After component verification, use `tinker login` and `tinker doctor`. Login stores credentials in `~/.config/tinker/credentials.json` (0600).
 Business calls still require the external SSO and native Editor API plus
 existing account/organization/data permissions. Device login issues an Editor-only credential. Use `tinker login --agent` for offline access.
 The server returns `data.metadata.id` for draft import readback;
