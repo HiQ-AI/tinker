@@ -34,19 +34,19 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-For the `1.1.0` release, use the matching archive and platform receipt below, or pass
-`--version 1.1.0` to the shell installer (`-Version 1.1.0` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/tinker/releases/v1.1.0/checksums.txt)
+For the `1.2.0` release, use the matching archive and platform receipt below, or pass
+`--version 1.2.0` to the shell installer (`-Version 1.2.0` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/tinker/releases/v1.2.0/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
 its SHA-256 and byte length before extracting.
 
 | Platform | Complete archive | Release receipt |
 | --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-win32-x64.manifest.json) |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
