@@ -19,9 +19,9 @@ async function main(): Promise<void> {
   const config = await loadConfig();
   const commands = commandCatalog().filter((command) => !["person_create", "source_create", "source_attach"].includes(command.name));
   process.stderr.write(
-    `hiq-editor-mcp ${VERSION} starting (native_api=${config.apiUrl}, commands=${commands.length}, credential=${config.credential?.kind ?? "MISSING"})\n`,
+    `tinker-mcp ${VERSION} starting (native_api=${config.apiUrl}, commands=${commands.length}, credential=${config.credential?.kind ?? "MISSING"})\n`,
   );
-  const server = new Server({ name: "hiq-editor", version: VERSION }, { capabilities: { tools: {} } });
+  const server = new Server({ name: "tinker", version: VERSION }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: commands.map((command) => ({
       name: command.name,

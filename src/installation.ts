@@ -52,7 +52,8 @@ const skillRelative = "app/assets/tinker";
 const windowsRuntimeLink = ".hiq-editor-runtime";
 export const commandFile = process.platform === "win32" ? "tinker.cmd" : "tinker";
 const legacyCommandFile = process.platform === "win32" ? "hiq-editor.cmd" : "hiq-editor";
-export const mcpCommandFile = process.platform === "win32" ? "hiq-editor-mcp.cmd" : "hiq-editor-mcp";
+export const mcpCommandFile = process.platform === "win32" ? "tinker-mcp.cmd" : "tinker-mcp";
+const legacyMcpCommandFile = process.platform === "win32" ? "hiq-editor-mcp.cmd" : "hiq-editor-mcp";
 
 export class InstallationError extends EditorClientError {
   constructor(code: string, message: string, public readonly details?: Record<string, unknown>) {
@@ -158,14 +159,14 @@ async function replaceLink(path: string, target: string, kind: "dir" | "file" = 
 }
 function samePath(a: string, b: string) { return process.platform === "win32" ? toNamespacedPath(a).toLowerCase() === toNamespacedPath(b).toLowerCase() : a === b; }
 function windowsShim(name: string) {
-  const mcp = name === mcpCommandFile;
-  return mcp ? `@echo off\r\nsetlocal DisableDelayedExpansion\r\n"%~dp0${windowsRuntimeLink}\\hiq-editor-mcp.exe" %*\r\n`
+  const mcp = name === mcpCommandFile || name === legacyMcpCommandFile;
+  return mcp ? `@echo off\r\nsetlocal DisableDelayedExpansion\r\n"%~dp0${windowsRuntimeLink}\\${basename(name, ".cmd")}.exe" %*\r\n`
     : `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0${windowsRuntimeLink}\\${name === commandFile ? "tinker" : "runtime-lifecycle"}.ps1" %*\r\n`;
 }
 async function matches(path: string, target: string): Promise<boolean> {
   const info = await entry(path);
   if (!info) return false;
-  if (process.platform === "win32" && [commandFile, legacyCommandFile, mcpCommandFile].includes(basename(path))) return info.isFile() && await readFile(path, "utf8") === windowsShim(basename(path))
+  if (process.platform === "win32" && [commandFile, legacyCommandFile, mcpCommandFile, legacyMcpCommandFile].includes(basename(path))) return info.isFile() && await readFile(path, "utf8") === windowsShim(basename(path))
     && await matches(join(dirname(path), windowsRuntimeLink), dirname(target));
   return info.isSymbolicLink() && samePath(resolve(dirname(path), await readlink(path)), target);
 }
@@ -236,7 +237,7 @@ interface Registration { path: string; target: string; kind: "command" | "direct
 function registrations(root: string, directory: string, skills: string[]): Registration[] {
   return [
     ...(process.platform === "win32" ? [{ path: join(directory, windowsRuntimeLink), target: join(root, "current/bin"), kind: "directory" as const }] : []),
-    ...[commandFile, legacyCommandFile, mcpCommandFile].map(name => ({ path: join(directory, name), target: join(root, "current/bin", name), kind: "command" as const })),
+    ...[commandFile, legacyCommandFile, mcpCommandFile, legacyMcpCommandFile].map(name => ({ path: join(directory, name), target: join(root, "current/bin", name), kind: "command" as const })),
     ...skills.map(path => ({ path, target: join(root, "current", skillRelative), kind: "directory" as const })),
   ];
 }

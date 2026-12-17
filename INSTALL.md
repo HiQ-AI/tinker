@@ -34,19 +34,19 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-For the `1.2.0` release, use the matching archive and platform receipt below, or pass
-`--version 1.2.0` to the shell installer (`-Version 1.2.0` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/tinker/releases/v1.2.0/checksums.txt)
+For the `1.2.1` release, use the matching archive and platform receipt below, or pass
+`--version 1.2.1` to the shell installer (`-Version 1.2.1` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/tinker/releases/v1.2.1/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
 its SHA-256 and byte length before extracting.
 
 | Platform | Complete archive | Release receipt |
 | --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.0/hiq-editor-win32-x64.manifest.json) |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
@@ -62,7 +62,7 @@ Use the .cmd entry for lifecycle operations, not the .exe directly.
 The managed root defaults to `~/.local/share/hiq-editor/runtime`, with complete
 version directories under `versions/` and one `current` link. The command
 directory defaults to `~/.local/bin`; it contains `tinker` and
-`hiq-editor-mcp` (Windows .cmd entries and one private runtime junction).
+`tinker-mcp`, with `hiq-editor` and `hiq-editor-mcp` aliases (Windows .cmd entries and one private runtime junction).
 Native Skills are registered as `tinker` in `~/.agents/skills`,
 `~/.claude/skills` or `~/.workbuddy/skills`. Open a new host session to discover
 the Skill, or read its installed SKILL.md directly in the current session.
@@ -93,7 +93,7 @@ host directory and rejects different content rather than merging it.
 
 The package inventory is:
 
-- `bin/tinker` and `bin/hiq-editor-mcp`: Bun 1.4.2 compiled CLI and stdio MCP,
+- `bin/tinker` and `bin/tinker-mcp`: Bun 1.4.2 compiled CLI and stdio MCP,
   sharing the same Editor operations. Windows additionally carries .exe/.cmd
   entries and its small native lifecycle PowerShell helper.
 - `app/assets/tinker/SKILL.md` and `process-document.schema.json`: the
