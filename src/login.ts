@@ -27,10 +27,19 @@ const path = credentialsPath();
 async function locked<T>(action: () => Promise<T>) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const lock = `${path}.lock`;
-  try { writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 }); }
+  const acquire = () => writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 });
+  try { acquire(); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    throw new EditorClientError("config", `Login is being updated. Retry after process ${readFileSync(lock, "utf8")} exits.`);
+    const pid = Number(readFileSync(lock, "utf8"));
+    try {
+      process.kill(pid, 0);
+      throw new EditorClientError("config", `Login is being updated by process ${pid}.`);
+    } catch (probe) {
+      if ((probe as NodeJS.ErrnoException).code !== "ESRCH") throw probe;
+      unlinkSync(lock);
+      acquire();
+    }
   }
   try { return await action(); } finally { unlinkSync(lock); }
 }
