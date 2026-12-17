@@ -28,12 +28,12 @@ const withoutCredential = createEditorOperations({
 async function defaultOperations(): Promise<EditorOperations> {
   const config = await loadConfig();
   if (!config.credential) return withoutCredential;
-  const key = `${config.credential.kind}:${config.credential.value}:${config.apiUrl}:${config.ssoUserInfoUrl}`;
+  const key = `${config.credential.source}:${config.credential.kind}:${config.credential.value}:${config.apiUrl}:${config.ssoUserInfoUrl}`;
   if (!cached || cached.key !== key) {
     const transport = createEditorTransport({
       apiUrl: config.apiUrl,
       ssoUserInfoUrl: config.ssoUserInfoUrl,
-      credential: { kind: config.credential.kind, value: config.credential.value },
+      credential: config.credential,
     });
     cached = { key, transport, operations: createEditorOperations(transport) };
   }
