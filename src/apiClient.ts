@@ -14,6 +14,7 @@ export const DEFAULT_SSO_USER_INFO_URL = "https://x.hiqlcd.com/api/sso/user/info
 export const REQUEST_TIMEOUT_MS = 60_000;
 
 export interface EditorCredential {
+  source?: "env" | "login";
   kind: "access-token" | "api-key";
   value: string;
 }
@@ -168,7 +169,7 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
 
   async function resolveIdentity(): Promise<EditorIdentity> {
     const url = new URL(ssoUserInfoUrl);
-    url.searchParams.set("productCode", token.startsWith("dt_") ? "hiq_editor" : "hiq_square");
+    url.searchParams.set("productCode", credential.source === "login" && credential.kind === "access-token" ? "hiq_editor" : "hiq_square");
     let response: Response;
     try {
       response = await doFetch(url, {
