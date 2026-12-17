@@ -16,7 +16,7 @@ function errorText(error: unknown): string {
 }
 
 async function main(): Promise<void> {
-  const config = loadConfig();
+  const config = await loadConfig();
   const commands = commandCatalog().filter((command) => !["person_create", "source_create", "source_attach"].includes(command.name));
   process.stderr.write(
     `hiq-editor-mcp ${VERSION} starting (native_api=${config.apiUrl}, commands=${commands.length}, credential=${config.credential?.kind ?? "MISSING"})\n`,

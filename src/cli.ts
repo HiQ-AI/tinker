@@ -47,7 +47,7 @@ async function invoke(name: string, args: Record<string, unknown>): Promise<void
   emitResult(name, await executeCommand(name, name === "process_show" ? { full: false, ...args } : args));
 }
 
-function authenticatedTransport(config: ReturnType<typeof loadConfig>) {
+function authenticatedTransport(config: Awaited<ReturnType<typeof loadConfig>>) {
   if (!config.credential) {
     throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `tinker login`.");
   }
@@ -55,7 +55,7 @@ function authenticatedTransport(config: ReturnType<typeof loadConfig>) {
 }
 
 async function shareDraft(draftId: string, ttlHours?: number): Promise<void> {
-  const config = loadConfig();
+  const config = await loadConfig();
   const transport = authenticatedTransport(config);
   const apiOrigin = new URL(transport.apiUrl).origin;
   const browserOrigin = apiOrigin === new URL(DEFAULT_API_URL).origin ? "https://editor.hiqlcd.com" : apiOrigin;
@@ -66,7 +66,7 @@ async function shareDraft(draftId: string, ttlHours?: number): Promise<void> {
 }
 
 async function unshareDraft(token: string): Promise<void> {
-  await authenticatedTransport(loadConfig()).post<unknown>("/processDraft/unshare", { token });
+  await authenticatedTransport(await loadConfig()).post<unknown>("/processDraft/unshare", { token });
   emitResult("drafts_unshare", { text: "Draft share link revoked.", data: { revoked: true } });
 }
 
@@ -137,14 +137,14 @@ async function runDoctor(offline = false): Promise<void> {
     return;
   }
   const started = Date.now();
-  let config: ReturnType<typeof loadConfig> | undefined;
+  let config: Awaited<ReturnType<typeof loadConfig>> | undefined;
   let stage: "config" | "sso_identity" | "editor_datasources" | null = "config";
   let identity: Record<string, unknown> | null = null;
   let datasources = 0;
   let error: string | null = null;
   let cause: unknown;
   try {
-    config = loadConfig();
+    config = await loadConfig();
     const transport = authenticatedTransport(config);
     stage = "sso_identity";
     await transport.identity();
@@ -197,7 +197,7 @@ function emitLifecycle(result: unknown): void {
   process.stdout.write(`${JSON.stringify(result, null, jsonMode ? undefined : 2)}\n`);
 }
 
-const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "login", "logout", "version", "install", "install-skill", "installation", "upgrade", "uninstall", "drafts"]);
+const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "whoami", "login", "logout", "version", "install", "install-skill", "installation", "upgrade", "uninstall", "drafts"]);
 
 async function main(): Promise<void> {
   const rawArgs = process.argv.slice(2);
@@ -287,13 +287,19 @@ async function main(): Promise<void> {
       try { const { uninstall } = await import("./installation.js"); emitLifecycle(await uninstall({ root: argv.installRoot, directory: argv.directory, yes: argv.yes })); }
       catch (error) { emitError(error); }
     })
-    .command("login", "Sign in through the existing HiQ device flow.", (value) => value
-      .epilogue("Confirm your authorization scope before login. Host-injected credentials take priority over stored login. Never share passwords, tokens, or device authorization links.")
-      .option("api-key", { type: "boolean", default: false, describe: "Store a personal API key issued with the approved sign-in instead of the expiring SSO session." }), async (argv) => {
-      try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode, Boolean(argv.apiKey)); } catch (error) { emitError(error); }
+    .command("whoami", "Show the current Editor identity.", {}, async () => {
+      try {
+        const config = await loadConfig();
+        const { userId, userName, tenantId, tenantName, actor } = await authenticatedTransport(config).identity();
+        console.log(JSON.stringify({ ok: true, sub: userId, userName, tenantId, tenantName, act: actor ? { sub: actor } : undefined }));
+      } catch (error) { emitError(error); }
     })
-    .command("logout", "Remove stored login credentials.", (value) => value, async () => {
-      try { const { runLogout } = await import("./login.js"); runLogout(jsonMode); } catch (error) { emitError(error); }
+    .command("login", "Sign in with a HiQ device code.", value => value
+      .option("agent", { type: "boolean", describe: "Request offline access for an assistant." }), async argv => {
+      try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode, Boolean(argv.agent)); } catch (error) { emitError(error); }
+    })
+    .command("logout", "Revoke this device authorization.", {}, async () => {
+      try { const { runLogout } = await import("./login.js"); await runLogout(jsonMode); } catch (error) { emitError(error); }
     })
     .command("describe <words..>", "Print parameters, an example and return fields.", (value) => value
       .positional("words", { type: "string", array: true, demandOption: true })

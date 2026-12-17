@@ -62,15 +62,14 @@ Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
 - `HIQ_EDITOR_TOKEN`: personal SSO token or a Cortex task delegation JWT.
 - `HIQ_EDITOR_API_KEY`: personal API key issued by HiQ SSO; it acts as that account.
 - `tinker login`: interactive device login for a standalone installation.
-- `tinker login --api-key`: the same approval, then stores a personal API key
-  instead of the SSO session, so unattended agents keep working after the session
-  expires or the account signs in elsewhere.
+- `tinker login --agent`: request offline access under an assistant label.
+- `tinker whoami --json`: check the current user, tenant and assistant.
+- `tinker logout`: revoke the current device authorization.
 
-The CLI sends the credential as `Authorization: Bearer …` without cookies. It first calls
-`/api/sso/user/info/current` to resolve the authenticated `userId`, then sends the
-same credential plus `userId` to the native Editor API. Device login uses the
-existing `editor` disclosure scope and returns a full SSO login token. That scope
-does not restrict backend data permissions.
+Device login uses an Editor-only access token and rotates the refresh token.
+Use the native binary for system credential storage. Linux agents use a private
+0600 file. Sign in again after upgrading from an SSO session. Existing personal
+API keys remain usable.
 
 Only an entirely unset environment credential falls back to stored login.
 Explicitly blank or conflicting credentials and a damaged credential file fail

@@ -25,8 +25,8 @@ const withoutCredential = createEditorOperations({
   post: missingCredential,
 });
 
-function defaultOperations(): EditorOperations {
-  const config = loadConfig();
+async function defaultOperations(): Promise<EditorOperations> {
+  const config = await loadConfig();
   if (!config.credential) return withoutCredential;
   const key = `${config.credential.kind}:${config.credential.value}:${config.apiUrl}:${config.ssoUserInfoUrl}`;
   if (!cached || cached.key !== key) {
@@ -42,7 +42,7 @@ function defaultOperations(): EditorOperations {
 
 /** Run one domain command with the environment credential (CLI / MCP adapter). */
 export async function executeCommand(name: string, rawInput: unknown): Promise<CommandResult> {
-  return defaultOperations().execute(name, rawInput);
+  return (await defaultOperations()).execute(name, rawInput);
 }
 
 /** Test seam: the default transport caches identity per credential; drop it between credential scenarios. */

@@ -120,8 +120,7 @@ A complete resource inventory alone is not proof of redistribution permission.
 
 After component verification, use `tinker login` and `tinker doctor`.
 Business calls still require the external SSO and native Editor API plus
-existing account/organization/data permissions. The login yields a full SSO
-login; `scope=editor` is purpose disclosure, not technical token confinement.
+existing account/organization/data permissions. Device login issues an Editor-only credential. Use `tinker login --agent` for offline access.
 The server returns `data.metadata.id` for draft import readback;
 a missing ID or unsupported datasource response causes an explicit upstream
 contract error. End-to-end SSO/API-key authentication, account/organization ACLs

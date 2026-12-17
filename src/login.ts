@@ -1,27 +1,8 @@
-/**
- * `tinker login` — self-serve QR sign-in for environments where no host
- * injects HIQ_EDITOR_TOKEN (Claude Code, WorkBuddy, any third-party agent
- * runtime). Runs the deck OAuth device flow (RFC 8628, scope `editor`):
- * prints a QR + authorize link, the user approves on cortex.hiq.earth, and the
- * flow returns the user's SSO accessToken — the exact credential the editor
- * server authenticates (config.ts falls back to the stored file when the env
- * var is absent). `hiq-editor logout` deletes it.
- */
-import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { join } from "node:path";
-
+import { dirname, join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { EditorClientError } from "./types.js";
-import { VERSION } from "./version.js";
-
-const OAUTH_BASE = (
-  process.env.HIQ_EDITOR_OAUTH_URL?.trim() || "https://x.hiqlcd.com/api/cortex/oauth"
-).replace(/\/+$/, "");
-
-const API_KEYS_URL = new URL(
-  "/api/sso/user/api-keys",
-  process.env.HIQ_EDITOR_SSO_USER_INFO_URL?.trim() || "https://x.hiqlcd.com",
-).toString();
 
 export function credentialsPath(): string {
   return join(homedir(), ".config", "tinker", "credentials.json");
@@ -29,130 +10,123 @@ export function credentialsPath(): string {
 
 const legacyPath = () => join(homedir(), ".config", "hiq-editor", "credentials.json");
 
-export function readStoredCredential(path = credentialsPath()): { kind: "access-token" | "api-key"; value: string } | undefined {
-  let contents: string;
-  try {
-    contents = readFileSync(path, "utf-8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return path === credentialsPath() ? readStoredCredential(legacyPath()) : undefined;
-    throw new EditorClientError("config", "Cannot read stored Editor credentials. Preserve the file and check its permissions.");
-  }
-  let stored: unknown;
-  try { stored = JSON.parse(contents); }
-  catch { throw new EditorClientError("config", "Stored Editor credentials are not valid JSON. Preserve the file and repair it explicitly."); }
-  if (!stored || typeof stored !== "object" || typeof (stored as { token?: unknown }).token !== "string"
-    || !(stored as { token: string }).token.trim()) {
-    throw new EditorClientError("config", "Stored Editor credentials have no valid token. Preserve the file and repair it explicitly.");
-  }
-  const { kind, token } = stored as { kind?: unknown; token: string };
-  return { kind: kind === "api-key" ? "api-key" : "access-token", value: token.trim() };
-}
+const resource = (process.env.HIQ_EDITOR_API_URL?.trim() || "https://x.hiqlcd.com/api/dataset").replace(/\/+$/, "");
+const issuer = (process.env.HIQ_EDITOR_OAUTH_URL?.trim() || `${new URL(resource).origin}/api/oauth2`).replace(/\/+$/, "");
+const client_id = "tinker";
+const entry = { service: client_id, name: `${issuer}:${resource}` };
+type Vault = {
+  get(key: typeof entry): Promise<string | null>;
+  set(key: typeof entry & { value: string; persist: string }): Promise<void>;
+  delete(key: typeof entry): Promise<boolean>;
+};
+const vault = (globalThis as typeof globalThis & { Bun?: { secrets: Vault } }).Bun?.secrets;
+type Session = { access: string; expires: number; refresh?: string; issuer: string; resource: string };
+const path = credentialsPath();
 
-async function issueApiKey(ssoToken: string): Promise<string> {
-  const resp = await fetch(API_KEYS_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${ssoToken}` },
-    body: JSON.stringify({ name: `hiq-editor ${hostname()}`.slice(0, 100) }),
-  });
-  const body = (await resp.json().catch(() => ({}))) as { code?: unknown; msg?: string; data?: { key?: unknown } };
-  if (!resp.ok || String(body.code) !== "200" || typeof body.data?.key !== "string") {
-    throw new EditorClientError("upstream", `API key issuance failed: HTTP ${resp.status} ${body.msg ?? ""}`.trim());
-  }
-  return body.data.key;
-}
 
-interface DeviceAuthz {
-  device_code: string;
-  user_code: string;
-  verification_uri_complete: string;
-  expires_in?: number;
-  interval?: number;
-}
-
-async function postJson(url: string, body: unknown): Promise<Response> {
-  return fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-export async function runLogin(json: boolean, apiKey: boolean): Promise<void> {
-  const resp = await postJson(`${OAUTH_BASE}/device_authorization`, {
-    // agent_id 是稳定机器标识;授权页对已知 id 显示本地化名(HiQ 数据集编辑器 CLI /
-    // HiQ Editor CLI),agent_name 只是未收录时的回落。
-    agent_id: "hiq-editor-cli",
-    agent_name: "HiQ Editor CLI",
-    // editor(deck ≥0.7.223):同样换 SSO accessToken,但授权页如实展示
-    // 「读取与录入 LCA 数据集」—— 别换回 lca_data,那页文案只写了查询。
-    scope: "editor",
-    client_skill: "hiq-editor-cli",
-    client_host: process.env.HIQ_EDITOR_CLIENT_HOST?.trim() || "cli",
-    client_version: VERSION,
-  });
-  if (!resp.ok) {
-    throw new EditorClientError(
-      "transport",
-      `device_authorization failed: HTTP ${resp.status} ${await resp.text()}`,
-    );
-  }
-  const d = (await resp.json()) as DeviceAuthz;
-  const url = d.verification_uri_complete;
-
-  // Progress/UI on stderr — stdout stays reserved for the final result.
-  const qrcode = (await import("qrcode-terminal")).default;
-  await new Promise<void>((resolve) => {
-    qrcode.generate(url, { small: true }, (q: string) => {
-      process.stderr.write(q + "\n");
-      resolve();
-    });
-  });
-  process.stderr.write(
-    `Scan the QR code, or open the link to authorize (code ${d.user_code}):\n${url}\nWaiting for approval...\n`,
-  );
-
-  const deadline = Date.now() + (d.expires_in ?? 600) * 1000;
-  const intervalMs = Math.max(d.interval ?? 5, 2) * 1000;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, intervalMs));
-    const tr = await postJson(`${OAUTH_BASE}/token`, { device_code: d.device_code });
-    if (tr.status === 428) continue; // authorization_pending — keep polling
-    if (!tr.ok) {
-      throw new EditorClientError("upstream", `authorization failed: HTTP ${tr.status} ${await tr.text()}`);
+async function locked<T>(action: () => Promise<T>) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const lock = `${path}.lock`;
+  const acquire = () => writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 });
+  try { acquire(); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const pid = Number(readFileSync(lock, "utf8"));
+    try {
+      process.kill(pid, 0);
+      throw new EditorClientError("config", `Login is being updated by process ${pid}.`);
+    } catch (probe) {
+      if ((probe as NodeJS.ErrnoException).code !== "ESRCH") throw probe;
+      unlinkSync(lock);
+      acquire();
     }
-    const tok = (await tr.json()) as { access_token: string; owner?: string; scope?: string };
-    const kind = apiKey ? "api-key" : "access-token";
-    const token = apiKey ? await issueApiKey(tok.access_token) : tok.access_token;
-    const p = credentialsPath();
-    mkdirSync(join(homedir(), ".config", "tinker"), { recursive: true });
-    writeFileSync(
-      p,
-      JSON.stringify(
-        { kind, token, owner: tok.owner ?? null, scope: tok.scope ?? null, obtained_at: new Date().toISOString() },
-        null,
-        2,
-      ) + "\n",
-    );
-    chmodSync(p, 0o600);
-    process.stdout.write(
-      json
-        ? JSON.stringify({ ok: true, owner: tok.owner ?? null, credential_kind: kind, credentials: p }) + "\n"
-        : `Signed in${tok.owner ? ` as ${tok.owner}` : ""} (${kind}). Credentials stored at ${p}\n`,
-    );
+  }
+  try { return await action(); } finally { unlinkSync(lock); }
+}
+
+async function post(endpoint: string, fields: Record<string, string>) {
+  const response = await fetch(`${issuer}/${endpoint}`, { method: "POST", redirect: "error",
+    body: new URLSearchParams({ client_id, ...fields }), signal: AbortSignal.timeout(30000) });
+  const body = await response.json();
+  if (body.error === "authorization_pending" || body.error === "slow_down") return body;
+  if (!response.ok || body.error || (body.code && body.code !== 200)) {
+    throw new EditorClientError("config", `${endpoint}: ${body.error || body.msg || response.status}`);
+  }
+  return body;
+}
+
+function session(): Session | undefined {
+  if (!existsSync(path)) return;
+  const data = JSON.parse(readFileSync(path, "utf8"));
+  if (!data.access || data.issuer !== issuer || data.resource !== resource) throw new EditorClientError("config", `Run ${client_id} login again.`);
+  return data;
+}
+
+async function refreshOf(data: Session) {
+  const value = data.refresh || await vault?.get(entry);
+  if (!value) throw new EditorClientError("config", `Unlock the system credential store or run ${client_id} login.`);
+  return value;
+}
+
+async function save(body: { access_token: string; refresh_token: string; expires_in: number }, file: boolean) {
+  if (!body.access_token || !body.refresh_token || !body.expires_in) throw new EditorClientError("config", "Incomplete token response");
+  const data: Session = { issuer, resource, access: body.access_token, expires: Date.now() + body.expires_in * 1000 };
+  if (file) data.refresh = body.refresh_token;
+  else await vault!.set({ ...entry, value: body.refresh_token, persist: "local" });
+  const tmp = `${path}.${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(data), { mode: 0o600, flag: "wx" });
+  renameSync(tmp, path);
+}
+
+export async function readStoredCredential(): Promise<{ kind: "access-token" | "api-key"; value: string } | undefined> {
+  const source = existsSync(path) ? path : legacyPath();
+  if (!existsSync(source)) return;
+  const stored = JSON.parse(readFileSync(source, "utf8"));
+  if (stored.kind === "api-key" && stored.token) return { kind: "api-key", value: stored.token };
+  const data = session();
+  if (!data) throw new EditorClientError("config", "Run tinker login again.");
+  if (data.expires > Date.now() + 60000) return { kind: "access-token", value: data.access };
+  return locked(async () => {
+    const fresh = session();
+    if (!fresh) throw new EditorClientError("config", "Login was removed");
+    if (fresh.expires > Date.now() + 60000) return { kind: "access-token" as const, value: fresh.access };
+    const refresh_token = await refreshOf(fresh);
+    const body = await post("token", { grant_type: "refresh_token", resource, refresh_token });
+    await save(body, Boolean(fresh.refresh));
+    return { kind: "access-token" as const, value: body.access_token };
+  });
+}
+
+export async function runLogin(json: boolean, offline: boolean) {
+  const file = offline && process.platform === "linux";
+  if (!file && !vault) throw new EditorClientError("config", "Use the native CLI with a system credential store.");
+  const device = await post("device_authorization", { resource, scope: "editor" + (offline ? " offline_access" : ""), device_name: hostname() });
+  const url = device.verification_uri_complete;
+  const qr = (await import("qrcode-terminal")).default;
+  qr.generate(url, { small: true }, value => process.stderr.write(`${value}\n`));
+  process.stderr.write(`${device.user_code}  ${url}\n`);
+  const end = Date.now() + device.expires_in * 1000;
+  let interval = device.interval;
+  while (Date.now() < end) {
+    await wait(interval * 1000);
+    const body = await post("token", { resource, grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: device.device_code });
+    if (body.error === "slow_down") interval += 5;
+    if (body.error) continue;
+    await locked(() => save(body, file));
+    console.log(json ? JSON.stringify({ ok: true, scope: body.scope }) : "Signed in");
     return;
   }
-  throw new EditorClientError("upstream", "authorization timed out — run `tinker login` again.");
+  throw new EditorClientError("config", "Device code expired");
 }
 
-export function runLogout(json: boolean): void {
-  const paths = [legacyPath(), credentialsPath()].filter(p => existsSync(p));
-  const had = paths.length > 0;
-  for (const p of paths) unlinkSync(p);
-  process.stdout.write(
-    json
-      ? JSON.stringify({ ok: true, removed: had }) + "\n"
-      : had
-        ? "Signed out — stored credentials removed.\n"
-        : "No stored credentials.\n",
-  );
+export async function runLogout(json: boolean) {
+  await locked(async () => {
+    const data = session();
+    if (!data) throw new EditorClientError("config", "No device login");
+    await post("revoke", { token: await refreshOf(data), token_type_hint: "refresh_token" });
+    if (!data.refresh) await vault!.delete(entry);
+    unlinkSync(path);
+    if (existsSync(legacyPath())) unlinkSync(legacyPath());
+  });
+  console.log(json ? JSON.stringify({ ok: true, revoked: true }) : "Authorization revoked");
 }
