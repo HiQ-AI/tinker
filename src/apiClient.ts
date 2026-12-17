@@ -38,6 +38,7 @@ export interface EditorIdentity {
   tenantId: string;
   tenantName: string;
   accessToken: string;
+  actor?: string;
 }
 
 export interface NativeEnvelope<T> {
@@ -167,7 +168,7 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
 
   async function resolveIdentity(): Promise<EditorIdentity> {
     const url = new URL(ssoUserInfoUrl);
-    url.searchParams.set("productCode", "hiq_square");
+    url.searchParams.set("productCode", token.startsWith("dt_") ? "hiq_editor" : "hiq_square");
     let response: Response;
     try {
       response = await doFetch(url, {
@@ -204,6 +205,7 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
       tenantId: nonEmpty(tenant?.id ?? user?.tenantId),
       tenantName: nonEmpty(tenant?.name ?? user?.tenantName),
       accessToken: token,
+      actor: (root?.delegation as { act?: { sub?: string } } | undefined)?.act?.sub,
     };
   }
 

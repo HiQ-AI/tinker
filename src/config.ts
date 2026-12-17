@@ -27,7 +27,7 @@ export interface Config {
 import { readStoredCredential } from "./login.js";
 import { EditorClientError } from "./types.js";
 
-function credentialFromEnvironment(): Config["credential"] {
+async function credentialFromEnvironment(): Promise<Config["credential"]> {
   const token = process.env.HIQ_EDITOR_TOKEN?.trim() || "";
   const apiKey = process.env.HIQ_EDITOR_API_KEY?.trim() || "";
   if (token && apiKey) {
@@ -38,16 +38,16 @@ function credentialFromEnvironment(): Config["credential"] {
   if (process.env.HIQ_EDITOR_TOKEN !== undefined || process.env.HIQ_EDITOR_API_KEY !== undefined) {
     throw new EditorClientError("config", "The explicitly supplied Editor credential is blank; stored login was not used.");
   }
-  const stored = readStoredCredential();
+  const stored = await readStoredCredential();
   return stored && { ...stored, source: "login" };
 }
 
 /** Metadata/help/installation do not open a user's credential file. */
-export function loadConfig(): Config {
+export async function loadConfig(): Promise<Config> {
   return {
     apiUrl: stripTrailingSlash(process.env.HIQ_EDITOR_API_URL?.trim() || DEFAULT_API_URL),
     ssoUserInfoUrl: process.env.HIQ_EDITOR_SSO_USER_INFO_URL?.trim() || DEFAULT_SSO_USER_INFO_URL,
     // Host-injected env wins; otherwise use the user's independent CLI login.
-    credential: credentialFromEnvironment(),
+    credential: await credentialFromEnvironment(),
   };
 }
