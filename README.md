@@ -21,6 +21,20 @@ Confirm the device code in your browser. Choose the organization that owns your 
 
 Credentials rotate in `~/.config/tinker/credentials.json` (0600). Sign in again after an old SSO login. Existing personal API keys still work.
 
+## Configuration
+
+The CLI and MCP share these settings. The TypeScript API accepts credentials directly.
+
+`HIQ_EDITOR_API_KEY` supplies a personal API key. `HIQ_EDITOR_TOKEN` supplies a host-issued SSO session or Cortex task delegation. Set just one, or unset both to use device login. Blank or conflicting settings cause a configuration error.
+
+| Variable | Default |
+|---|---|
+| `HIQ_EDITOR_API_URL` | `https://x.hiqlcd.com/api/dataset` |
+| `HIQ_EDITOR_OAUTH_URL` | `/oidc` on the Editor API origin, normally `https://x.hiqlcd.com/oidc` |
+| `HIQ_EDITOR_SSO_USER_INFO_URL` | `https://x.hiqlcd.com/api/sso/user/info/current` |
+
+For UAT, set all three endpoints before signing in. Device login is bound to the issuer and Editor resource. `tinker doctor --json` distinguishes configuration, identity lookup and datasource failures.
+
 ## CLI
 
 ```sh
@@ -60,18 +74,6 @@ import { createEditorClient } from "@hiq-ai/tinker/api";
 const client = createEditorClient({ apiKey: process.env.HIQ_EDITOR_API_KEY });
 console.log((await client.datasourcesList()).data);
 ```
-
-### Host credentials and endpoints
-
-`HIQ_EDITOR_API_KEY` supplies a personal API key. `HIQ_EDITOR_TOKEN` supplies a host-issued SSO session or Cortex task delegation. Set just one, or unset both to use device login. Blank or conflicting settings cause a configuration error.
-
-| Variable | Default |
-|---|---|
-| `HIQ_EDITOR_API_URL` | `https://x.hiqlcd.com/api/dataset` |
-| `HIQ_EDITOR_OAUTH_URL` | `/oidc` on the Editor API origin, normally `https://x.hiqlcd.com/oidc` |
-| `HIQ_EDITOR_SSO_USER_INFO_URL` | `https://x.hiqlcd.com/api/sso/user/info/current` |
-
-For UAT, set all three endpoints before signing in. Device login is bound to the issuer and Editor resource. `tinker doctor --json` distinguishes configuration, identity lookup and datasource failures.
 
 ## Guides
 
