@@ -323,7 +323,7 @@ can count toward completion without a new submission this round.
 
 For `process-item-update --patch`, use `{"background":{"background_id":"<workspace-process-id>"}}` to select an upstream in the same datasource. For `draft-save --patch`, put the same `background` inside `item_background` alongside `group_index` and `item_index` and pass `--snapshot-version`. To select a published dataset, include both `data_version` and `system_model` inside `background`. An ID alone never searches published datasets.
 
-To replace a workspace item's flow and upstream together, use `--patch '{"flow":"<flow-id>","background":{"background_id":"<workspace-process-id>"}}'`. Use `--validate-only` first for the same server checks without saving. The flow must match the upstream reference. To change units, include both `unitId` and `val`; no quantity is converted automatically.
+Changing the upstream ID or switching between workspace and published data selects the new upstream's reference flow. To choose a specific workspace by-product instead, use `--patch '{"flow":"<flow-id>","background":{"background_id":"<workspace-process-id>"}}'`. Reselecting the same workspace upstream preserves a valid by-product. Changing only the version or model does not replace the flow. Use `--validate-only` first to see the selected flow without saving. To change units, include both `unitId` and `val`; no quantity is converted automatically.
 
 ## Management information times
 
