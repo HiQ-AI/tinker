@@ -1217,13 +1217,25 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }
     const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
     const expected = itemId ? itemFields(patch) : section ? object(patch[section])! : patch;
+    const resolveFlow = !!itemId && !!patch.background && patch.flow === undefined;
+    const request = { ...known, patch: resolveFlow ? { ...patch, resolve_flow: true } : patch };
+    function includeSelection(receipt: JsonObject) {
+      if (!resolveFlow) return;
+      if (typeof receipt.lciElementId !== "string" || !receipt.lciElementId.trim() ||
+          (receipt.flow != null && receipt.flow !== receipt.lciElementId)) {
+        throw new EditorClientError("upstream", "Missing or inconsistent upstream flow receipt. Inspect the item before retrying.", "update_contract_mismatch", known);
+      }
+      expected.lciElementId = receipt.lciElementId;
+      if (receipt.flow != null) expected.flow = receipt.flow;
+    }
     if (validateOnly) {
       if (itemId) {
-        const response = await api.post<unknown>("/processEdit/itemPatch", { ...known, patch, validate_only: true });
+        const response = await api.post<unknown>("/processEdit/itemPatch", { ...request, validate_only: true });
         const receipt = object(response.data);
         if (receipt?.process_id !== processId || receipt.item_id !== itemId || receipt.updated !== false) {
           throw new EditorClientError("upstream", "Editor did not confirm item validation without writing.", "validation_contract_mismatch");
         }
+        includeSelection(receipt);
       }
       const current = section === "managementInformation" ? object(before.data.management_info) ?? {} :
         section === "modelingAndValidation" ? await readModel(processId) : previousItem ?? base;
@@ -1237,7 +1249,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       ? `${lookup} | jq '.data.items[] | select(.id == "${itemId}")'` : lookup] };
     let response: NativeEnvelope<unknown>;
     try {
-      response = await api.post<unknown>(itemId ? "/processEdit/itemPatch" : "/processEdit/patch", { ...known, patch });
+      response = await api.post<unknown>(itemId ? "/processEdit/itemPatch" : "/processEdit/patch", request);
     } catch (error) {
       if (error instanceof EditorClientError) {
         const status = error.httpStatus;
@@ -1256,6 +1268,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     if (!receipt || receipt.process_id !== processId || receipt.updated !== true || (resetsCalculation && receipt.calculated !== false) || (itemId && receipt.item_id !== itemId)) {
       throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", inspect);
     }
+    includeSelection(receipt);
     let after: CommandResult;
     try {
       after = await showProcess(processId);
@@ -2109,7 +2122,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Change one workspace item's val, unitId (requires val), description, flow (requires matching background), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back. No automatic unit conversion.",
+      description: "Change one workspace item's val, unitId (requires val), description, flow (requires background), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back. Changing upstream selects its reference flow unless you specify a matching flow, including a workspace by-product. No automatic unit conversion.",
       schema: {
         process_id: processIdSchema,
         item_id: z.string().trim().min(1).max(200),
