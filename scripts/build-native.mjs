@@ -110,7 +110,7 @@ try {
     const win = platform === 'win32-x64', ext = win ? '.exe' : '', bundle = path.join(scratch, `payload-${platform}`);
     await mkdir(path.join(bundle, 'bin'), { recursive: true });
     for (const application of applications) {
-      const name = application.name === 'cli' ? 'hiq-editor' : 'hiq-editor-mcp', binary = path.join(bundle, `bin/${name}${ext}`);
+      const name = application.name === 'cli' ? 'tinker' : 'hiq-editor-mcp', binary = path.join(bundle, `bin/${name}${ext}`);
       // Bun's native option uses the already verified compiler runtime on the
       // same platform. Other targets use Bun's official cross-compile download.
       const runtimePath = platform === `${process.platform}-${process.arch}` ? [`--compile-executable-path=${bunBinary}`] : [];
@@ -121,14 +121,24 @@ try {
         else execFileSync('rcodesign', ['sign', binary], { stdio: 'inherit' });
       }
     }
-    if (win) {
+    if (!win) {
+      await writeFile(path.join(bundle, 'bin/hiq-editor'), `#!/bin/sh
+printf '%s\\n' 'hiq-editor 已改名 tinker' >&2
+launcher=$0
+if [ -L "$launcher" ]; then launcher=$(readlink "$launcher"); fi
+exec "$(dirname "$launcher")/tinker" "$@"
+`, { mode: 0o755 });
+    } else {
+      await copyFile(path.join(bundle, 'bin/tinker.exe'), path.join(bundle, 'bin/hiq-editor.exe'));
       await writeFile(path.join(bundle, 'bin/hiq-editor.cmd'), '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0runtime-lifecycle.ps1" %*\r\n');
+      await writeFile(path.join(bundle, 'bin/tinker.cmd'), '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0tinker.ps1" %*\r\n');
       await writeFile(path.join(bundle, 'bin/hiq-editor-mcp.cmd'), '@echo off\r\nsetlocal DisableDelayedExpansion\r\n"%~dp0hiq-editor-mcp.exe" %*\r\n');
-      await copyFile(path.join(root, 'scripts/runtime-lifecycle.ps1'), path.join(bundle, 'bin/runtime-lifecycle.ps1'));
+      for (const name of ['tinker', 'runtime-lifecycle']) await copyFile(path.join(root, 'scripts/runtime-lifecycle.ps1'), path.join(bundle, `bin/${name}.ps1`));
     }
     await mkdir(path.join(bundle, 'app'), { recursive: true });
-    for (const file of ['package.json', 'package-lock.json']) await copyFile(path.join(root, file), path.join(bundle, 'app', file));
-    await cp(path.join(root, 'assets/hiq-editor'), path.join(bundle, 'app/assets/hiq-editor'), { recursive: true });
+    await writeFile(path.join(bundle, 'app/package.json'), JSON.stringify({ ...metadata, name: '@hiq-ai/hiq-editor' }));
+    await copyFile(path.join(root, 'package-lock.json'), path.join(bundle, 'app/package-lock.json'));
+    for (const name of ['tinker', 'hiq-editor']) await cp(path.join(root, 'assets/tinker'), path.join(bundle, 'app/assets', name), { recursive: true });
     for (const file of ['LICENSE', 'NOTICE', 'INSTALL.md']) await copyFile(path.join(root, file), path.join(bundle, file));
     await copyFile(path.join(root, 'scripts', win ? 'install.ps1' : 'install.sh'), path.join(bundle, win ? 'install.ps1' : 'install.sh'));
     await cp(notices, path.join(bundle, 'licenses'), { recursive: true });
@@ -137,7 +147,7 @@ try {
     const dependencyNotices = { complete: true, missing: [] };
     await writeFile(path.join(bundle, 'LICENSES.json'), `${JSON.stringify({ schemaVersion: 1, dependencyNotices, files: licenses, dependencies: dependencyInfo }, null, 2)}\n`);
     const files = await inventory(bundle), payloadSha256 = fingerprint(files), rootName = `hiq-editor-${metadata.version}-${payloadSha256.slice(0, 12)}-${platform}`;
-    const manifest = { schemaVersion: 1, name: metadata.name, version: metadata.version, platform, payloadSha256,
+    const manifest = { schemaVersion: 1, name: '@hiq-ai/hiq-editor', version: metadata.version, platform, payloadSha256,
       executables: { cli: { file: `bin/hiq-editor${ext}`, sha256: await sha256(path.join(bundle, `bin/hiq-editor${ext}`)) }, mcp: { file: `bin/hiq-editor-mcp${ext}`, sha256: await sha256(path.join(bundle, `bin/hiq-editor-mcp${ext}`)) } },
       runtime, skill: { file: 'app/assets/hiq-editor/SKILL.md', sha256: await sha256(path.join(bundle, 'app/assets/hiq-editor/SKILL.md')) },
       source: { commit: sourceCommit, snapshot, sha256: sourceSha256, files: sourceFiles }, dependencies: dependencyInfo, dependencyNotices, files,

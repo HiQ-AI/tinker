@@ -1,7 +1,7 @@
 #!/bin/sh
 # Complete native package bootstrap, following LCA's mandatory release receipt.
 set -eu
-DEFAULT_BASE=https://download.hiq.earth/cli/hiq-editor
+DEFAULT_BASE=https://download.hiq.earth/cli/tinker
 source=$DEFAULT_BASE
 version=
 directory=
@@ -105,10 +105,10 @@ while IFS= read -r archive_entry; do
 done < "$temporary/entries"
 while IFS= read -r archive_entry; do case "$archive_entry" in -*|d*) ;; *) fail 'Archive links and special entries are not accepted.' ;; esac; done < "$temporary/types"
 tar -xzf "$archive" -C "$temporary"
-launcher=$temporary/$root_name/bin/hiq-editor
+launcher=$temporary/$root_name/bin/tinker
 [ -x "$launcher" ] || fail 'The complete package is missing its executable CLI.'
 set -- install --directory "$directory" --install-root "$install_root" --agent "$agent" --release-receipt "$manifest" --json
 if [ "$yes" = true ]; then set -- "$@" --yes; fi
 "$launcher" "$@"
 printf 'Complete package installed. Add %s to PATH if needed, then open a new host session.\n' "$directory"
-printf 'Next: hiq-editor doctor --offline; hiq-editor login; hiq-editor doctor. Backend access is a separate check.\n'
+printf 'Next: tinker doctor --offline; tinker login; tinker doctor. Backend access is a separate check.\n'

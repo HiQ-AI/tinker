@@ -17,8 +17,8 @@ done
 BUCKET="${DOWNLOAD_S3_BUCKET:-cortex-desktop-downloads}"
 DIST="${DOWNLOAD_CF_DIST_ID:-E9A45DLEU078N}"
 CDN=https://download.hiq.earth
-REPO=HiQ-AI/hiq-editor
-TOOL=hiq-editor
+REPO=${GITHUB_REPOSITORY:-HiQ-AI/tinker}
+TOOL=tinker
 cd "$(dirname "$0")/.."
 temporary=$(mktemp -d)
 trap 'rm -rf -- "$temporary"' EXIT
@@ -70,6 +70,7 @@ if [ "$dry_run" = true ]; then
   exit 0
 fi
 # Publish immutable version payloads before replacing the mutable latest pointer.
+for TOOL in tinker hiq-editor; do
 for file in "$artifacts"/*; do
   name=$(basename "$file")
   aws s3 cp "$file" "s3://$BUCKET/cli/$TOOL/releases/$TAG/$name" --cache-control 'public,max-age=31536000,immutable' --only-show-errors
@@ -85,5 +86,7 @@ if [ ! -f "$installer" ]; then installer=scripts/install.sh; fi
 aws s3 cp "$installer" "s3://$BUCKET/cli/$TOOL/install.sh" --content-type 'text/x-shellscript' --cache-control 'public,max-age=300' --only-show-errors
 aws s3 cp scripts/install.ps1 "s3://$BUCKET/cli/$TOOL/install.ps1" --content-type 'text/plain' --cache-control 'public,max-age=300' --only-show-errors
 aws s3 cp INSTALL.md "s3://$BUCKET/cli/$TOOL/install.md" --content-type 'text/markdown' --cache-control 'public,max-age=300' --only-show-errors
+aws s3 cp assets/tinker/process-document.schema.json "s3://$BUCKET/cli/$TOOL/schemas/process-document.schema.json" --content-type application/json --only-show-errors
 aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/cli/$TOOL/*" --query 'Invalidation.Id' --output text
 printf 'Mirrored: %s/cli/%s/install.md\n' "$CDN" "$TOOL"
+done

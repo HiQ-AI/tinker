@@ -1,4 +1,6 @@
-# @hiq-ai/hiq-editor
+# Tinker
+
+`hiq-editor` is now `tinker`. Run the installer again to add the new command. The old command forwards to Tinker. Tinker reads `~/.config/tinker/credentials.json` first, then `~/.config/hiq-editor/credentials.json` if absent.
 
 HiQ Editor expert for a host Agent working with the HiQ LCA Dataset Editor.
 Datasets go in as structured JSON (this tool's process document, or an openLCA
@@ -15,7 +17,7 @@ agent / script / ctx.editor
           |
           | subprocess + JSON
           v
-      hiq-editor CLI
+      tinker CLI
       - validates inputs
       - aggregates native calls
       - performs readback
@@ -30,27 +32,27 @@ Editor native application API
 ```
 
 The host Agent owns the conversation and decides when to invoke each operation.
-`hiq-editor` owns input validation, its native API sequence and authoritative
+`tinker` owns input validation, its native API sequence and authoritative
 readback. CLI and API share a catalog and implementation; MCP exposes the same
 implementation for its subset of that catalog.
 
 ## Install
 
 Stable releases are available through HiQ Downloads. The
-[installation guide](https://download.hiq.earth/cli/hiq-editor/install.md)
+[installation guide](https://download.hiq.earth/cli/tinker/install.md)
 describes native installation and mandatory release receipts.
-The [stable version receipt](https://download.hiq.earth/cli/hiq-editor/latest/latest.json)
+The [stable version receipt](https://download.hiq.earth/cli/tinker/latest/latest.json)
 selects the default installation and upgrade version. No GitHub account or
 repository access is required to download or upgrade.
 See [INSTALL.md](INSTALL.md) for host registration, exact-version downloads and
 isolated installation.
 
 ```bash
-curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
+curl -fsSL https://download.hiq.earth/cli/tinker/install.sh | sh
 ```
 
 ```powershell
-irm https://download.hiq.earth/cli/hiq-editor/install.ps1 | iex
+irm https://download.hiq.earth/cli/tinker/install.ps1 | iex
 ```
 
 ## Authentication
@@ -59,8 +61,8 @@ Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
 
 - `HIQ_EDITOR_TOKEN`: personal SSO token or a Cortex task delegation JWT.
 - `HIQ_EDITOR_API_KEY`: personal API key issued by HiQ SSO; it acts as that account.
-- `hiq-editor login`: interactive device login for a standalone installation.
-- `hiq-editor login --api-key`: the same approval, then stores a personal API key
+- `tinker login`: interactive device login for a standalone installation.
+- `tinker login --api-key`: the same approval, then stores a personal API key
   instead of the SSO session, so unattended agents keep working after the session
   expires or the account signs in elsewhere.
 
@@ -75,10 +77,10 @@ Explicitly blank or conflicting credentials and a damaged credential file fail
 with a configuration error. Metadata and installation commands do not read that
 file. Installation, upgrades and uninstallation preserve login and user files.
 For a standalone installation, confirm your authorization scope before running
-`hiq-editor login`. Host-injected environment credentials take priority over that
+`tinker login`. Host-injected environment credentials take priority over that
 login. Never share passwords, tokens, or device authorization links.
 
-`hiq-editor doctor --json` reports failures at `config`, `sso_identity`, or
+`tinker doctor --json` reports failures at `config`, `sso_identity`, or
 `editor_datasources`, with a suggested next step. Successful checks report the
 number of accessible datasources.
 
@@ -91,29 +93,29 @@ Optional endpoint configuration:
 ## Commands
 
 ```bash
-hiq-editor doctor
-hiq-editor doctor --offline --json
-hiq-editor list --json
-hiq-editor describe draft-create --json
+tinker doctor
+tinker doctor --offline --json
+tinker list --json
+tinker describe draft-create --json
 
-hiq-editor datasources-list --fields id,name --json
-hiq-editor processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
-hiq-editor process-show --process-ids <id1>,<id2> --json
-hiq-editor flow-properties-list --flow-id "$FLOW_ID" --json
-hiq-editor flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
-hiq-editor data-items-search --keyword 电力 --page-size 20 --json
-hiq-editor product-categories-search --keyword 4912 --json
+tinker datasources-list --fields id,name --json
+tinker processes-list --datasource HiQLCD --where '{"calculated":false}' --all --json
+tinker process-show --process-ids <id1>,<id2> --json
+tinker flow-properties-list --flow-id "$FLOW_ID" --json
+tinker flows-search --keyword 电力 --flow-type PRODUCT_FLOW --cursor 2 --json
+tinker data-items-search --keyword 电力 --page-size 20 --json
+tinker product-categories-search --keyword 4912 --json
 
-hiq-editor draft-create --file /absolute/path/process.json --validate-only --json
-hiq-editor draft-create --file /absolute/path/process.json --json
-cat process.json | hiq-editor draft-create --stdin --json
+tinker draft-create --file /absolute/path/process.json --validate-only --json
+tinker draft-create --file /absolute/path/process.json --json
+cat process.json | tinker draft-create --stdin --json
 
-hiq-editor draft-show --draft-id <id> --out-file /absolute/path/draft.json --json
-hiq-editor draft-save --draft-id <id> --snapshot-version 3 --set 'basicInformation.descriptionGeneral=Updated text' --json
-hiq-editor draft-submit --draft-id <id> --validate-only --json
-hiq-editor draft-submit --draft-id <id> --json
-hiq-editor process-trial-calculate --process-id <id> --json
-hiq-editor process-submit-review --process-id <id> --json
+tinker draft-show --draft-id <id> --out-file /absolute/path/draft.json --json
+tinker draft-save --draft-id <id> --snapshot-version 3 --set 'basicInformation.descriptionGeneral=Updated text' --json
+tinker draft-submit --draft-id <id> --validate-only --json
+tinker draft-submit --draft-id <id> --json
+tinker process-trial-calculate --process-id <id> --json
+tinker process-submit-review --process-id <id> --json
 ```
 
 | Command | Behavior |
@@ -173,9 +175,9 @@ Conventions shared by every command:
 Choose one input and a new absolute output path:
 
 ```bash
-hiq-editor draft-upr-convert --file /work/upr.xlsx --datasource HiQLCD --out-file /work/process.json --json
-hiq-editor draft-export --draft-id ID --out-file /work/process.json --json
-hiq-editor process-export --process-id ID --out-file /work/process.json --json
+tinker draft-upr-convert --file /work/upr.xlsx --datasource HiQLCD --out-file /work/process.json --json
+tinker draft-export --draft-id ID --out-file /work/process.json --json
+tinker process-export --process-id ID --out-file /work/process.json --json
 ```
 
 Conversion is offline. Exports read the Editor. `draft-show --out-file` saves a snapshot, not a process document.
@@ -190,9 +192,9 @@ Alternatively supply all three as `background_id`, `data_version`, `system_model
 An ID alone can match several versions. For `background_data_ambiguous`, choose the intended pair from `data.issues[].allowed`; for `background_data_not_found`, repeat the search. Check `data.readback.rows[].differences` after creation.
 
 ```bash
-hiq-editor draft-create --file /work/process.json --validate-only --json
-hiq-editor draft-create --file /work/process.json --json
-hiq-editor draft-show --draft-id RETURNED_ID --json
+tinker draft-create --file /work/process.json --validate-only --json
+tinker draft-create --file /work/process.json --json
+tinker draft-show --draft-id RETURNED_ID --json
 ```
 
 Fix `data.issues` before creating a draft. Compare the returned exchanges and sources with the edited document.
@@ -201,17 +203,17 @@ Fix `data.issues` before creating a draft. Compare the returned exchanges and so
 
 Use this only when the requester supplied only a workbook and explicitly wants the Editor's native import.
 
-Use your existing account credential with `hiq-editor login`, `HIQ_EDITOR_TOKEN`, or
+Use your existing account credential with `tinker login`, `HIQ_EDITOR_TOKEN`, or
 `HIQ_EDITOR_API_KEY`. Select a datasource already authorized for your account:
 Browser login does not automatically supply credentials to the CLI. For UAT, set
 both endpoint variables to the authorized UAT API and SSO endpoints before using
 the test account's CLI credential; environment credentials override stored login.
 
 ```bash
-hiq-editor datasources-list --json
-hiq-editor draft-upr-check --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
-hiq-editor draft-upr-import --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
-hiq-editor draft-show --draft-id <returned-draft-id> --json
+tinker datasources-list --json
+tinker draft-upr-check --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
+tinker draft-upr-import --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
+tinker draft-show --draft-id <returned-draft-id> --json
 ```
 
 The read-only check opens the XLSX, requires a `基本信息` or `Basic Information`
@@ -223,21 +225,21 @@ datasource authorization. The author checks the project's data and business cont
 Import is a separate write: the Editor parses the workbook and saves a new draft,
 and may also write related resources. It does not submit to the workspace. The
 result contains the request ID, draft ID and snapshot. If the outcome is unknown,
-run the returned `hiq-editor draft-upr-receipt --request-id <id> --json`. A missing
+run the returned `tinker draft-upr-receipt --request-id <id> --json`. A missing
 receipt means no draft is currently visible for that request. The lookup does not
 repeat the upload.
 
-To find a data item ID, run `hiq-editor data-items-search --keyword NAME --page-size 20 --json`.
+To find a data item ID, run `tinker data-items-search --keyword NAME --page-size 20 --json`.
 The result's `data.items` contains every candidate on the page as `{ "id": "...", "name": "..." }`;
 `id` is a string data item ID, not a flow ID or a process ID. `data.total` is the
 upstream count and `data.next_cursor` is the next page cursor or `null`. For the
-next page, run `hiq-editor data-items-search --keyword NAME --page-size 20 --cursor 2 --json`
+next page, run `tinker data-items-search --keyword NAME --page-size 20 --cursor 2 --json`
 using the returned cursor. An empty page has `items: []`; same-name candidates
 remain separate for manual identification. `--all` reads all pages. The search
 uses the current account and the Editor selector's filtering and reports upstream errors.
 
-To find a person contact, run `hiq-editor persons-search --name NAME --json` or
-`hiq-editor persons-search --email EMAIL --json`. With both flags, both conditions
+To find a person contact, run `tinker persons-search --name NAME --json` or
+`tinker persons-search --email EMAIL --json`. With both flags, both conditions
 must match. Email matching ignores case and surrounding input whitespace.
 The read-only result contains each candidate's ID, name, `person` type,
 company, address, telephone, fax and email, plus pagination. Examine all pages
@@ -251,8 +253,8 @@ available as an MCP tool. Validate input without writing, then explicitly
 confirm the creation:
 
 ```sh
-hiq-editor person-create --name NAME --company-name COMPANY --validate-only --json
-hiq-editor person-create --name NAME --company-name COMPANY --confirm --json
+tinker person-create --name NAME --company-name COMPANY --validate-only --json
+tinker person-create --name NAME --company-name COMPANY --confirm --json
 ```
 
 Optional fields are `--address`, `--telephone`, `--telefax` and `--email`.
@@ -277,10 +279,10 @@ Download the original evidence locally. Search first, create only if missing,
 then upload the original and verify `data.source.attachment`:
 
 ```sh
-hiq-editor source-search --title Report --json
-hiq-editor source-create --title Report --classification REFERENCE_CITATION --first-author Publisher --publication-type MONOGRAPH --confirm --json
-hiq-editor source-attach --source-id ID --file /absolute/path/report.pdf --confirm --json
-hiq-editor source-show --source-id ID --json
+tinker source-search --title Report --json
+tinker source-create --title Report --classification REFERENCE_CITATION --first-author Publisher --publication-type MONOGRAPH --confirm --json
+tinker source-attach --source-id ID --file /absolute/path/report.pdf --confirm --json
+tinker source-show --source-id ID --json
 ```
 
 Set `source_id` on every exchange (comma-separated for multiple UUIDs).
@@ -291,8 +293,8 @@ unique references with the process `sourceInfos`.
 Search all visible sources by title, or filter by a classification:
 
 ```sh
-hiq-editor sources-search --title "report" --json
-hiq-editor sources-search --title "ILCD" --classification DATA_SET_FORMATS --json
+tinker sources-search --title "report" --json
+tinker sources-search --title "ILCD" --classification DATA_SET_FORMATS --json
 ```
 
 Supported classifications are `PUBLICATIONS_AND_COMMUNICATIONS`, `COMPLIANCE_SYSTEMS`,
@@ -307,12 +309,12 @@ pages and select the confirmed source yourself; the command never selects an ID
 or modifies a draft. The query uses the signed-in account and preserves the
 Editor API's access decisions and errors.
 
-Use `hiq-editor review-history --process-id <workspace-process-id> --json` to read
+Use `tinker review-history --process-id <workspace-process-id> --json` to read
 `approval_status` and `approval_submitted_at` from visible applications. The time
 is the application record’s first submission in Beijing time, not workspace
 submission or a later resubmission.
 
-With your own Editor login, use `hiq-editor review-status --application-id <application_id> --json`
+With your own Editor login, use `tinker review-status --application-id <application_id> --json`
 with an ID from `review-history`. Assigned reviewers and administrators can read
 `approval_status`, `current_round`, `submitted_by_me`, `completed_responsibilities`
 and `required_responsibilities`. A local draft is not a formal submission.
@@ -382,7 +384,7 @@ read -r -p 'Your draft ID: ' DRAFT_ID
 WORK_DIR="$(mktemp -d)"
 SNAPSHOT="$WORK_DIR/snapshot.json"
 PATCH="$WORK_DIR/patch.json"
-hiq-editor draft-show --draft-id "$DRAFT_ID" --out-file "$SNAPSHOT" --json
+tinker draft-show --draft-id "$DRAFT_ID" --out-file "$SNAPSHOT" --json
 python3 -I -c '
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
@@ -395,16 +397,16 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
 printf '%s\n' 'Edit the target rows and retain the complete arrays.'
 vi "$PATCH"
 VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["snapshot_version"])' "$SNAPSHOT")"
-hiq-editor draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
+tinker draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
   --patch "@$PATCH" --validate-only --json
 read -r -p 'After checking the full arrays and preview, type yes to save: ' CONFIRM
 if [ "$CONFIRM" != yes ]; then exit 1; fi
-hiq-editor draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
+tinker draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
   --patch "@$PATCH" --json
-hiq-editor draft-show --draft-id "$DRAFT_ID" --out-file "$WORK_DIR/after.json" --json
+tinker draft-show --draft-id "$DRAFT_ID" --out-file "$WORK_DIR/after.json" --json
 printf 'Compare %s and %s, including version, target fields and unchanged rows.\n' "$SNAPSHOT" "$WORK_DIR/after.json"
 read -r -p 'After comparing the snapshots, press Enter for submit precheck: ' _
-hiq-editor draft-submit --draft-id "$DRAFT_ID" --validate-only --json
+tinker draft-submit --draft-id "$DRAFT_ID" --validate-only --json
 ```
 
 The save preview only merges locally; it does not perform submit validation.
@@ -422,9 +424,9 @@ read the draft and compare its version and fields before retrying. Actual
 `basic` (the Editor's basic information), `modeling` (modeling and validation)
 and `exchanges` (one row per input or output: `data_item`, `category`, `value`,
 `unit`, optional uncertainty, description, quality and background references).
-The schema ships as `assets/hiq-editor/process-document.schema.json` beside the
+The schema ships as `assets/tinker/process-document.schema.json` beside the
 Skill and is published at
-`https://download.hiq.earth/cli/hiq-editor/schemas/process-document.schema.json`.
+`https://download.hiq.earth/cli/tinker/schemas/process-document.schema.json`.
 The Editor resolves locations, units, data items and dictionary values by name
 with the same parser as its web import.
 
@@ -448,7 +450,7 @@ Global `--json` writes one envelope to stdout:
 Errors are written to stderr:
 
 ```json
-{"ok":false,"kind":"validation","code":"document_invalid","message":"...","data":{"issues":[{"pointer":"/exchanges/1/unit","code":"unit_not_found","message":"...","allowed":["kWh"]}],"next":["hiq-editor describe draft-create --json"]}}
+{"ok":false,"kind":"validation","code":"document_invalid","message":"...","data":{"issues":[{"pointer":"/exchanges/1/unit","code":"unit_not_found","message":"...","allowed":["kWh"]}],"next":["tinker describe draft-create --json"]}}
 ```
 
 `list --schema --json` returns the full domain command catalog.
@@ -477,7 +479,7 @@ Exit codes: `0` success, `2` configuration/authentication, `3` validation,
   `--menu location --keyword NAME`, or `--menu industry-classification` followed by
   `--menu industry --classification-id ID`.
 
-## Programmatic API (`@hiq-ai/hiq-editor/api`)
+## Programmatic API (`@hiq-ai/tinker/api`)
 
 For hosts that run many users' work inside one long-lived process (Cortex's
 cloud expert worker), spawning the CLI per call is the wrong shape: the CLI
@@ -486,7 +488,7 @@ identity for that credential and endpoints. The library entry gives each caller
 its own client instead.
 
 ```ts
-import { createEditorClient, EditorClientError } from "@hiq-ai/hiq-editor/api";
+import { createEditorClient, EditorClientError } from "@hiq-ai/tinker/api";
 
 const editor = createEditorClient({
   token: delegatedSsoToken,          // SSO access token or a Cortex delegation JWT; or `apiKey`
@@ -508,7 +510,7 @@ API guarantees:
 - **Cancellation everywhere.** Every method takes `{ signal, timeoutMs }`; the client-level `signal` aborts all in-flight
   requests (including the identity lookup) at once. Aborts and timeouts surface as `EditorClientError` of kind `transport`.
 - **Same contract as the CLI.** `execute(name, input)` / `catalog()` use the same command names and zod schemas as
-  `hiq-editor call` / `hiq-editor list --schema --json`; results are the same `{ text, data }`; errors are the same
+  `tinker call` / `tinker list --schema --json`; results are the same `{ text, data }`; errors are the same
   `EditorClientError` kinds and codes the CLI maps to exit codes (`config`=2, `validation`=3, `upstream`=4, `transport`=5).
 
 Typed methods: `datasourcesList`, `processesList`, `processShow`, `flowsSearch`, `flowPropertiesList`, `sourcesSearch`, `personsSearch`, `productCategoriesSearch`,
@@ -537,7 +539,7 @@ not exposed or callable through MCP. It does not connect to the remote
 Use the complete native candidate's installed MCP entry for a host without
 Node.js. On Windows this is `hiq-editor-mcp.cmd`. No external Agent, MCP settings, browser, JVM or backend is
 bundled or silently configured; copy the Skill to another host with
-`hiq-editor install-skill --directory /path/to/skills`.
+`tinker skill install --directory /path/to/skills`.
 
 ## Development
 

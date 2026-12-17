@@ -1,22 +1,22 @@
 ---
-name: hiq-editor
-description: Put an LCA dataset into the HiQ Editor through the hiq-editor CLI or its stdio MCP tools - write a JSON process document (or bring an openLCA JSON-LD Process), validate it, create a draft-box draft, fix and submit it to the workspace, trial-calculate it and, with explicit authorization, submit it for review. Use the CLI to create or revoke an expiring draft share link.
+name: tinker
+description: Put an LCA dataset into the HiQ Editor through the tinker CLI or its stdio MCP tools - write a JSON process document (or bring an openLCA JSON-LD Process), validate it, create a draft-box draft, fix and submit it to the workspace, trial-calculate it and, with explicit authorization, submit it for review. Use the CLI to create or revoke an expiring draft share link.
 ---
 
 # HiQ Editor expert
 
-Work through the installed `hiq-editor` CLI or the matching `hiq-editor-mcp`
+Work through the installed `tinker` CLI or the matching `hiq-editor-mcp`
 tools; shared commands have the same inputs and results. `person-create`, `source-create` and `source-attach` are not
 available through MCP.
 
 ## Installation and account
 
-If the program is missing, read the [installation manual](https://download.hiq.earth/cli/hiq-editor/install.md).
-`hiq-editor doctor --offline` verifies the installed package; `hiq-editor doctor --json`
+If the program is missing, read the [installation manual](https://download.hiq.earth/cli/tinker/install.md).
+`tinker doctor --offline` verifies the installed package; `tinker doctor --json`
 shows the signed-in account and whether the Editor answers.
 
 The CLI takes exactly one of `HIQ_EDITOR_TOKEN` and `HIQ_EDITOR_API_KEY`, or the
-login saved by `hiq-editor login` (the HiQ device flow; `--api-key` stores a
+login saved by `tinker login` (the HiQ device flow; `--api-key` stores a
 long-lived personal key instead of the SSO session). Never show, copy or ask
 for the token in conversation. Installing grants no Editor data permission; the
 Editor decides account, datasource and process access.
@@ -26,7 +26,7 @@ either is ambiguous.
 
 ## How domain commands work
 
-- `hiq-editor list --json` lists the commands. `hiq-editor describe COMMAND --json`
+- `tinker list --json` lists the commands. `tinker describe COMMAND --json`
   gives its `inputSchema`, `outputSchema`, `errorSchema` and a minimal `example`.
   Read it instead of guessing fields.
 - Pass `--json` on every call. Success is one envelope on stdout,
@@ -34,7 +34,7 @@ either is ambiguous.
   with exit code 2 config, 3 validation, 4 upstream, 5 transport.
 - Scalars are flags (`--draft-id`, `--page-size`). Objects are JSON in the flag,
   `@/absolute/path.json`, or `--stdin` for the command's document or patch.
-  `hiq-editor call COMMAND --stdin` takes the whole input as one JSON object.
+  `tinker call COMMAND --stdin` takes the whole input as one JSON object.
 - A failure lists every input problem in `data.issues`: a JSON Pointer, a
   `code`, the message and, where the Editor knows them, `allowed` values or
   name candidates. `data.next` names the command to run next: how to fix the
@@ -58,7 +58,7 @@ Check `preflight.status` even when `--validate-only` exits 0. Use `process-show 
 when raw sections are necessary. The exchange summary does not look up licensed
 background details. `describe drafts share` shows the share link command.
 
-**Flow units** — Run `hiq-editor flow-properties-list --flow-id "$FLOW_ID" --json` with the flow `id` from `flows-search` (requires BASIC_FLOW view). On the `is_reference: true` item use `associated_unit_group_id` for `flows-search --unit-group-id`. If null, the group is unknown; `unit_group_id` belongs to the property itself.
+**Flow units** — Run `tinker flow-properties-list --flow-id "$FLOW_ID" --json` with the flow `id` from `flows-search` (requires BASIC_FLOW view). On the `is_reference: true` item use `associated_unit_group_id` for `flows-search --unit-group-id`. If null, the group is unknown; `unit_group_id` belongs to the property itself.
 
 **Lists** — `datasources-list`, `processes-list`, `flows-search`, `data-items-search`,
 `product-categories-search`, `sources-search`, `persons-search`, `drafts-list`. Each returns `data.items`,
@@ -94,9 +94,9 @@ Never rerun expansion to retry calculation.
 Choose one input and a new absolute output path:
 
 ```bash
-hiq-editor draft-upr-convert --file /work/upr.xlsx --datasource HiQLCD --out-file /work/process.json --json
-hiq-editor draft-export --draft-id ID --out-file /work/process.json --json
-hiq-editor process-export --process-id ID --out-file /work/process.json --json
+tinker draft-upr-convert --file /work/upr.xlsx --datasource HiQLCD --out-file /work/process.json --json
+tinker draft-export --draft-id ID --out-file /work/process.json --json
+tinker process-export --process-id ID --out-file /work/process.json --json
 ```
 
 Conversion is offline. Exports read the Editor. `draft-show --out-file` saves a snapshot, not a process document.
@@ -111,9 +111,9 @@ Alternatively supply all three as `background_id`, `data_version`, `system_model
 An ID alone can match several versions. For `background_data_ambiguous`, choose the intended pair from `data.issues[].allowed`; for `background_data_not_found`, repeat the search. Check `data.readback.rows[].differences` after creation.
 
 ```bash
-hiq-editor draft-create --file /work/process.json --validate-only --json
-hiq-editor draft-create --file /work/process.json --json
-hiq-editor draft-show --draft-id RETURNED_ID --json
+tinker draft-create --file /work/process.json --validate-only --json
+tinker draft-create --file /work/process.json --json
+tinker draft-show --draft-id RETURNED_ID --json
 ```
 
 Fix `data.issues` before creating a draft. Compare the returned exchanges and sources with the edited document.
@@ -138,7 +138,7 @@ to do, and do not automatically retry.
    reference product's CPC code.
 2. Write the process document: one JSON file following
    [process-document.schema.json](process-document.schema.json) beside this
-   Skill (`"$schema": "https://download.hiq.earth/cli/hiq-editor/schemas/process-document.schema.json"`).
+   Skill (`"$schema": "https://download.hiq.earth/cli/tinker/schemas/process-document.schema.json"`).
    - A draft may be incomplete. Only `datasource`, `basic.product`,
      `basic.reference_product`, `basic.lci_method` and the exchanges are
      required; `product_category_code` only when the reference flow does not
@@ -228,7 +228,7 @@ validated, so a draft can be completed over many saves and submitted once.
   dataset, one coordinator saves.
 - Use the same section names with `process-update --process-id ID --patch @FILE`
   (one page per update) or `draft-save --draft-id ID --snapshot-version N --patch @FILE`.
-  Preview with `--validate-only`. Get the writable keys via `hiq-editor describe process-update --full`.
+  Preview with `--validate-only`. Get the writable keys via `tinker describe process-update --full`.
   IDs of the record, attribution, timestamps, version and review fields are read-only.
   Examples of separate patches:
   `{"basicInformation":{"descriptionDate":"2025 survey"}}`,
@@ -243,18 +243,18 @@ validated, so a draft can be completed over many saves and submitted once.
 
 ### Share a draft link
 
-- `hiq-editor drafts share DRAFT_ID --json` creates a link that expires after 72
+- `tinker drafts share DRAFT_ID --json` creates a link that expires after 72
   hours by default. The Editor accepts an integer from 1 to 720 for `--ttl-hours`.
   Give the intended recipient `data.url`; `data.expiresAt` gives the expiry in
   UTC. `data.token` is the share token used to revoke this link. The link uses
   `https://editor.hiqlcd.com` with the default API host. For a custom or UAT host,
   it uses the origin (scheme, host and port) from `HIQ_EDITOR_API_URL`.
-- `hiq-editor drafts unshare SHARE_TOKEN --json` revokes that link and returns
+- `tinker drafts unshare SHARE_TOKEN --json` revokes that link and returns
   `data.revoked: true`. Use the share token returned by `drafts share`, not a
   draft ID or a login credential.
 
 Both commands use the signed-in Editor account and are CLI-only. Run
-`hiq-editor drafts --help` to see them. Sharing does not submit the draft.
+`tinker drafts --help` to see them. Sharing does not submit the draft.
 
 ### Complete a draft's flow
 
@@ -289,7 +289,7 @@ read -r -p 'Your draft ID: ' DRAFT_ID
 WORK_DIR="$(mktemp -d)"
 SNAPSHOT="$WORK_DIR/snapshot.json"
 PATCH="$WORK_DIR/patch.json"
-hiq-editor draft-show --draft-id "$DRAFT_ID" --out-file "$SNAPSHOT" --json
+tinker draft-show --draft-id "$DRAFT_ID" --out-file "$SNAPSHOT" --json
 python3 -I -c '
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
@@ -302,16 +302,16 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
 printf '%s\n' 'Edit the target rows and retain the complete arrays.'
 vi "$PATCH"
 VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["snapshot_version"])' "$SNAPSHOT")"
-hiq-editor draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
+tinker draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
   --patch "@$PATCH" --validate-only --json
 read -r -p 'After checking the full arrays and preview, type yes to save: ' CONFIRM
 if [ "$CONFIRM" != yes ]; then exit 1; fi
-hiq-editor draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
+tinker draft-save --draft-id "$DRAFT_ID" --snapshot-version "$VERSION" \
   --patch "@$PATCH" --json
-hiq-editor draft-show --draft-id "$DRAFT_ID" --out-file "$WORK_DIR/after.json" --json
+tinker draft-show --draft-id "$DRAFT_ID" --out-file "$WORK_DIR/after.json" --json
 printf 'Compare %s and %s, including version, target fields and unchanged rows.\n' "$SNAPSHOT" "$WORK_DIR/after.json"
 read -r -p 'After comparing the snapshots, press Enter for submit precheck: ' _
-hiq-editor draft-submit --draft-id "$DRAFT_ID" --validate-only --json
+tinker draft-submit --draft-id "$DRAFT_ID" --validate-only --json
 ```
 
 The save preview only merges locally; it does not perform submit validation.
@@ -328,8 +328,8 @@ read the draft and compare its version and fields before retrying. Actual
 For quality scores use `dataQuality` (activity) and `backgroundDataQuality` in
 the item patch, or inside `item_background` for a personal draft. Each is an
 object mapping every indicator code in that method's group to its numeric
-score. Before scoring, run `hiq-editor draft-show --draft-id DRAFT --quality-options --json`
-or `hiq-editor process-show --process-id PROCESS --quality-options --json`.
+score. Before scoring, run `tinker draft-show --draft-id DRAFT --quality-options --json`
+or `tinker process-show --process-id PROCESS --quality-options --json`.
 Each group lists the current method's indicator codes and allowed values, even
 for an unscored item. Choose one value per code. An empty group is unavailable.
 Omit a group to preserve it, use null to clear it. Never fill missing scores
@@ -341,10 +341,10 @@ or description) with `--validate-only` first to show the changes, then without.
 For both commands, supply the author’s explicit `val` with `unitId` (no automatic conversion). Omit both to keep the quantity. Omit `background` to keep the upstream. For a new background use the exact dataset ID, version and model chosen by the author. Do not guess by name. A linked flow must match the reference flow. An empty link takes the reference flow as in the web editor. Preview shows requested coordinates only; the server checks compatibility when saving.
 
 ```sh
-hiq-editor process-item-update --process-id PROCESS --item-id ITEM --patch '{"val":1,"unitId":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}' --json
-hiq-editor process-show --process-id PROCESS --full --json
-hiq-editor draft-save --draft-id DRAFT --snapshot-version 3 --patch '{"item_background":{"group_index":0,"item_index":1,"val":1,"unitId":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}}' --json
-hiq-editor draft-show --draft-id DRAFT --json
+tinker process-item-update --process-id PROCESS --item-id ITEM --patch '{"val":1,"unitId":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}' --json
+tinker process-show --process-id PROCESS --full --json
+tinker draft-save --draft-id DRAFT --snapshot-version 3 --patch '{"item_background":{"group_index":0,"item_index":1,"val":1,"unitId":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}}' --json
+tinker draft-show --draft-id DRAFT --json
 ```
 
 For personal drafts use the exact snapshot version and zero-based `uprProcessData[group_index].processDataList[item_index]` from `draft-show`. Verify `val`, `unitId`, `upElementId`, `dataVersion`, `upElementSystemModel` after saving. No submission is needed.

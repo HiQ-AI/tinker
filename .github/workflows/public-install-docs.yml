@@ -8,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh-install-docs:
-    if: github.ref == 'refs/heads/main' && github.repository == 'HiQ-AI/hiq-editor'
+    if: github.ref == 'refs/heads/main' && github.repository == 'HiQ-AI/tinker'
     runs-on: hiq-linux-x64
     timeout-minutes: 10
     steps:
@@ -31,12 +31,12 @@ jobs:
           test -n "$DOWNLOAD_S3_BUCKET"
           test -n "$DOWNLOAD_CF_DIST_ID"
           test -f INSTALL.md
-          test -s assets/hiq-editor/process-document.schema.json
-          aws s3 cp INSTALL.md "s3://$DOWNLOAD_S3_BUCKET/cli/hiq-editor/install.md" \
+          test -s assets/tinker/process-document.schema.json
+          aws s3 cp INSTALL.md "s3://$DOWNLOAD_S3_BUCKET/cli/tinker/install.md" \
             --content-type 'text/markdown' --cache-control 'public,max-age=300' --only-show-errors
-          aws s3 cp assets/hiq-editor/process-document.schema.json \
-            "s3://$DOWNLOAD_S3_BUCKET/cli/hiq-editor/schemas/process-document.schema.json" \
+          aws s3 cp assets/tinker/process-document.schema.json \
+            "s3://$DOWNLOAD_S3_BUCKET/cli/tinker/schemas/process-document.schema.json" \
             --content-type 'application/schema+json' --cache-control 'public,max-age=300' --only-show-errors
           aws cloudfront create-invalidation --distribution-id "$DOWNLOAD_CF_DIST_ID" \
-            --paths '/cli/hiq-editor/install.md' '/cli/hiq-editor/schemas/process-document.schema.json' \
+            --paths '/cli/tinker/install.md' '/cli/tinker/schemas/process-document.schema.json' \
             --query 'Invalidation.Id' --output text

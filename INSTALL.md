@@ -2,14 +2,14 @@
 
 The standalone distribution is a **complete native package**, not a resource-free
 single file. Stable releases are available through
-[HiQ Downloads](https://download.hiq.earth/cli/hiq-editor/latest/latest.json).
+[HiQ Downloads](https://download.hiq.earth/cli/tinker/latest/latest.json).
 Install and upgrade use this public download service by default; neither
 requires access to the private source repository.
 
 macOS/Linux installation uses:
 
 ```sh
-curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh -s -- --agent codex
+curl -fsSL https://download.hiq.earth/cli/tinker/install.sh | sh -s -- --agent codex
 ```
 
 For Claude Code or WorkBuddy, select `--agent claude-code` or `--agent workbuddy`.
@@ -21,8 +21,8 @@ Add the displayed command directory to your PATH yourself if needed.
 Windows PowerShell uses an explicit script file when parameters are needed:
 
 ```powershell
-$installer = Join-Path ([IO.Path]::GetTempPath()) 'hiq-editor-install.ps1'
-Invoke-WebRequest https://download.hiq.earth/cli/hiq-editor/install.ps1 -OutFile $installer
+$installer = Join-Path ([IO.Path]::GetTempPath()) 'tinker-install.ps1'
+Invoke-WebRequest https://download.hiq.earth/cli/tinker/install.ps1 -OutFile $installer
 & $installer -Agent workbuddy
 ```
 
@@ -34,36 +34,36 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-Once `1.0.32` is released, use its archive and matching platform receipt below, or pass
-`--version 1.0.32` to the shell installer (`-Version 1.0.32` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/checksums.txt)
+Once `1.1.0` is released, use its archive and matching platform receipt below, or pass
+`--version 1.1.0` to the shell installer (`-Version 1.1.0` in PowerShell).
+The [checksums](https://download.hiq.earth/cli/tinker/releases/v1.1.0/checksums.txt)
 cover the release assets. Preserve the receipt alongside the archive and verify
 its SHA-256 and byte length before extracting.
 
 | Platform | Complete archive | Release receipt |
 | --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/hiq-editor/releases/v1.0.32/hiq-editor-win32-x64.manifest.json) |
+| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-arm64.manifest.json) |
+| macOS Intel | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-darwin-x64.manifest.json) |
+| Linux x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-x64.manifest.json) |
+| Linux ARM64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-linux-arm64.manifest.json) |
+| Windows x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.1.0/hiq-editor-win32-x64.manifest.json) |
 
 For an extracted local candidate, run its own executable:
 
 ```sh
-./BUNDLE/bin/hiq-editor install --directory /EXPLICIT/BIN --install-root /EXPLICIT/ROOT --agent codex
+./BUNDLE/bin/tinker install --directory /EXPLICIT/BIN --install-root /EXPLICIT/ROOT --agent codex
 ```
 
-On Windows use `BUNDLE\bin\hiq-editor.cmd`. The .cmd entry runs the CLI from a
+On Windows use `BUNDLE\bin\tinker.cmd`. The .cmd entry runs the CLI from a
 temporary executable image so upgrade/uninstall can release the installed
 Windows executable. It does not contain a second CLI/business argument parser.
 Use the .cmd entry for lifecycle operations, not the .exe directly.
 
 The managed root defaults to `~/.local/share/hiq-editor/runtime`, with complete
 version directories under `versions/` and one `current` link. The command
-directory defaults to `~/.local/bin`; it contains `hiq-editor` and
+directory defaults to `~/.local/bin`; it contains `tinker` and
 `hiq-editor-mcp` (Windows .cmd entries and one private runtime junction).
-Native Skills are registered as `hiq-editor` in `~/.agents/skills`,
+Native Skills are registered as `tinker` in `~/.agents/skills`,
 `~/.claude/skills` or `~/.workbuddy/skills`. Open a new host session to discover
 the Skill, or read its installed SKILL.md directly in the current session.
 
@@ -74,10 +74,10 @@ old image kept under `registration-backups/`. All credentials and endpoint
 configuration remain unchanged. A custom command is not replaced by `--yes`.
 
 ```sh
-hiq-editor doctor --offline --json
-hiq-editor upgrade --check --json
-hiq-editor upgrade --target-version VERSION --yes --json
-hiq-editor uninstall --yes --json
+tinker doctor --offline --json
+tinker upgrade --check --json
+tinker upgrade --target-version VERSION --yes --json
+tinker uninstall --yes --json
 ```
 
 Supply the same `--install-root` for a custom runtime root. Install, uninstall
@@ -93,10 +93,10 @@ host directory and rejects different content rather than merging it.
 
 The package inventory is:
 
-- `bin/hiq-editor` and `bin/hiq-editor-mcp`: Bun 1.4.2 compiled CLI and stdio MCP,
+- `bin/tinker` and `bin/hiq-editor-mcp`: Bun 1.4.2 compiled CLI and stdio MCP,
   sharing the same Editor operations. Windows additionally carries .exe/.cmd
   entries and its small native lifecycle PowerShell helper.
-- `app/assets/hiq-editor/SKILL.md` and `process-document.schema.json`: the
+- `app/assets/tinker/SKILL.md` and `process-document.schema.json`: the
   host Skill and the JSON Schema of the process document it teaches; host Skill
   registrations link to this directory, so `upgrade` updates both with the program.
 - `app/package.json`, `app/package-lock.json`: exact package identity and
@@ -118,7 +118,7 @@ notice assembly follows the exact compiler inputs and fails if any compiled
 dependency lacks its notice; release/CDN checks also require a complete receipt.
 A complete resource inventory alone is not proof of redistribution permission.
 
-After component verification, use `hiq-editor login` and `hiq-editor doctor`.
+After component verification, use `tinker login` and `tinker doctor`.
 Business calls still require the external SSO and native Editor API plus
 existing account/organization/data permissions. The login yields a full SSO
 login; `scope=editor` is purpose disclosure, not technical token confinement.

@@ -49,7 +49,7 @@ async function invoke(name: string, args: Record<string, unknown>): Promise<void
 
 function authenticatedTransport(config: ReturnType<typeof loadConfig>) {
   if (!config.credential) {
-    throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `hiq-editor login`.");
+    throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `tinker login`.");
   }
   return createEditorTransport({ apiUrl: config.apiUrl, ssoUserInfoUrl: config.ssoUserInfoUrl, credential: config.credential });
 }
@@ -102,14 +102,14 @@ function runDescribe(words: string[], full: boolean): void {
     ...(opt.choices ? { choices: opt.choices } : {}),
   })) : share ? [{ flag: "<draftId>", type: "string", required: true }, { flag: "--ttl-hours", type: "number", description: "1–720; default 72" }]
     : [{ flag: "<token>", type: "string", required: true }];
-  const example = command?.example ?? (share ? "hiq-editor drafts share <draftId> --ttl-hours 24" : "hiq-editor drafts unshare <token>");
+  const example = command?.example ?? (share ? "tinker drafts share <draftId> --ttl-hours 24" : "tinker drafts unshare <token>");
   const fields = command ? describeFields((command.outputSchema as { properties?: { data?: unknown } }).properties?.data)
     : share ? ["token", "url", "expiresAt"] : ["revoked"];
   const display = command ? commandAlias(command.name) : share ? "drafts share" : "drafts unshare";
   const info = { name: display, description, parameters, example, returns: fields };
   process.stdout.write(jsonMode ? `${JSON.stringify(info)}\n` : [
-    `hiq-editor ${display}: ${description}`, ...parameters.map((param) => `  ${param.flag} (${param.type}${"required" in param ? ", required" : ""})${param.description ? `: ${param.description}` : ""}`),
-    `Example: ${typeof example === "string" ? example : `hiq-editor call ${command!.name} --args '${JSON.stringify(example)}'`}`,
+    `tinker ${display}: ${description}`, ...parameters.map((param) => `  ${param.flag} (${param.type}${"required" in param ? ", required" : ""})${param.description ? `: ${param.description}` : ""}`),
+    `Example: ${typeof example === "string" ? example : `tinker call ${command!.name} --args '${JSON.stringify(example)}'`}`,
     `Returns: ${fields.join(", ")}`,
   ].join("\n") + "\n");
 }
@@ -133,7 +133,7 @@ async function runDoctor(offline = false): Promise<void> {
       bundle: { valid: true, name: bundle.receipt.name, version: bundle.version,
         platform: bundle.platform, payloadSha256: bundle.receipt.payloadSha256 } };
     process.stdout.write(jsonMode ? `${JSON.stringify(report)}\n`
-      : `hiq-editor ${VERSION}\nComplete native bundle verified (${bundle.platform}).\n`);
+      : `tinker ${VERSION}\nComplete native bundle verified (${bundle.platform}).\n`);
     return;
   }
   const started = Date.now();
@@ -184,7 +184,7 @@ async function runDoctor(offline = false): Promise<void> {
   process.stdout.write(jsonMode
     ? `${JSON.stringify(report)}\n`
     : [
-      `hiq-editor ${VERSION}`,
+      `tinker ${VERSION}`,
       `api:          ${report.api_url}`,
       `credential:   ${report.credential_kind ?? "MISSING"}`,
       `connectivity: ${report.ok ? `ok (${datasources} datasources, ${report.latency_ms}ms)` : `FAILED — ${error}`}`,
@@ -201,10 +201,11 @@ const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "login", 
 
 async function main(): Promise<void> {
   const rawArgs = process.argv.slice(2);
+  if (rawArgs[0] === "skill" && rawArgs[1] === "install") rawArgs.splice(0, 2, "install-skill");
   const first = rawArgs.find((arg) => !arg.startsWith("-"));
   const needsDomainCommands = !first || !STATIC_COMMANDS.has(first);
   let parser = yargs(rawArgs)
-    .scriptName("hiq-editor")
+    .scriptName("tinker")
     .strict()
     .help()
     .alias("h", "help")

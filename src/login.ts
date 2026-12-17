@@ -1,5 +1,5 @@
 /**
- * `hiq-editor login` — self-serve QR sign-in for environments where no host
+ * `tinker login` — self-serve QR sign-in for environments where no host
  * injects HIQ_EDITOR_TOKEN (Claude Code, WorkBuddy, any third-party agent
  * runtime). Runs the deck OAuth device flow (RFC 8628, scope `editor`):
  * prints a QR + authorize link, the user approves on cortex.hiq.earth, and the
@@ -24,15 +24,17 @@ const API_KEYS_URL = new URL(
 ).toString();
 
 export function credentialsPath(): string {
-  return join(homedir(), ".config", "hiq-editor", "credentials.json");
+  return join(homedir(), ".config", "tinker", "credentials.json");
 }
+
+const legacyPath = () => join(homedir(), ".config", "hiq-editor", "credentials.json");
 
 export function readStoredCredential(path = credentialsPath()): { kind: "access-token" | "api-key"; value: string } | undefined {
   let contents: string;
   try {
     contents = readFileSync(path, "utf-8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return path === credentialsPath() ? readStoredCredential(legacyPath()) : undefined;
     throw new EditorClientError("config", "Cannot read stored Editor credentials. Preserve the file and check its permissions.");
   }
   let stored: unknown;
@@ -122,7 +124,7 @@ export async function runLogin(json: boolean, apiKey: boolean): Promise<void> {
     const kind = apiKey ? "api-key" : "access-token";
     const token = apiKey ? await issueApiKey(tok.access_token) : tok.access_token;
     const p = credentialsPath();
-    mkdirSync(join(homedir(), ".config", "hiq-editor"), { recursive: true });
+    mkdirSync(join(homedir(), ".config", "tinker"), { recursive: true });
     writeFileSync(
       p,
       JSON.stringify(
@@ -139,13 +141,13 @@ export async function runLogin(json: boolean, apiKey: boolean): Promise<void> {
     );
     return;
   }
-  throw new EditorClientError("upstream", "authorization timed out — run `hiq-editor login` again.");
+  throw new EditorClientError("upstream", "authorization timed out — run `tinker login` again.");
 }
 
 export function runLogout(json: boolean): void {
-  const p = credentialsPath();
-  const had = existsSync(p);
-  if (had) unlinkSync(p);
+  const paths = [legacyPath(), credentialsPath()].filter(p => existsSync(p));
+  const had = paths.length > 0;
+  for (const p of paths) unlinkSync(p);
   process.stdout.write(
     json
       ? JSON.stringify({ ok: true, removed: had }) + "\n"

@@ -116,7 +116,7 @@ try {
   assert.equal((await run(installed, ['version'])).stdout.trim(), receipt.version);
   let current = await realpath(join(runtime, 'current'));
   for (const host of ['.agents', '.claude', '.workbuddy']) {
-    assert.equal(await realpath(join(home, host, 'skills/hiq-editor/SKILL.md')), join(current, 'app/assets/hiq-editor/SKILL.md'));
+    assert.equal(await realpath(join(home, host, 'skills/tinker/SKILL.md')), join(current, 'app/assets/tinker/SKILL.md'));
   }
   evidence.push('installed native launcher, idempotent receipt-bound installation and all three host Skill registrations');
   const transport = new StdioClientTransport({ command: join(commands, process.platform === 'win32' ? 'hiq-editor-mcp.cmd' : 'hiq-editor-mcp'), env, stderr: 'pipe' });
@@ -138,8 +138,8 @@ try {
   // same; this is resource-upgrade reception, not another published release.
   const next = join(scratch, 'next-fixture');
   await cp(bundle, next, { recursive: true });
-  await writeFile(join(next, 'app/assets/hiq-editor/SKILL.md'),
-    `${await readFile(join(next, 'app/assets/hiq-editor/SKILL.md'), 'utf8')}\nSynthetic upgrade fixture resource.\n`);
+  await writeFile(join(next, 'app/assets/tinker/SKILL.md'),
+    `${await readFile(join(next, 'app/assets/tinker/SKILL.md'), 'utf8')}\nSynthetic upgrade fixture resource.\n`);
   const files = [];
   async function inventory(relative = '') {
     for (const entry of await readdir(join(next, relative), { withFileTypes: true })) {

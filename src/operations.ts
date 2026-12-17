@@ -359,7 +359,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         : `Datasource '${value}' is ambiguous. Pass its id.`;
       throw new EditorClientError("validation", message, matches.length === 0 ? "datasource_not_found" : "datasource_ambiguous", {
         issues: [{ pointer: "/datasource", message, allowed: (matches.length ? matches : rows).map((row) => string(matches.length ? row.id : row.name)) }],
-        next: ["hiq-editor datasources-list --json"],
+        next: ["tinker datasources-list --json"],
       });
     }
     const row = matches[0]!;
@@ -667,7 +667,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
           break;
         case "industry":
           if (!input.classification_id) throw new EditorClientError("validation", "Select an industry classification ID first.", "classification_required",
-            { next: ["hiq-editor dictionary-search --menu industry-classification --json"] });
+            { next: ["tinker dictionary-search --menu industry-classification --json"] });
           response = await api.post("/industry-categories/page", { classificationId: input.classification_id, pageNo: page, pageSize: size, keyword: input.keyword });
           break;
         case "industry-classification":
@@ -774,7 +774,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       cas: "",
       unitId: string(property.unitId),
       synonyms: "",
-      description: "Created by hiq-editor draft-create.",
+      description: "Created by tinker draft-create.",
       flowType: "2",
       attributeInfos: [{
         flowName: string(property.name ?? property.flowName),
@@ -1080,12 +1080,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
       if (error instanceof EditorClientError && error.kind === "config") throw error;
       if (error instanceof EditorClientError && error.kind === "validation") {
         throw new EditorClientError("validation", error.message, error.code, { ...error.data, ...written,
-          next: [`hiq-editor drafts-list --keyword ${JSON.stringify(name)} --json`, "hiq-editor draft-create --file <same file> --request-id <new id> --json"] });
+          next: [`tinker drafts-list --keyword ${JSON.stringify(name)} --json`, "tinker draft-create --file <same file> --request-id <new id> --json"] });
       }
       throw new EditorClientError(error instanceof EditorClientError ? error.kind : "transport",
         `The Editor did not confirm a draft: ${error instanceof Error ? error.message : String(error)}. Run the same draft-create again: request_id ${requestId} returns the draft if it was saved, or saves it once.`,
         error instanceof EditorClientError && error.code ? error.code : "draft_create_outcome_unknown",
-        { ...written, next: [`hiq-editor draft-create --file <same file> --request-id ${requestId} --json`] });
+        { ...written, next: [`tinker draft-create --file <same file> --request-id ${requestId} --json`] });
     }
     if (server.issues.length) throw invalidDocument(server.issues, { source_format: sourceFormat, ...written });
     const draftId = string(object(server.draft?.metadata)?.id);
@@ -1100,7 +1100,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     } catch (error) {
       throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
         `Draft '${draftId}' was created but could not be read back: ${error instanceof Error ? error.message : String(error)}.`,
-        "draft_create_readback_pending", { ...written, draft_id: draftId, next: [`hiq-editor draft-show --draft-id ${draftId} --json`] });
+        "draft_create_readback_pending", { ...written, draft_id: draftId, next: [`tinker draft-show --draft-id ${draftId} --json`] });
     }
     const summary = draftSummary(record);
     const readback = readbackRows(document, object(record.data));
@@ -1244,7 +1244,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
         ...changes.map((row) => `${row.field}: ${JSON.stringify(row.from)} -> ${JSON.stringify(row.to)}`)].join("\n"),
       data: { written: false, ...known, changes } };
     }
-    const lookup = `hiq-editor process-show --process-id ${/^[\w-]+$/.test(processId) ? processId : "'<process_id>'"} --full --json`;
+    const lookup = `tinker process-show --process-id ${/^[\w-]+$/.test(processId) ? processId : "'<process_id>'"} --full --json`;
     const inspect = { ...known, next: [itemId && /^[\w-]+$/.test(itemId)
       ? `${lookup} | jq '.data.items[] | select(.id == "${itemId}")'` : lookup] };
     let response: NativeEnvelope<unknown>;
@@ -1337,7 +1337,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const processName = string(process.name);
     if (before.data.submitted !== true && before.data.calculated !== true) {
       throw new EditorClientError("validation", `Process '${processName}' must be calculated before review submission.`, "process_not_calculated",
-        { next: [`hiq-editor process-trial-calculate --process-id ${processId} --json`] });
+        { next: [`tinker process-trial-calculate --process-id ${processId} --json`] });
     }
     if (validateOnly) {
       return { text: `Process '${processName}' (${processId}) ${before.data.submitted ? "is already submitted" : "can be submitted for review"}; nothing was written.`,
@@ -1410,7 +1410,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       .filter((row) => string(object(row.metadata)?.id) === draftId);
     if (rows.length !== 1) {
       throw new EditorClientError("validation", `Draft '${draftId}' was not found among the current account's drafts.`, "draft_not_found",
-        { next: ["hiq-editor drafts-list --all --fields id,name,snapshot_version --json"] });
+        { next: ["tinker drafts-list --all --fields id,name,snapshot_version --json"] });
     }
     return rows[0]!;
   }
@@ -1468,7 +1468,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     });
     const document = checked.document ?? candidate;
     await writeFile(outFile, `${JSON.stringify(document, null, 2)}\n`, { flag: "wx", mode: 0o600 });
-    const next = `hiq-editor draft-create --file '${outFile.replaceAll("'", "'\\''")}' --validate-only --json`;
+    const next = `tinker draft-create --file '${outFile.replaceAll("'", "'\\''")}' --validate-only --json`;
     return {
       text: `${document.exchanges.length} exchanges written to ${outFile}. Fix ${issues.length} issues and review ${unmapped.length} unmapped fields before validation: ${next}`,
       data: { out_file: outFile, exchanges: document.exchanges.length, issues, unmapped, next },
@@ -1505,7 +1505,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const resolved = await resolveDatasource(datasource);
     const form = new FormData();
     const requestId = randomUUID();
-    const receiptCommand = `hiq-editor draft-upr-receipt --request-id ${requestId} --json`;
+    const receiptCommand = `tinker draft-upr-receipt --request-id ${requestId} --json`;
     const lookup = { request_id: requestId, next: [receiptCommand] };
     form.append("dataAttribution", resolved.id);
     form.append("requestId", requestId);
@@ -1525,7 +1525,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     if (!id || !record || !object(record.data)) {
       throw new EditorClientError("upstream", "Import outcome unknown: Editor returned no draft identifier or snapshot. Do not retry automatically.", "draft_import_outcome_unknown", lookup);
     }
-    return { text: `Imported draft '${id}'. Read it with hiq-editor draft-show --draft-id ${id} --json.`,
+    return { text: `Imported draft '${id}'. Read it with tinker draft-show --draft-id ${id} --json.`,
       data: { request_id: requestId, draft_id: id, draft: draftSummary(record), data: record.data } };
   }
 
@@ -1659,7 +1659,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       "/managementInformation/dataSetDocumentorId": "persons-search --name <name>",
     };
     const issues = (await submitIssues(draftId)).map((issue) => ({ ...issue,
-      ...(Object.hasOwn(lookups, issue.pointer) ? { next: `hiq-editor ${lookups[issue.pointer]} --json` } : {}),
+      ...(Object.hasOwn(lookups, issue.pointer) ? { next: `tinker ${lookups[issue.pointer]} --json` } : {}),
     }));
     if (draft.can_submit_to_workspace === false) {
       issues.push({ pointer: "", code: "draft_submit_blocked", message: string(draft.submit_blocked_reason) || "Workspace dataset is locked" });
@@ -1948,7 +1948,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
           throw new EditorClientError(error instanceof EditorClientError ? error.kind : "upstream",
             `${message} Creation result is not confirmed. Do not retry; first check persons-search.`,
             error instanceof EditorClientError ? error.code : undefined,
-            { ...(error instanceof EditorClientError ? error.data : {}), next: ["hiq-editor persons-search --name <name> --json"] });
+            { ...(error instanceof EditorClientError ? error.data : {}), next: ["tinker persons-search --name <name> --json"] });
         }
         const prefix = "Editor reported creation success without a contact ID. Verify candidates yourself; no contact was selected.";
         try {
@@ -2117,7 +2117,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.processUpdate,
       readOnly: false,
       example: { process_id: "1868123456789012345", patch: { descriptionTechnology: "浮法工艺，天然气熔窑" }, validate_only: true },
-      verify: (input) => `hiq-editor process-show --process-id ${input.process_id} --json`,
+      verify: (input) => `tinker process-show --process-id ${input.process_id} --json`,
       run: (input) => updateProcess(input.process_id, input.patch, undefined, input.validate_only),
     }),
     defineCommand({
@@ -2135,7 +2135,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.processUpdate,
       readOnly: false,
       example: { process_id: "1868123456789012345", item_id: "1868123456789012399", patch: { val: 0.42 }, validate_only: true },
-      verify: (input) => `hiq-editor process-show --process-id ${input.process_id} --json`,
+      verify: (input) => `tinker process-show --process-id ${input.process_id} --json`,
       run: (input) => updateProcess(input.process_id, input.patch, input.item_id, input.validate_only),
     }),
     defineCommand({
@@ -2233,7 +2233,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.trialCalculate,
       readOnly: false,
       example: { process_id: "1868123456789012345" },
-      verify: (input) => `hiq-editor process-show --process-id ${input.process_id} --json`,
+      verify: (input) => `tinker process-show --process-id ${input.process_id} --json`,
       run: (input) => trialCalculate(input.process_id, input.validate_only),
     }),
     defineCommand({
@@ -2243,7 +2243,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.submitReview,
       readOnly: false,
       example: { process_id: "1868123456789012345" },
-      verify: (input) => `hiq-editor process-show --process-id ${input.process_id} --json`,
+      verify: (input) => `tinker process-show --process-id ${input.process_id} --json`,
       run: (input) => submitReview(input.process_id, input.validate_only),
     }),
     defineCommand({
@@ -2414,8 +2414,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
       readOnly: false,
       example: { file: "/abs/path/process.json", validate_only: true },
       verify: (input) => input.request_id
-        ? `hiq-editor draft-create --file <same file> --request-id ${input.request_id} --json`
-        : "hiq-editor drafts-list --keyword <process name> --json",
+        ? `tinker draft-create --file <same file> --request-id ${input.request_id} --json`
+        : "tinker drafts-list --keyword <process name> --json",
       run: (input) => createDraft(input),
     }),
     defineCommand({
@@ -2438,7 +2438,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.draftSave,
       readOnly: false,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e", snapshot_version: 1, patch: { basicInformation: { descriptionGeneral: "更新说明" } } },
-      verify: (input) => `hiq-editor draft-show --draft-id ${input.draft_id} --json`,
+      verify: (input) => `tinker draft-show --draft-id ${input.draft_id} --json`,
       run: ({ draft_id, patch, set, snapshot_version, validate_only }) => {
         if (Boolean(patch) === Boolean(set)) throw new EditorClientError("validation", "Provide --patch or --set.", "invalid_arguments");
         return saveDraft(draft_id, patch ?? scalarSections(scalarPatch(set!)), snapshot_version, validate_only);
@@ -2451,7 +2451,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.draftSubmit,
       readOnly: false,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e", validate_only: true },
-      verify: (input) => `hiq-editor draft-show --draft-id ${input.draft_id} --json`,
+      verify: (input) => `tinker draft-show --draft-id ${input.draft_id} --json`,
       run: (input) => submitDraft(input.draft_id, input.snapshot_version, input.validate_only),
     }),
     defineCommand({
@@ -2461,7 +2461,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       output: out.draftDelete,
       readOnly: false,
       example: { draft_id: "3f2c8a1e-5b7d-4c11-9e0a-2d4b6f8a1c3e" },
-      verify: (input) => `hiq-editor draft-show --draft-id ${input.draft_id} --json`,
+      verify: (input) => `tinker draft-show --draft-id ${input.draft_id} --json`,
       run: (input) => deleteDraft(input.draft_id, input.validate_only),
     }),
   ];
@@ -2522,9 +2522,9 @@ export function createEditorOperations(transport: EditorTransport): EditorOperat
       const contract = STATIC_DEFS.find((command) => command.name === name);
       if (!contract) {
         throw new EditorClientError("validation", `Unknown Editor command '${name}'.`, "unknown_command",
-          { issues: [{ pointer: "", message: `No command '${name}'`, allowed: [...COMMAND_NAMES] }], next: ["hiq-editor list --json"] });
+          { issues: [{ pointer: "", message: `No command '${name}'`, allowed: [...COMMAND_NAMES] }], next: ["tinker list --json"] });
       }
-      const describe = `hiq-editor describe ${name.replace(/_/g, "-")} --json`;
+      const describe = `tinker describe ${name.replace(/_/g, "-")} --json`;
       const parsed = contract.parser.safeParse(rawInput, { error: requiredMessage });
       if (!parsed.success) {
         const issues = issuesFromZod(parsed.error.issues);
@@ -2536,7 +2536,7 @@ export function createEditorOperations(transport: EditorTransport): EditorOperat
         return await bound.run(parsed.data, options);
       } catch (error) {
         if (!(error instanceof EditorClientError)) throw error;
-        const next = error.data?.next ?? (error.kind === "config" ? ["hiq-editor doctor --json", "hiq-editor login"]
+        const next = error.data?.next ?? (error.kind === "config" ? ["tinker doctor --json", "tinker login"]
           : error.kind === "validation" ? [describe]
             : bound.verify ? [bound.verify(parsed.data)] : []);
         throw new EditorClientError(error.kind, error.message, error.code ?? `${error.kind}_error`, { ...error.data, next }, error.httpStatus);

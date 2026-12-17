@@ -75,9 +75,9 @@ jobs:
     steps:
       - name: install.sh (CDN)
         run: |
-          curl -fsSL https://download.hiq.earth/cli/hiq-editor/install.sh | sh
-          "$HOME/.local/bin/hiq-editor" version
-          "$HOME/.local/bin/hiq-editor" doctor --offline --json
-          "$HOME/.local/bin/hiq-editor" --json list
-          "$HOME/.local/bin/hiq-editor" --json describe draft-create
+          curl -fsSL https://download.hiq.earth/cli/tinker/install.sh | sh
+          "$HOME/.local/bin/tinker" version
+          "$HOME/.local/bin/tinker" doctor --offline --json
+          "$HOME/.local/bin/tinker" --json list
+          "$HOME/.local/bin/tinker" --json describe draft-create
 
