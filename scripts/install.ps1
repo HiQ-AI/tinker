@@ -3,7 +3,7 @@ param(
     [ValidateSet('auto', 'codex', 'claude-code', 'workbuddy', 'both', 'all', 'none')][string] $Agent = 'auto',
     [string] $Directory = (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.local/bin'),
     [string] $InstallRoot = (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.local/share/hiq-editor/runtime'),
-    [string] $Source = 'https://download.hiq.earth/cli/hiq-editor',
+    [string] $Source = 'https://download.hiq.earth/cli/tinker',
     [switch] $Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -52,11 +52,11 @@ try {
         & tar.exe -xzf $manifest.archive.file
         if ($LASTEXITCODE -ne 0) { throw 'Could not unpack complete archive.' }
     } finally { Pop-Location }
-    $launcher = Join-Path $temporary "$rootName/bin/hiq-editor.cmd"
+    $launcher = Join-Path $temporary "$rootName/bin/tinker.cmd"
     $arguments = @('install', '--directory', $Directory, '--install-root', $InstallRoot, '--agent', $Agent, '--release-receipt', $manifestPath, '--json')
     if ($Yes) { $arguments += '--yes' }
     & $launcher @arguments
     if ($LASTEXITCODE -ne 0) { throw 'CLI install failed; inspect its structured error above.' }
     Write-Host "Complete package installed. Add $Directory to PATH if needed; open a new host session."
-    Write-Host 'Next: hiq-editor doctor --offline; hiq-editor login; hiq-editor doctor. Backend access is a separate check.'
+    Write-Host 'Next: tinker doctor --offline; tinker login; tinker doctor. Backend access is a separate check.'
 } finally { Remove-Item -LiteralPath $temporary -Recurse -Force }

@@ -1,7 +1,7 @@
 /**
- * Programmatic API — embed hiq-editor in a host process instead of spawning the CLI.
+ * Programmatic API — embed tinker in a host process instead of spawning the CLI.
  *
- *   import { createEditorClient } from "@hiq-ai/hiq-editor/api";
+ *   import { createEditorClient } from "@hiq-ai/tinker/api";
  *   const editor = createEditorClient({ token: delegatedSsoToken, signal: caseSignal });
  *   const checked = await editor.draftCreate({ document, validate_only: true });
  *
@@ -99,9 +99,9 @@ export interface ProcessPatch {
 export interface EditorClient {
   /** SSO identity behind the credential (resolved once per client). */
   identity(): Promise<EditorIdentity>;
-  /** Static command contracts (same as `hiq-editor list --json`). */
+  /** Static command contracts (same as `tinker list --json`). */
   catalog(): CommandContract[];
-  /** Generic entry: same names / schemas as `hiq-editor call <command>`. */
+  /** Generic entry: same names / schemas as `tinker call <command>`. */
   execute(name: string, input: unknown, options?: RequestOptions): Promise<CommandResult>;
 
   datasourcesList(input?: ListInput, options?: RequestOptions): Promise<CommandResult>;

@@ -27,7 +27,7 @@ export const assetDirectory = join(packageDirectory, "assets");
 export const supportedPlatforms = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"] as const;
 export const installationAgent = z.enum(["auto", "codex", "claude-code", "workbuddy", "both", "all", "none"]);
 export type InstallationAgent = z.infer<typeof installationAgent>;
-export const downloadBase = "https://download.hiq.earth/cli/hiq-editor";
+export const downloadBase = "https://download.hiq.earth/cli/tinker";
 export const releaseVersion = z.string().regex(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)?$/);
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const payloadFile = z.object({ file: z.string().min(1), sha256: digest, bytes: z.number().int().nonnegative() }).strict();
@@ -48,9 +48,10 @@ export interface BundleInfo { directory: string; version: string; platform: type
 export interface InstallationOptions { root?: string; directory?: string; home?: string; bundle?: string; releaseReceipt?: string; agent?: InstallationAgent; yes?: boolean }
 export interface ReleaseOptions { root?: string; source?: string; fetchImpl?: typeof fetch; version?: string; yes?: boolean; signal?: AbortSignal }
 const execute = promisify(execFile);
-const skillRelative = "app/assets/hiq-editor";
+const skillRelative = "app/assets/tinker";
 const windowsRuntimeLink = ".hiq-editor-runtime";
-export const commandFile = process.platform === "win32" ? "hiq-editor.cmd" : "hiq-editor";
+export const commandFile = process.platform === "win32" ? "tinker.cmd" : "tinker";
+const legacyCommandFile = process.platform === "win32" ? "hiq-editor.cmd" : "hiq-editor";
 export const mcpCommandFile = process.platform === "win32" ? "hiq-editor-mcp.cmd" : "hiq-editor-mcp";
 
 export class InstallationError extends EditorClientError {
@@ -156,19 +157,20 @@ async function replaceLink(path: string, target: string, kind: "dir" | "file" = 
   } finally { await rm(temporary, { force: true, recursive: true }); }
 }
 function samePath(a: string, b: string) { return process.platform === "win32" ? toNamespacedPath(a).toLowerCase() === toNamespacedPath(b).toLowerCase() : a === b; }
-function windowsShim(mcp = false) {
+function windowsShim(name: string) {
+  const mcp = name === mcpCommandFile;
   return mcp ? `@echo off\r\nsetlocal DisableDelayedExpansion\r\n"%~dp0${windowsRuntimeLink}\\hiq-editor-mcp.exe" %*\r\n`
-    : `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0${windowsRuntimeLink}\\runtime-lifecycle.ps1" %*\r\n`;
+    : `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0${windowsRuntimeLink}\\${name === commandFile ? "tinker" : "runtime-lifecycle"}.ps1" %*\r\n`;
 }
 async function matches(path: string, target: string): Promise<boolean> {
   const info = await entry(path);
   if (!info) return false;
-  if (process.platform === "win32" && [commandFile, mcpCommandFile].includes(basename(path))) return info.isFile() && await readFile(path, "utf8") === windowsShim(basename(path) === mcpCommandFile)
+  if (process.platform === "win32" && [commandFile, legacyCommandFile, mcpCommandFile].includes(basename(path))) return info.isFile() && await readFile(path, "utf8") === windowsShim(basename(path))
     && await matches(join(dirname(path), windowsRuntimeLink), dirname(target));
   return info.isSymbolicLink() && samePath(resolve(dirname(path), await readlink(path)), target);
 }
 async function selectedSkills(agent: InstallationAgent, home: string) {
-  const paths = { codex: join(home, ".agents/skills/hiq-editor"), "claude-code": join(home, ".claude/skills/hiq-editor"), workbuddy: join(home, ".workbuddy/skills/hiq-editor") };
+  const paths = { codex: join(home, ".agents/skills/tinker"), "claude-code": join(home, ".claude/skills/tinker"), workbuddy: join(home, ".workbuddy/skills/tinker") };
   if (agent === "none") return [];
   if (agent === "all") return Object.values(paths);
   if (agent === "both") return [paths.codex, paths["claude-code"]];
@@ -234,7 +236,7 @@ interface Registration { path: string; target: string; kind: "command" | "direct
 function registrations(root: string, directory: string, skills: string[]): Registration[] {
   return [
     ...(process.platform === "win32" ? [{ path: join(directory, windowsRuntimeLink), target: join(root, "current/bin"), kind: "directory" as const }] : []),
-    ...[commandFile, mcpCommandFile].map(name => ({ path: join(directory, name), target: join(root, "current/bin", name), kind: "command" as const })),
+    ...[commandFile, legacyCommandFile, mcpCommandFile].map(name => ({ path: join(directory, name), target: join(root, "current/bin", name), kind: "command" as const })),
     ...skills.map(path => ({ path, target: join(root, "current", skillRelative), kind: "directory" as const })),
   ];
 }
@@ -257,7 +259,7 @@ async function recognizedLegacy(path: string) {
 async function verifyRegistrations(items: Registration[], yes = false) {
   for (const item of items) {
     if (!await entry(item.path) || await matches(item.path, item.target)) continue;
-    if (item.kind === "command" && basename(item.path) === commandFile && await recognizedLegacy(item.path)) {
+    if (item.kind === "command" && basename(item.path) === legacyCommandFile && await recognizedLegacy(item.path)) {
       if (!yes) throw new InstallationError("LEGACY_REPLACEMENT_REQUIRES_YES", "A 0.11.0 single-binary Editor CLI exists. --yes explicitly replaces only that program, preserving all credentials and user configuration");
       item.legacy = true; continue;
     }
@@ -266,7 +268,7 @@ async function verifyRegistrations(items: Registration[], yes = false) {
 }
 async function writeRegistration(item: Registration) {
   if (process.platform !== "win32" || item.kind !== "command") return replaceLink(item.path, item.target, item.kind === "command" ? "file" : "dir");
-  await writeFile(item.path, windowsShim(basename(item.path) === mcpCommandFile), { flag: "wx" });
+  await writeFile(item.path, windowsShim(basename(item.path)), { flag: "wx" });
 }
 function verifyReleaseBundle(bundle: BundleInfo, manifest: z.infer<typeof releaseSchema>) {
   // Archive metadata belongs to transport; everything else must be the same
@@ -316,7 +318,7 @@ export async function installBundle(options: InstallationOptions = {}) {
     const removed = await removeBundles(obsolete);
     return { installed: true, replayed: before?.directory === next.directory, root, version: next.version, dependencyNotices: next.receipt.dependencyNotices,
       commandPath: join(commands, commandFile), mcpCommandPath: join(commands, mcpCommandFile),
-      skills: items.filter(item => item.path.endsWith(`${sep}hiq-editor`) && item.kind === "directory").map(item => item.path), removed,
+      skills: items.filter(item => item.path.endsWith(`${sep}tinker`) && item.kind === "directory").map(item => item.path), removed,
       ...(backups.length ? { legacyProgramBackup: backupRoot } : {}),
       pathConfigured: (process.env.PATH ?? "").split(delimiter).some(value => samePath(resolve(value), commands)),
       next: "Open a new host session and run doctor --offline, then login/doctor for actual Editor access. Installation does not prove backend integration." };
@@ -326,8 +328,8 @@ export async function installBundle(options: InstallationOptions = {}) {
 export async function installSkill(options: { directory: string; bundle?: string }) {
   const source = options.bundle !== undefined || standalone
     ? join((await inspectBundle(options.bundle ?? bundleDirectory)).directory, skillRelative)
-    : join(packageDirectory, "assets/hiq-editor");
-  const parent = directory(options.directory, ""), target = join(parent, "hiq-editor");
+    : join(packageDirectory, "assets/tinker");
+  const parent = directory(options.directory, ""), target = join(parent, "tinker");
   async function skillFiles(path: string): Promise<{ file: string; bytes: Buffer }[]> {
     const files: { file: string; bytes: Buffer }[] = [];
     async function visit(folder: string, prefix = "") {
@@ -350,7 +352,7 @@ export async function installSkill(options: { directory: string; bundle?: string
     return { installed: true, replayed: true, path: join(target, "SKILL.md") };
   }
   await mkdir(parent, { recursive: true });
-  const temporary = join(parent, `.hiq-editor-${randomUUID()}`);
+  const temporary = join(parent, `.tinker-${randomUUID()}`);
   try { await cp(source, temporary, { recursive: true, force: false, errorOnExist: true }); await rename(temporary, target); }
   finally { await rm(temporary, { recursive: true, force: true }); }
   return { installed: true, replayed: false, path: join(target, "SKILL.md") };

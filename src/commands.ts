@@ -1,6 +1,6 @@
 /**
  * CLI / MCP-facing default wiring: the operations bound to the transport built
- * from the process environment (config.ts). Hosts that embed hiq-editor as a
+ * from the process environment (config.ts). Hosts that embed tinker as a
  * library must not import this module — use `./api` (`createEditorClient`),
  * which reads no environment and keeps one identity per client instance.
  */
@@ -14,7 +14,7 @@ export { commandCatalog, errorSchema, COMMAND_NAMES, type CommandContract, type 
 
 let cached: { key: string; transport: EditorTransport; operations: EditorOperations } | undefined;
 
-const missingCredential = () => Promise.reject(new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `hiq-editor login`."));
+const missingCredential = () => Promise.reject(new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `tinker login`."));
 
 const withoutCredential = createEditorOperations({
   apiUrl: "",
