@@ -67,8 +67,7 @@ Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
 - `tinker logout`: revoke the current device authorization.
 
 Device login uses an Editor-only access token and rotates the refresh token.
-Use the native binary for system credential storage. Linux agents use a private
-0600 file. Sign in again after upgrading from an SSO session. Existing personal
+Device credentials are stored in `~/.config/tinker/credentials.json` (0600). Sign in again after upgrading from an SSO session. Existing personal
 API keys remain usable.
 
 Only an entirely unset environment credential falls back to stored login.
