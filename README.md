@@ -23,7 +23,7 @@ agent / script / ctx.editor
       - performs readback
       - emits one JSON result
           |
-          | SSO credential + userId
+          | Editor credential + userId
           v
 x.hiqlcd.com/api/dataset/*  (APISIX)
           |
@@ -55,38 +55,30 @@ curl -fsSL https://download.hiq.earth/cli/tinker/install.sh | sh
 irm https://download.hiq.earth/cli/tinker/install.ps1 | iex
 ```
 
-## Authentication
+## Sign in and select an organization
 
-Credentials are issued and validated by the existing HiQ SSO. Set exactly one:
+Use `tinker login` on your own device. Open the link from your terminal, match the device name and code, and choose the organization that owns the data. For an assistant, run `tinker login --agent` instead. The account owner confirms the device, selects the organization and names the assistant to grant offline access.
 
-- `HIQ_EDITOR_TOKEN`: personal SSO token or a Cortex task delegation JWT.
-- `HIQ_EDITOR_API_KEY`: personal API key issued by HiQ SSO; it acts as that account.
-- `tinker login`: interactive device login for a standalone installation.
-- `tinker login --agent`: request offline access under an assistant label.
-- `tinker whoami --json`: check the current user, tenant and assistant.
-- `tinker logout`: revoke the current device authorization.
+```bash
+tinker whoami --json
+tinker datasources-list --json
+```
 
-Device login uses an Editor-only access token and rotates the refresh token.
-Device credentials are stored in `~/.config/tinker/credentials.json` (0600). Sign in again after upgrading from an SSO session. Existing personal
-API keys remain usable.
+Check the user, tenant and assistant before editing. Draft operations require an organization. To switch accounts or organizations, run `tinker logout` and sign in again. Logout revokes the device grant before deleting the local file.
 
-Only an entirely unset environment credential falls back to stored login.
-Explicitly blank or conflicting credentials and a damaged credential file fail
-with a configuration error. Metadata and installation commands do not read that
-file. Installation, upgrades and uninstallation preserve login and user files.
-For a standalone installation, confirm your authorization scope before running
-`tinker login`. Host-injected environment credentials take priority over that
-login. Never share passwords, tokens, or device authorization links.
+Tinker stores the Editor access token and rotating refresh token in `~/.config/tinker/credentials.json` (0600). After upgrading from an old SSO login, sign in again. Existing personal API keys still work. The `hiq-editor` launcher forwards to `tinker`; the old `~/.config/hiq-editor/credentials.json` path is checked for a saved personal key when the Tinker file is absent.
 
-`tinker doctor --json` reports failures at `config`, `sso_identity`, or
-`editor_datasources`, with a suggested next step. Successful checks report the
-number of accessible datasources.
+### Host credentials and endpoints
 
-Optional endpoint configuration:
+`HIQ_EDITOR_API_KEY` supplies a personal API key. `HIQ_EDITOR_TOKEN` supplies a host-issued SSO session or Cortex task delegation. Set just one, or unset both to use device login. Blank or conflicting settings cause a configuration error.
 
-- `HIQ_EDITOR_API_URL` defaults to `https://x.hiqlcd.com/api/dataset`.
-- `HIQ_EDITOR_SSO_USER_INFO_URL` defaults to
-  `https://x.hiqlcd.com/api/sso/user/info/current`.
+| Variable | Default |
+|---|---|
+| `HIQ_EDITOR_API_URL` | `https://x.hiqlcd.com/api/dataset` |
+| `HIQ_EDITOR_OAUTH_URL` | `/oidc` on the Editor API origin, normally `https://x.hiqlcd.com/oidc` |
+| `HIQ_EDITOR_SSO_USER_INFO_URL` | `https://x.hiqlcd.com/api/sso/user/info/current` |
+
+For UAT, set all three endpoints before signing in. Device login is bound to the issuer and Editor resource. `tinker doctor --json` distinguishes configuration, identity lookup and datasource failures.
 
 ## Commands
 
@@ -201,11 +193,7 @@ Fix `data.issues` before creating a draft. Compare the returned exchanges and so
 
 Use this only when the requester supplied only a workbook and explicitly wants the Editor's native import.
 
-Use your existing account credential with `tinker login`, `HIQ_EDITOR_TOKEN`, or
-`HIQ_EDITOR_API_KEY`. Select a datasource already authorized for your account:
-Browser login does not automatically supply credentials to the CLI. For UAT, set
-both endpoint variables to the authorized UAT API and SSO endpoints before using
-the test account's CLI credential; environment credentials override stored login.
+Check the signed-in organization and choose a datasource you can edit:
 
 ```bash
 tinker datasources-list --json
