@@ -110,7 +110,7 @@ try {
     const win = platform === 'win32-x64', ext = win ? '.exe' : '', bundle = path.join(scratch, `payload-${platform}`);
     await mkdir(path.join(bundle, 'bin'), { recursive: true });
     for (const application of applications) {
-      const name = application.name === 'cli' ? 'tinker' : 'hiq-editor-mcp', binary = path.join(bundle, `bin/${name}${ext}`);
+      const name = application.name === 'cli' ? 'tinker' : 'tinker-mcp', binary = path.join(bundle, `bin/${name}${ext}`);
       // Bun's native option uses the already verified compiler runtime on the
       // same platform. Other targets use Bun's official cross-compile download.
       const runtimePath = platform === `${process.platform}-${process.arch}` ? [`--compile-executable-path=${bunBinary}`] : [];
@@ -122,16 +122,20 @@ try {
       }
     }
     if (!win) {
-      await writeFile(path.join(bundle, 'bin/hiq-editor'), `#!/bin/sh
-printf '%s\\n' 'hiq-editor 已改名 tinker' >&2
+      for (const [alias, command] of [['hiq-editor', 'tinker'], ['hiq-editor-mcp', 'tinker-mcp']]) {
+        await writeFile(path.join(bundle, `bin/${alias}`), `#!/bin/sh
+printf '%s\\n' '${alias} 已改名 ${command}' >&2
 launcher=$0
 if [ -L "$launcher" ]; then launcher=$(readlink "$launcher"); fi
-exec "$(dirname "$launcher")/tinker" "$@"
+exec "$(dirname "$launcher")/${command}" "$@"
 `, { mode: 0o755 });
+      }
     } else {
       await copyFile(path.join(bundle, 'bin/tinker.exe'), path.join(bundle, 'bin/hiq-editor.exe'));
       await writeFile(path.join(bundle, 'bin/hiq-editor.cmd'), '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0runtime-lifecycle.ps1" %*\r\n');
       await writeFile(path.join(bundle, 'bin/tinker.cmd'), '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n(goto) 2>nul & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0tinker.ps1" %*\r\n');
+      await copyFile(path.join(bundle, 'bin/tinker-mcp.exe'), path.join(bundle, 'bin/hiq-editor-mcp.exe'));
+      await writeFile(path.join(bundle, 'bin/tinker-mcp.cmd'), '@echo off\r\nsetlocal DisableDelayedExpansion\r\n"%~dp0tinker-mcp.exe" %*\r\n');
       await writeFile(path.join(bundle, 'bin/hiq-editor-mcp.cmd'), '@echo off\r\nsetlocal DisableDelayedExpansion\r\n"%~dp0hiq-editor-mcp.exe" %*\r\n');
       for (const name of ['tinker', 'runtime-lifecycle']) await copyFile(path.join(root, 'scripts/runtime-lifecycle.ps1'), path.join(bundle, `bin/${name}.ps1`));
     }

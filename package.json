@@ -1,6 +1,6 @@
 {
   "name": "@hiq-ai/tinker",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "HiQ LCA dataset editing expert for agents — structured JSON process documents, host Agent Skill, native CLI, shared API and stdio MCP adapter.",
   "license": "Apache-2.0",
   "type": "module",
@@ -8,6 +8,7 @@
     "node": ">=20"
   },
   "bin": {
+    "tinker-mcp": "./dist/server.js",
     "hiq-editor-mcp": "./dist/server.js",
     "tinker": "./dist/cli.js"
   },
