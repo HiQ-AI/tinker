@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
+import * as oidc from "openid-client";
 import { EditorClientError } from "./types.js";
 
 export function credentialsPath(): string {
@@ -11,7 +11,7 @@ export function credentialsPath(): string {
 const legacyPath = () => join(homedir(), ".config", "hiq-editor", "credentials.json");
 
 const resource = (process.env.HIQ_EDITOR_API_URL?.trim() || "https://x.hiqlcd.com/api/dataset").replace(/\/+$/, "");
-const issuer = (process.env.HIQ_EDITOR_OAUTH_URL?.trim() || `${new URL(resource).origin}/api/oauth2`).replace(/\/+$/, "");
+const issuer = (process.env.HIQ_EDITOR_OAUTH_URL?.trim() || `${new URL(resource).origin}/oidc`).replace(/\/+$/, "");
 const client_id = "tinker";
 const entry = { service: client_id, name: `${issuer}:${resource}` };
 type Vault = {
@@ -44,15 +44,8 @@ async function locked<T>(action: () => Promise<T>) {
   try { return await action(); } finally { unlinkSync(lock); }
 }
 
-async function post(endpoint: string, fields: Record<string, string>) {
-  const response = await fetch(`${issuer}/${endpoint}`, { method: "POST", redirect: "error",
-    body: new URLSearchParams({ client_id, ...fields }), signal: AbortSignal.timeout(30000) });
-  const body = await response.json();
-  if (body.error === "authorization_pending" || body.error === "slow_down") return body;
-  if (!response.ok || body.error || (body.code && body.code !== 200)) {
-    throw new EditorClientError("config", `${endpoint}: ${body.error || body.msg || response.status}`);
-  }
-  return body;
+function discover() {
+  return oidc.discovery(new URL(issuer), client_id, undefined, oidc.None());
 }
 
 function session(): Session | undefined {
@@ -68,7 +61,7 @@ async function refreshOf(data: Session) {
   return value;
 }
 
-async function save(body: { access_token: string; refresh_token: string; expires_in: number }, file: boolean) {
+async function save(body: oidc.TokenEndpointResponse, file: boolean) {
   if (!body.access_token || !body.refresh_token || !body.expires_in) throw new EditorClientError("config", "Incomplete token response");
   const data: Session = { issuer, resource, access: body.access_token, expires: Date.now() + body.expires_in * 1000 };
   if (file) data.refresh = body.refresh_token;
@@ -91,7 +84,7 @@ export async function readStoredCredential(): Promise<{ kind: "access-token" | "
     if (!fresh) throw new EditorClientError("config", "Login was removed");
     if (fresh.expires > Date.now() + 60000) return { kind: "access-token" as const, value: fresh.access };
     const refresh_token = await refreshOf(fresh);
-    const body = await post("token", { grant_type: "refresh_token", resource, refresh_token });
+    const body = await oidc.refreshTokenGrant(await discover(), refresh_token, { resource });
     await save(body, Boolean(fresh.refresh));
     return { kind: "access-token" as const, value: body.access_token };
   });
@@ -100,30 +93,22 @@ export async function readStoredCredential(): Promise<{ kind: "access-token" | "
 export async function runLogin(json: boolean, offline: boolean) {
   const file = offline && process.platform === "linux";
   if (!file && !vault) throw new EditorClientError("config", "Use the native CLI with a system credential store.");
-  const device = await post("device_authorization", { resource, scope: "editor" + (offline ? " offline_access" : ""), device_name: hostname() });
-  const url = device.verification_uri_complete;
+  const config = await discover();
+  const device = await oidc.initiateDeviceAuthorization(config, { resource, scope: "editor" + (offline ? " offline_access" : ""), device_name: hostname() });
+  const url = device.verification_uri_complete ?? device.verification_uri;
   const qr = (await import("qrcode-terminal")).default;
   qr.generate(url, { small: true }, value => process.stderr.write(`${value}\n`));
   process.stderr.write(`${device.user_code}  ${url}\n`);
-  const end = Date.now() + device.expires_in * 1000;
-  let interval = device.interval;
-  while (Date.now() < end) {
-    await wait(interval * 1000);
-    const body = await post("token", { resource, grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: device.device_code });
-    if (body.error === "slow_down") interval += 5;
-    if (body.error) continue;
-    await locked(() => save(body, file));
-    console.log(json ? JSON.stringify({ ok: true, scope: body.scope }) : "Signed in");
-    return;
-  }
-  throw new EditorClientError("config", "Device code expired");
+  const body = await oidc.pollDeviceAuthorizationGrant(config, device, { resource });
+  await locked(() => save(body, file));
+  console.log(json ? JSON.stringify({ ok: true, scope: body.scope }) : "Signed in");
 }
 
 export async function runLogout(json: boolean) {
   await locked(async () => {
     const data = session();
     if (!data) throw new EditorClientError("config", "No device login");
-    await post("revoke", { token: await refreshOf(data), token_type_hint: "refresh_token" });
+    await oidc.tokenRevocation(await discover(), await refreshOf(data), { token_type_hint: "refresh_token" });
     if (!data.refresh) await vault!.delete(entry);
     unlinkSync(path);
     if (existsSync(legacyPath())) unlinkSync(legacyPath());
