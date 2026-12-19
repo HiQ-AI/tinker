@@ -2,6 +2,8 @@
 
 Create and edit life-cycle assessment datasets in HiQ Editor. Import a workbook or JSON process, validate a draft, change exchanges and upstream links, and submit a process for review. Use the CLI for interactive work, stdio MCP for an agent, or the TypeScript API for an application.
 
+Only the Tinker client is open source. The HiQ Editor backend and data services are not included or open source. You need a HiQ Editor account to use those services.
+
 ## Install
 
 ```sh
