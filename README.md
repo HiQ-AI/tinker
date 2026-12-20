@@ -6,6 +6,13 @@ Create, validate and submit life cycle assessment (LCA) datasets in HiQ Editor f
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![CI](https://github.com/HiQ-AI/tinker/actions/workflows/ci.yml/badge.svg)](https://github.com/HiQ-AI/tinker/actions/workflows/ci.yml)
 
+## When to Use
+
+- **Batch authoring in HiQ Editor from terminal or CI.** Import Excel/JSON LCA inventories into drafts, edit exchanges and upstream links, validate, and submit for review without manual clicking.
+- **Delegating dataset edits to AI agents.** Grant scoped delegated access with `tinker login --agent` and drive edits through the CLI or `tinker-mcp` under your organization's permissions.
+
+**Tinker vs Environmental Data:** use [Environmental Data](https://github.com/HiQ-AI/environmental-data) for read-only background database and EPD search; use Tinker when creating, editing, validating, and submitting your own drafts in HiQ Editor.
+
 ## Highlights
 
 - Import a workbook or JSON process into a draft.
