@@ -326,11 +326,12 @@ export async function installBundle(options: InstallationOptions = {}) {
   });
 }
 /** An explicit copy is useful for other native Skill hosts. Never merge edits. */
-export async function installSkill(options: { directory: string; bundle?: string }) {
+export async function installSkill(options: { directory?: string; bundle?: string }) {
   const source = options.bundle !== undefined || standalone
     ? join((await inspectBundle(options.bundle ?? bundleDirectory)).directory, skillRelative)
     : join(packageDirectory, "assets/tinker");
-  const parent = directory(options.directory, ""), target = join(parent, "tinker");
+  const parent = options.directory === undefined ? dirname((await selectedSkills("auto", homedir()))[0]!) : directory(options.directory, "");
+  const target = join(parent, "tinker");
   async function skillFiles(path: string): Promise<{ file: string; bytes: Buffer }[]> {
     const files: { file: string; bytes: Buffer }[] = [];
     async function visit(folder: string, prefix = "") {

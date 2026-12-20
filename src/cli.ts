@@ -259,9 +259,11 @@ async function main(): Promise<void> {
         emitLifecycle(await installBundle({ root: argv.installRoot, directory: argv.directory, releaseReceipt: argv.releaseReceipt, agent: installationAgent.parse(argv.agent), yes: argv.yes }));
       } catch (error) { emitError(error); }
     })
-    .command("install-skill", "Copy the expert Skill to another host's Skill directory.", (value) => value
-      .option("directory", { type: "string", demandOption: true, describe: "Host Skills directory; customized Skill content is preserved." }), async (argv) => {
-      try { const { installSkill } = await import("./installation.js"); emitLifecycle(await installSkill({ directory: String(argv.directory) })); }
+    .command("install-skill [dir]", "Copy the expert Skill to another host's Skill directory.", (value) => value
+      .positional("dir", { type: "string" })
+      .conflicts("dir", "directory")
+      .option("directory", { type: "string", describe: "Host Skills directory; customized Skill content is preserved." }), async (argv) => {
+      try { const { installSkill } = await import("./installation.js"); emitLifecycle(await installSkill({ directory: argv.dir ?? argv.directory })); }
       catch (error) { emitError(error); }
     })
     .command("installation", "Inspect owned runtime and registrations without Editor API calls.", (value) => value
