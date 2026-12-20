@@ -96,3 +96,16 @@ test("offline doctor refuses a source checkout as a complete bundle and never re
     assert.equal(requests, 0);
   });
 });
+
+test("skill install selects the host or accepts a destination", async t => {
+  const dest = await mkdtemp(join(tmpdir(), "tinker-skills-"));
+  t.after(() => rm(dest, { recursive: true, force: true }));
+  const install = async (...args: string[]) => {
+    const result = await run(["skill", "install", ...args, "--json"], "http://127.0.0.1:12345");
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.ok((await install()).path.endsWith(join(".agents", "skills", "tinker", "SKILL.md")));
+  assert.equal((await install(dest)).path, join(dest, "tinker", "SKILL.md"));
+  assert.equal((await install("--directory", dest)).replayed, true);
+});
