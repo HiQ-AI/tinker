@@ -3,6 +3,7 @@ import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import * as oidc from "openid-client";
 import { EditorClientError } from "./types.js";
+import { configuredEndpoints } from "./config.js";
 
 export function credentialsPath(): string {
   return join(homedir(), ".config", "tinker", "credentials.json");
@@ -76,6 +77,7 @@ export async function readStoredCredential(): Promise<{ kind: "access-token" | "
 }
 
 export async function runLogin(json: boolean, offline: boolean) {
+  configuredEndpoints();
   const config = await discover();
   const device = await oidc.initiateDeviceAuthorization(config, { resource, scope: "editor" + (offline ? " offline_access" : ""), device_name: hostname() });
   const url = device.verification_uri_complete ?? device.verification_uri;
@@ -88,6 +90,7 @@ export async function runLogin(json: boolean, offline: boolean) {
 }
 
 export async function runLogout(json: boolean) {
+  configuredEndpoints();
   await locked(async () => {
     const data = session();
     if (!data) throw new EditorClientError("config", "No device login");
