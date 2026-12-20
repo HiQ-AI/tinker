@@ -34,19 +34,16 @@ SHA-256 must match its mandatory release receipt. No missing-checksum bypass.
 
 ## Exact-version downloads
 
-For the `1.2.1` release, use the matching archive and platform receipt below, or pass
-`--version 1.2.1` to the shell installer (`-Version 1.2.1` in PowerShell).
-The [checksums](https://download.hiq.earth/cli/tinker/releases/v1.2.1/checksums.txt)
-cover the release assets. Preserve the receipt alongside the archive and verify
-its SHA-256 and byte length before extracting.
+Open the [latest release](https://github.com/HiQ-AI/tinker/releases/latest) for
+current downloads. To pin a version, choose it from [all releases](https://github.com/HiQ-AI/tinker/releases)
+and pass its number without the `v` prefix to `--version` (shell) or `-Version` (PowerShell).
 
-| Platform | Complete archive | Release receipt |
-| --- | --- | --- |
-| macOS Apple Silicon | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-arm64.manifest.json) |
-| macOS Intel | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-darwin-x64.manifest.json) |
-| Linux x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-x64.manifest.json) |
-| Linux ARM64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-arm64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-linux-arm64.manifest.json) |
-| Windows x64 | [Download](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-win32-x64.tar.gz) | [Manifest](https://download.hiq.earth/cli/tinker/releases/v1.2.1/hiq-editor-win32-x64.manifest.json) |
+For manual installation, download `checksums.txt`, `hiq-editor-<platform>.tar.gz`
+and `hiq-editor-<platform>.manifest.json` from the same release's **Assets**.
+Choose `darwin-arm64` (Apple Silicon), `darwin-x64` (Intel Mac), `linux-x64`,
+`linux-arm64` or `win32-x64` (Windows). Verify both files against `checksums.txt`
+and match the archive's byte length and SHA-256 to the manifest before extracting.
+Keep the manifest alongside the archive.
 
 For an extracted local candidate, run its own executable:
 
