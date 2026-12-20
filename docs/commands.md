@@ -64,6 +64,16 @@ tinker process-submit-review --process-id <id> --json
 | `market-expand` | Preview a plan for selected locations and source system model; `--confirm` saves and calculates successful targets. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
 
+To check a draft's location, replace `123` with the `location_id` from `draft-show`, keeping the quotes:
+
+```sh
+tinker dictionary-search --menu location --all --where '{"id":"123"}' --json
+```
+
+`lon` (longitude) and `lat` (latitude) are shared directory values, not coordinates stored on a draft
+or workspace process. Zero is a value; `null` means no value was returned. A region is not a site
+even when coordinates are present. This lookup changes nothing.
+
 Conventions shared by every command:
 
 - **Inputs.** Scalars are flags. Objects are JSON in the flag, `@/absolute/path.json`, or `--stdin` for the
