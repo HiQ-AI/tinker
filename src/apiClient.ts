@@ -90,8 +90,30 @@ export function unwrapSsoToken(token: string): string {
   }
 }
 
-function stripTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, "");
+function endpointHost(value: string): string {
+  const url = URL.canParse(value) && new URL(value);
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new EditorClientError("config", "Invalid Editor or identity endpoint.");
+  }
+  return url.hostname.replace(/\.$/, "");
+}
+
+function slot(host: string): string | undefined {
+  return host.match(/(?:^|[.-])uat[.-]?(\d+)(?:[.-]|$)/)?.[1]
+    ?? host.match(/^(?:editor|api|sso|oauth|oidc|auth|x|www)-?(\d+)(?:[.-]|$)/)?.[1];
+}
+
+export function resolveEndpoints(api?: string, sso?: string, oauth?: string) {
+  const apiUrl = (api?.trim() || DEFAULT_API_URL).replace(/\/+$/, "");
+  const ssoUserInfoUrl = sso?.trim() || DEFAULT_SSO_USER_INFO_URL;
+  const hosts = [apiUrl, ssoUserInfoUrl];
+  if (oauth?.trim()) hosts.push(oauth.trim());
+  const names = hosts.map(endpointHost);
+  const production = new URL(DEFAULT_API_URL).hostname;
+  if (new Set(names.map(name => name === production)).size > 1 || new Set(names.map(slot).filter(Boolean)).size > 1) {
+    throw new EditorClientError("config", "Set the Editor API, SSO and OAuth URLs to the same environment.");
+  }
+  return { apiUrl, ssoUserInfoUrl };
 }
 
 function nonEmpty(value: unknown): string {
@@ -155,8 +177,7 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
   if (!options.credential?.value?.trim()) {
     throw new EditorClientError("config", "No credential. Provide an SSO access token or an API key.");
   }
-  const apiUrl = stripTrailingSlash(options.apiUrl?.trim() || DEFAULT_API_URL);
-  const ssoUserInfoUrl = options.ssoUserInfoUrl?.trim() || DEFAULT_SSO_USER_INFO_URL;
+  const { apiUrl, ssoUserInfoUrl } = resolveEndpoints(options.apiUrl, options.ssoUserInfoUrl);
   const credential = options.credential;
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
   const doFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));

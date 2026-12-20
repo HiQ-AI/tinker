@@ -8,11 +8,10 @@
  *                            credential; exclusive with token.
  */
 
-const DEFAULT_API_URL = "https://x.hiqlcd.com/api/dataset";
-const DEFAULT_SSO_USER_INFO_URL = "https://x.hiqlcd.com/api/sso/user/info/current";
+import { resolveEndpoints } from "./apiClient.js";
 
-function stripTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, "");
+export function configuredEndpoints() {
+  return resolveEndpoints(process.env.HIQ_EDITOR_API_URL, process.env.HIQ_EDITOR_SSO_USER_INFO_URL, process.env.HIQ_EDITOR_OAUTH_URL);
 }
 
 export interface Config {
@@ -24,7 +23,6 @@ export interface Config {
   credential?: { kind: "access-token" | "api-key"; value: string; source: "env" | "login" };
 }
 
-import { readStoredCredential } from "./login.js";
 import { EditorClientError } from "./types.js";
 
 async function credentialFromEnvironment(): Promise<Config["credential"]> {
@@ -38,6 +36,7 @@ async function credentialFromEnvironment(): Promise<Config["credential"]> {
   if (process.env.HIQ_EDITOR_TOKEN !== undefined || process.env.HIQ_EDITOR_API_KEY !== undefined) {
     throw new EditorClientError("config", "The explicitly supplied Editor credential is blank; stored login was not used.");
   }
+  const { readStoredCredential } = await import("./login.js");
   const stored = await readStoredCredential();
   return stored && { ...stored, source: "login" };
 }
@@ -45,8 +44,7 @@ async function credentialFromEnvironment(): Promise<Config["credential"]> {
 /** Metadata/help/installation do not open a user's credential file. */
 export async function loadConfig(): Promise<Config> {
   return {
-    apiUrl: stripTrailingSlash(process.env.HIQ_EDITOR_API_URL?.trim() || DEFAULT_API_URL),
-    ssoUserInfoUrl: process.env.HIQ_EDITOR_SSO_USER_INFO_URL?.trim() || DEFAULT_SSO_USER_INFO_URL,
+    ...configuredEndpoints(),
     // Host-injected env wins; otherwise use the user's independent CLI login.
     credential: await credentialFromEnvironment(),
   };
