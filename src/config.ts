@@ -11,7 +11,7 @@
 import { resolveEndpoints } from "./apiClient.js";
 
 export function configuredEndpoints() {
-  return resolveEndpoints(process.env.HIQ_EDITOR_API_URL, process.env.HIQ_EDITOR_SSO_USER_INFO_URL);
+  return resolveEndpoints(process.env.HIQ_EDITOR_API_URL, process.env.HIQ_EDITOR_SSO_USER_INFO_URL, process.env.HIQ_EDITOR_OAUTH_URL);
 }
 
 export interface Config {

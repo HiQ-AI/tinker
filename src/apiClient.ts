@@ -100,19 +100,18 @@ function endpointHost(value: string): string {
 
 function slot(host: string): string | undefined {
   return host.match(/(?:^|[.-])uat[.-]?(\d+)(?:[.-]|$)/)?.[1]
-    ?? host.match(/^(?:editor|api|sso|x|www)-?(\d+)(?:[.-]|$)/)?.[1];
+    ?? host.match(/^(?:editor|api|sso|oauth|oidc|auth|x|www)-?(\d+)(?:[.-]|$)/)?.[1];
 }
 
-export function resolveEndpoints(api?: string, sso?: string) {
+export function resolveEndpoints(api?: string, sso?: string, oauth?: string) {
   const apiUrl = (api?.trim() || DEFAULT_API_URL).replace(/\/+$/, "");
   const ssoUserInfoUrl = sso?.trim() || DEFAULT_SSO_USER_INFO_URL;
-  const a = endpointHost(apiUrl);
-  const b = endpointHost(ssoUserInfoUrl);
+  const hosts = [apiUrl, ssoUserInfoUrl];
+  if (oauth?.trim()) hosts.push(oauth.trim());
+  const names = hosts.map(endpointHost);
   const production = new URL(DEFAULT_API_URL).hostname;
-  const apiSlot = slot(a);
-  const ssoSlot = slot(b);
-  if ((a === production) !== (b === production) || (apiSlot && ssoSlot && apiSlot !== ssoSlot)) {
-    throw new EditorClientError("config", "Set the Editor API and SSO user-info URLs to the same environment.");
+  if (new Set(names.map(name => name === production)).size > 1 || new Set(names.map(slot).filter(Boolean)).size > 1) {
+    throw new EditorClientError("config", "Set the Editor API, SSO and OAuth URLs to the same environment.");
   }
   return { apiUrl, ssoUserInfoUrl };
 }
