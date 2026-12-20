@@ -6,6 +6,13 @@
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![CI](https://github.com/HiQ-AI/tinker/actions/workflows/ci.yml/badge.svg)](https://github.com/HiQ-AI/tinker/actions/workflows/ci.yml)
 
+## 适用场景
+
+- **在终端或 CI 中批量编制 HiQ Editor 数据集。** 将 Excel/JSON 生命周期清单导入草稿，编辑交换流与上游关联，校验后提交审核，减少手工点选。
+- **把数据集编辑交给 AI Agent。** 通过 `tinker login --agent` 授予受控委托权限，在所属组织权限范围内用 CLI 或 `tinker-mcp` 操作草稿。
+
+**Tinker 和 Environmental Data 怎么选：** 只读检索背景数据库和已发布 EPD 用 [Environmental Data](https://github.com/HiQ-AI/environmental-data)；要在 HiQ Editor 里创建、编辑、校验并提交草稿用 Tinker。
+
 ## 主要功能
 
 - 将工作簿或 JSON 格式的过程导入草稿。
