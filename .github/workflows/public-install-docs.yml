@@ -9,7 +9,7 @@ concurrency:
 jobs:
   refresh-install-docs:
     if: github.ref == 'refs/heads/main' && github.repository == 'HiQ-AI/tinker'
-    runs-on: hiq-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

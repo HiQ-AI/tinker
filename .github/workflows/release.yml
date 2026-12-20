@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   binaries:
-    runs-on: hiq-linux-x64
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
@@ -71,7 +71,7 @@ jobs:
   verify-install:
     needs: binaries
     if: needs.binaries.outputs.prerelease == 'false'
-    runs-on: hiq-linux-x64
+    runs-on: ubuntu-latest
     steps:
       - name: install.sh (CDN)
         run: |
