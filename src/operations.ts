@@ -208,7 +208,10 @@ function outputSchemas() {
       })),
     }),
     categories: page(z.object({ id: text, code: text, name: text, parent_id: nullableText })),
-    dictionary: page(z.object({ id: text, code: nullableText, name: text, status: z.union([z.number(), text]).nullable() }), { menu: text }),
+    dictionary: page(z.object({
+      id: text, code: nullableText, name: text, status: z.union([z.number(), text]).nullable(),
+      lon: z.number().nullable().describe("Location longitude"), lat: z.number().nullable().describe("Location latitude"),
+    }), { menu: text }),
     sources: page(z.object({ id: text, title: text, classification: nullableText, first_author: nullableText, publication_type: nullableText })),
     sourceCreate: written({}, { id: text, title: text }),
     sourceShow: z.object({ source: anyObject }),
@@ -679,14 +682,18 @@ function buildOperations(api: BoundApi): CommandDef[] {
       const rows = array(response.data).map((row) => {
         const localized = object(object(row.i18nData ?? row.i18n)?.name);
         return { id: string(row.id), code: string(row.code) || null, name: string(row.name ?? localized?.zh_CN ?? localized?.en_US),
-          status: typeof row.status === "number" || typeof row.status === "string" ? row.status : null };
+          status: typeof row.status === "number" || typeof row.status === "string" ? row.status : null,
+          ...(input.menu === "location" ? { lon: row.lon ?? null, lat: row.lat ?? null } : {}) };
       });
       if (input.menu === "location" || input.menu === "industry") return { items: rows, total: integer(response.total) };
       const keyword = input.keyword?.toLowerCase();
       const matches = keyword ? rows.filter((row) => [row.name, row.code, row.id].some((value) => value?.toLowerCase().includes(keyword))) : rows;
       return { items: matches.slice((page - 1) * size, page * size), total: matches.length };
     };
-    return paged(input, out.dictionary, fetch, (row) => `${row.id}\t${row.code ?? "-"}\t${row.name}`, { menu: input.menu });
+    return paged(input, out.dictionary, fetch, (row) => {
+      const label = `${row.id}\t${row.code ?? "-"}\t${row.name}`;
+      return input.menu === "location" ? `${label}\tlon=${row.lon ?? "-"}\tlat=${row.lat ?? "-"}` : label;
+    }, { menu: input.menu });
   }
 
   async function productCategories(input: { keyword: string } & ListInput): Promise<CommandResult> {
@@ -2085,7 +2092,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "dictionary_search",
-      description: "Look up Editor dictionary IDs, locations and industry categories.",
+      description: "Look up Editor dictionary IDs, locations and industry categories. For location, match a draft's location_id with where.id and all=true. Directory lon/lat do not imply a point site.",
       schema: {
         menu: z.string().regex(/^[a-z][a-z0-9_-]*$/).describe("Dictionary menu code, location, industry-classification or industry"),
         keyword: optionalText,
