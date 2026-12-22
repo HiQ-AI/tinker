@@ -58,11 +58,13 @@ tinker process-submit-review --process-id <id> --json
 | `draft-submit` | `POST /processDraft/validate/{id}` for the Editor's submit problems, then `SUBMIT`, which creates or updates the workspace process. |
 | `draft-delete` | Delete one draft and confirm it is gone. |
 | `process-update` | Patch five descriptive fields of a draft-status process under the server lock and read back. |
-| `process-item-update` | Patch an item's value, description, scores or background under the server lock and read back. |
+| `process-item-update` | Patch an item's value, description, scores, background or calculation exclusion under the server lock and read back. |
 | `process-trial-calculate` | Check even for validation and reuse. Blocking messages stop calculation; warnings appear in `check_warning`. |
 | `market-options` | List enabled plans, or locations with `--plan-id ID`. |
 | `market-expand` | Preview a plan for selected locations and source system model; `--confirm` saves and calculates successful targets. |
 | `process-submit-review` | Submit a calculated process for review and confirm its state. |
+
+Preview excluding a non-product item with `tinker process-item-update --process-id "$PROCESS_ID" --item-id "$ITEM_ID" --patch '{"calcExcluded":true,"calcExcludedReason":"Outside the system boundary"}' --validate-only --json`. Remove `--validate-only` to save. On an excluded item, patch just `calcExcludedReason` to revise the reason. Use `--patch '{"calcExcluded":false}'` to include it again and clear the reason.
 
 To check a draft's location, replace `123` with the `location_id` from `draft-show`, keeping the quotes:
 
