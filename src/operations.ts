@@ -1179,7 +1179,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
   function matchesItem(item: JsonObject, fields: JsonObject): boolean {
     return Object.entries(fields).every(([key, expected]) => {
       const actual = itemValue(item, key);
-      if (key === "dataVersion" && expected === null) return actual == null;
+      if ((key === "dataVersion" || key === "calcExcludedReason") && expected === null) return actual == null;
       if (key === "val") return actual != null && Number(actual) === Number(expected);
       const scores = object(expected);
       if (!scores || !qualityKeys.includes(key)) return actual === expected;
@@ -1191,6 +1191,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
 
   function itemFields(patch: JsonObject): JsonObject {
     const { group_index, item_index, background, ...fields } = patch;
+    if (fields.calcExcluded === false) fields.calcExcludedReason = null;
     const selection = object(background);
     if (!selection) return fields;
     if (fields.flow !== undefined) fields.lciElementId = fields.flow;
@@ -2129,11 +2130,12 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Change one workspace item's val, unitId (requires val), description, flow (requires background), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back. Changing upstream selects its reference flow unless you specify a matching flow, including a workspace by-product. No automatic unit conversion.",
+      description: "Change one workspace item's val, unitId (requires val), description, flow (requires background), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back. Set calcExcluded to true with a nonblank calcExcludedReason for a non-product item, or false to clear the reason. Changing upstream selects its reference flow unless you specify a matching flow, including a workspace by-product. No automatic unit conversion.",
       schema: {
         process_id: processIdSchema,
         item_id: z.string().trim().min(1).max(200),
-        patch: z.object({ ...itemPatch, description: z.string().max(100_000).optional(), flow: processIdSchema.optional(), background: background.optional() }).strict()
+        patch: z.object({ ...itemPatch, description: z.string().max(100_000).optional(), flow: processIdSchema.optional(), background: background.optional(),
+          calcExcluded: z.boolean().optional(), calcExcludedReason: z.string().trim().optional() }).strict()
           .refine(p => !p.flow || p.background, "Pass background with flow")
           .refine(p => !p.unitId || p.val !== undefined, "Pass val with unitId")
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field"),
@@ -2141,7 +2143,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
       },
       output: out.processUpdate,
       readOnly: false,
-      example: { process_id: "1868123456789012345", item_id: "1868123456789012399", patch: { val: 0.42 }, validate_only: true },
+      example: { process_id: "1868123456789012345", item_id: "1868123456789012399", patch: { calcExcluded: true, calcExcludedReason: "Outside the system boundary" }, validate_only: true },
       verify: (input) => `tinker process-show --process-id ${input.process_id} --json`,
       run: (input) => updateProcess(input.process_id, input.patch, input.item_id, input.validate_only),
     }),

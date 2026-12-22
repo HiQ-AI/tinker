@@ -118,6 +118,7 @@ export interface EditorClient {
   processUpdate(input: { process_id: string; patch: ProcessPatch } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processItemUpdate(input: { process_id: string; item_id: string; patch: {
     val?: number; unitId?: string; description?: string; flow?: string;
+    calcExcluded?: boolean; calcExcludedReason?: string;
     background?: { background_id: string; data_version?: string; system_model?: string };
   } } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
   processTrialCalculate(input: { process_id: string } & WriteInput, options?: RequestOptions): Promise<CommandResult>;
