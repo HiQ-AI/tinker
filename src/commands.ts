@@ -14,7 +14,7 @@ export { commandCatalog, errorSchema, COMMAND_NAMES, type CommandContract, type 
 
 let cached: { key: string; transport: EditorTransport; operations: EditorOperations } | undefined;
 
-const missingCredential = () => Promise.reject(new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `tinker login`."));
+const missingCredential = () => Promise.reject(new EditorClientError("config", "No credential. Set TINKER_TOKEN or TINKER_API_KEY (legacy: HIQ_EDITOR_TOKEN / HIQ_EDITOR_API_KEY), or run `tinker login`."));
 
 const withoutCredential = createEditorOperations({
   apiUrl: "",
