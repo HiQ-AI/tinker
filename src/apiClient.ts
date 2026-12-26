@@ -29,6 +29,8 @@ export interface EditorTransportOptions {
   requestTimeoutMs?: number;
   /** Host-level cancellation: aborts every in-flight and future request of this transport. */
   signal?: AbortSignal;
+  /** Optional passive observer invoked once SSO identity resolves (used by CLI telemetry). */
+  onIdentity?: (identity: Pick<EditorIdentity, "userId" | "tenantId">) => void;
   /** Test seam / custom fetch; defaults to globalThis.fetch. */
   fetch?: typeof fetch;
 }
@@ -219,9 +221,11 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
         typeof body.message === "string" ? body.message : typeof body.msg === "string" ? body.msg
           : `HiQ SSO rejected the current credential (${response.status}; code=${String(code ?? "-")}).`,
         code == null ? undefined : String(code),
+        undefined,
+        response.status,
       );
     }
-    return {
+    const resolved: EditorIdentity = {
       userId,
       userName: nonEmpty(user?.userName ?? user?.username ?? user?.name),
       tenantId: nonEmpty(tenant?.id ?? user?.tenantId),
@@ -229,6 +233,8 @@ export function createEditorTransport(options: EditorTransportOptions): EditorTr
       accessToken: token,
       actor: (root?.delegation as { act?: { sub?: string } } | undefined)?.act?.sub,
     };
+    options.onIdentity?.({ userId: resolved.userId, tenantId: resolved.tenantId });
+    return resolved;
   }
 
   function identity(): Promise<EditorIdentity> {
