@@ -8,23 +8,11 @@
 import { createEditorTransport, type EditorTransport } from "./apiClient.js";
 import { loadConfig } from "./config.js";
 import { createEditorOperations, type CommandResult, type EditorOperations } from "./operations.js";
-import type { TelemetryAuthState } from "./telemetry.js";
-import { authStateFromCredential } from "./telemetry.js";
 import { EditorClientError } from "./types.js";
 
 export { commandCatalog, errorSchema, COMMAND_NAMES, type CommandContract, type CommandResult } from "./operations.js";
 
-export interface CommandTelemetrySink {
-  onAuth(authState: TelemetryAuthState, apiUrl?: string): void;
-  onIdentity(identity: { userId: string; tenantId: string }, apiUrl?: string): void;
-}
-
 let cached: { key: string; transport: EditorTransport; operations: EditorOperations } | undefined;
-let telemetrySink: CommandTelemetrySink | undefined;
-
-export function setCommandTelemetrySink(sink: CommandTelemetrySink | undefined): void {
-  telemetrySink = sink;
-}
 
 const missingCredential = () => Promise.reject(new EditorClientError("config", "No credential. Set TINKER_TOKEN or TINKER_API_KEY (legacy: HIQ_EDITOR_TOKEN / HIQ_EDITOR_API_KEY), or run `tinker login`."));
 
@@ -39,7 +27,6 @@ const withoutCredential = createEditorOperations({
 
 async function defaultOperations(): Promise<EditorOperations> {
   const config = await loadConfig();
-  telemetrySink?.onAuth(authStateFromCredential(config.credential), config.apiUrl);
   if (!config.credential) return withoutCredential;
   const key = `${config.credential.source}:${config.credential.kind}:${config.credential.value}:${config.apiUrl}:${config.ssoUserInfoUrl}`;
   if (!cached || cached.key !== key) {
@@ -47,7 +34,6 @@ async function defaultOperations(): Promise<EditorOperations> {
       apiUrl: config.apiUrl,
       ssoUserInfoUrl: config.ssoUserInfoUrl,
       credential: config.credential,
-      onIdentity: (identity) => telemetrySink?.onIdentity(identity, config.apiUrl),
     });
     cached = { key, transport, operations: createEditorOperations(transport) };
   }

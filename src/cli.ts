@@ -2,31 +2,19 @@
 /** Subprocess-friendly agent CLI over Editor's native APISIX API. */
 
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import yargs from "yargs";
 import type { ArgumentsCamelCase } from "yargs";
-import { commandCatalog, errorSchema, executeCommand, setCommandTelemetrySink, type CommandResult } from "./commands.js";
+import { commandCatalog, errorSchema, executeCommand, type CommandResult } from "./commands.js";
 import { loadConfig } from "./config.js";
 import { createEditorTransport, DEFAULT_API_URL } from "./apiClient.js";
 import { createEditorOperations } from "./operations.js";
 import { registerDomainCommands, commandAlias, firstSentence, schemaToOptions, type CatalogCommand } from "./commandOptions.js";
-import {
-  TELEMETRY_SEND_FLAG,
-  authStateFromCredential,
-  createTelemetrySession,
-  runTelemetrySender,
-  type TelemetrySession,
-} from "./telemetry.js";
 import { EditorClientError, exitCodeFor } from "./types.js";
 import { VERSION } from "./version.js";
 
 let jsonMode = process.argv.slice(2).includes("--json");
-let exiting = false;
-let telemetry: TelemetrySession | undefined;
 
-function emitError(error: unknown): void {
-  if (exiting) return;
-  exiting = true;
+function emitError(error: unknown): never {
   const code = exitCodeFor(error);
   const normalized = error instanceof EditorClientError
     ? { kind: error.kind, code: error.code ?? null, message: error.message, ...(error.data ? { data: error.data } : {}) }
@@ -35,8 +23,7 @@ function emitError(error: unknown): void {
     ? `${JSON.stringify({ ok: false, ...normalized })}\n`
     : `[${normalized.kind}${normalized.code ? `:${normalized.code}` : ""}] ${normalized.message}\n${
       error instanceof EditorClientError && Array.isArray(error.data?.next) ? error.data.next.map((line) => `next: ${String(line)}\n`).join("") : ""}`);
-  if (!telemetry?.enabled) process.exit(code);
-  void telemetry.flush(code, error).finally(() => process.exit(code));
+  process.exit(code);
 }
 
 function catalog(): CatalogCommand[] {
@@ -61,16 +48,10 @@ async function invoke(name: string, args: Record<string, unknown>): Promise<void
 }
 
 function authenticatedTransport(config: Awaited<ReturnType<typeof loadConfig>>) {
-  telemetry?.recordAuth(authStateFromCredential(config.credential), config.apiUrl);
   if (!config.credential) {
     throw new EditorClientError("config", "No credential. Set TINKER_TOKEN or TINKER_API_KEY (legacy: HIQ_EDITOR_TOKEN / HIQ_EDITOR_API_KEY), or run `tinker login`.");
   }
-  return createEditorTransport({
-    apiUrl: config.apiUrl,
-    ssoUserInfoUrl: config.ssoUserInfoUrl,
-    credential: config.credential,
-    onIdentity: (identity) => telemetry?.recordIdentity(identity, config.apiUrl),
-  });
+  return createEditorTransport({ apiUrl: config.apiUrl, ssoUserInfoUrl: config.ssoUserInfoUrl, credential: config.credential });
 }
 
 async function shareDraft(draftId: string, ttlHours?: number): Promise<void> {
@@ -209,12 +190,7 @@ async function runDoctor(offline = false): Promise<void> {
       `connectivity: ${report.ok ? `ok (${datasources} datasources, ${report.latency_ms}ms)` : `FAILED — ${error}`}`,
       ...(report.stage ? [`stage:        ${report.stage}`, `next:         ${report.hint}`] : []),
     ].join("\n") + "\n");
-  if (!report.ok) {
-    exiting = true;
-    const exitCode = cause instanceof EditorClientError && cause.httpStatus === 401 ? 2 : exitCodeFor(cause);
-    if (telemetry?.enabled) await telemetry.flush(exitCode, cause);
-    process.exit(exitCode);
-  }
+  if (!report.ok) process.exit(cause instanceof EditorClientError && cause.httpStatus === 401 ? 2 : exitCodeFor(cause));
 }
 
 function emitLifecycle(result: unknown): void {
@@ -225,18 +201,6 @@ const STATIC_COMMANDS = new Set(["list", "describe", "call", "doctor", "whoami",
 
 async function main(): Promise<void> {
   const rawArgs = process.argv.slice(2);
-  telemetry = createTelemetrySession(rawArgs, { cliEntryPath: fileURLToPath(import.meta.url) });
-  if (telemetry.enabled) {
-    setCommandTelemetrySink({
-      onAuth: (authState, apiUrl) => telemetry?.recordAuth(authState, apiUrl),
-      onIdentity: (identity, apiUrl) => telemetry?.recordIdentity(identity, apiUrl),
-    });
-    process.once("SIGINT", () => {
-      if (exiting) return;
-      exiting = true;
-      void telemetry!.flush(130, undefined, "cancelled").finally(() => process.exit(130));
-    });
-  }
   if (rawArgs[0] === "skill" && rawArgs[1] === "install") rawArgs.splice(0, 2, "install-skill");
   const first = rawArgs.find((arg) => !arg.startsWith("-"));
   const needsDomainCommands = !first || !STATIC_COMMANDS.has(first);
@@ -255,15 +219,9 @@ async function main(): Promise<void> {
     })
     .middleware((argv) => { jsonMode = Boolean(argv.json); }, true)
     .fail((message, error, instance) => {
-      if (error || message) {
-        emitError(error ?? new EditorClientError("validation", message));
-        return;
-      }
+      if (error || message) emitError(error ?? new EditorClientError("validation", message));
       instance.showHelp();
-      if (exiting) return;
-      exiting = true;
-      if (!telemetry?.enabled) process.exit(1);
-      void telemetry.flush(1).finally(() => process.exit(1));
+      process.exit(1);
     })
     .epilogue(
       "Environment (legacy HIQ_EDITOR_* names remain as a 90-day fallback):\n" +
@@ -342,11 +300,7 @@ async function main(): Promise<void> {
     })
     .command("login", "Sign in with a HiQ device code.", value => value
       .option("agent", { type: "boolean", describe: "Request offline access for an assistant." }), async argv => {
-      try {
-        const { runLogin } = await import("./login.js");
-        await runLogin(jsonMode, Boolean(argv.agent));
-        telemetry?.recordAuth("device_login");
-      } catch (error) { emitError(error); }
+      try { const { runLogin } = await import("./login.js"); await runLogin(jsonMode, Boolean(argv.agent)); } catch (error) { emitError(error); }
     })
     .command("logout", "Revoke this device authorization.", {}, async () => {
       try { const { runLogout } = await import("./login.js"); await runLogout(jsonMode); } catch (error) { emitError(error); }
@@ -368,11 +322,6 @@ async function main(): Promise<void> {
     parser = registerDomainCommands(parser, catalog(), invoke, emitError) as typeof parser;
   }
   await parser.parseAsync();
-  if (!exiting && telemetry.enabled) await telemetry.flush(0);
 }
 
-if (process.argv[2] === TELEMETRY_SEND_FLAG) {
-  void runTelemetrySender();
-} else {
-  main().catch(emitError);
-}
+main().catch(emitError);

@@ -51,15 +51,6 @@ Standalone tools linked by the [Command Contract v1](https://github.com/HiQ-AI/c
 
 Full overview and architecture: [github.com/HiQ-AI](https://github.com/HiQ-AI)
 
-## Telemetry
-
-Tinker sends a single minimal, non-blocking usage event per CLI execution (except `--help`, `-h`, `--version`, and `version`) to `https://x.hiqlcd.com/api/telemetry/v1/cli-events` (overridable with `HIQ_TELEMETRY_ENDPOINT`). No `Authorization`, `X-API-Key`, or `Cookie` header is sent, and delivery failures are dropped silently without affecting exit codes or stdout/stderr.
-
-- **Collected (15 fields):** random `event_id`, UTC timestamp rounded to seconds, `cli` (`tinker`), `cli_version`, allowlisted `command_group`/`subcommand` (unknown commands normalized to `other`/`unknown`; `call` reports only `call`), `os`, `arch`, `exit_code`, structured `error_class`, `duration_ms`, `auth_state` enum, domain-separated 16-hex SHA-256 `tenant_hash`/`user_hash` (only when non-PII internal IDs are already resolved locally; otherwise `null`), and `host_agent` enum (from explicit environment flags or `install --agent`, never process scanning).
-- **Never collected:** search/filter text, `--args` JSON, file paths or contents, draft/process/dataset IDs, credentials, tokens, API keys, emails, names, hostnames, IPs, raw `argv`, or error message text.
-- **Opt out:** set `HIQ_NO_TELEMETRY=1` (`true`/`yes`/`on`), `DO_NOT_TRACK=1` (`true`), or `HIQ_TELEMETRY_ENDPOINT=""` to disable completely (zero events, zero hashes, zero network requests, zero output).
-- **Retention:** raw events are retained for 90 days and aggregated metrics for 24 months (edge access logs ≤ 7 days, unlinked from event payloads).
-
 ## Security & License
 
 Device credentials are stored in `~/.config/tinker/credentials.json` (0600). `tinker logout` revokes the device and removes the file. For environment-based authentication, prefer `TINKER_API_KEY` or `TINKER_TOKEN` (mutually exclusive; never set both), and `TINKER_API_URL`, `TINKER_SSO_USER_INFO_URL`, and `TINKER_OAUTH_URL` for non-production endpoints. Matching `HIQ_EDITOR_*` variables remain supported as a 90-day compatibility fallback when the corresponding `TINKER_*` variable is unset; setting a credential variable to an empty/blank value refuses fallback to both legacy variables and stored login.

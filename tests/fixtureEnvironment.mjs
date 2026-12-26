@@ -34,6 +34,5 @@ export function fixtureEnvironment(origin, home, parent = process.env) {
     HIQ_EDITOR_API_URL: endpoints.apiUrl,
     HIQ_EDITOR_SSO_USER_INFO_URL: endpoints.ssoUserInfoUrl,
     HIQ_EDITOR_OAUTH_URL: `${new URL(origin).origin}/api/cortex/oauth`,
-    HIQ_NO_TELEMETRY: "1",
   };
 }
