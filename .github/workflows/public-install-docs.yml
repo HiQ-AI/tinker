@@ -4,7 +4,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: hiq-editor-public-install-docs
+  group: tinker-public-install-docs
   cancel-in-progress: false
 jobs:
   refresh-install-docs:
