@@ -3,7 +3,7 @@ import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import * as oidc from "openid-client";
 import { EditorClientError } from "./types.js";
-import { configuredEndpoints } from "./config.js";
+import { configuredEndpoints, configuredOAuthUrl } from "./config.js";
 
 export function credentialsPath(): string {
   return join(homedir(), ".config", "tinker", "credentials.json");
@@ -13,7 +13,7 @@ const legacyPath = () => join(homedir(), ".config", "hiq-editor", "credentials.j
 
 function loginEndpoints() {
   const { apiUrl: resource } = configuredEndpoints();
-  const issuer = (process.env.HIQ_EDITOR_OAUTH_URL?.trim() || `${new URL(resource).origin}/oidc`).replace(/\/+$/, "");
+  const issuer = (configuredOAuthUrl() || `${new URL(resource).origin}/oidc`).replace(/\/+$/, "");
   return { resource, issuer };
 }
 const client_id = "tinker";

@@ -53,6 +53,6 @@ Full overview and architecture: [github.com/HiQ-AI](https://github.com/HiQ-AI)
 
 ## Security & License
 
-Device credentials are stored in `~/.config/tinker/credentials.json` (0600). `tinker logout` revokes the device and removes the file. For environment-based authentication, the current client still reads the legacy-named `HIQ_EDITOR_API_KEY` or `HIQ_EDITOR_TOKEN` (never both), retained for the 90-day rename compatibility period (`TINKER_*` aliases are not yet implemented in `src/config.ts`).
+Device credentials are stored in `~/.config/tinker/credentials.json` (0600). `tinker logout` revokes the device and removes the file. For environment-based authentication, prefer `TINKER_API_KEY` or `TINKER_TOKEN` (mutually exclusive; never set both), and `TINKER_API_URL`, `TINKER_SSO_USER_INFO_URL`, and `TINKER_OAUTH_URL` for non-production endpoints. Matching `HIQ_EDITOR_*` variables remain supported as a 90-day compatibility fallback when the corresponding `TINKER_*` variable is unset; setting a credential variable to an empty/blank value refuses fallback to both legacy variables and stored login.
 
 The client is licensed under [Apache-2.0](LICENSE). HiQ Editor's backend and data services are proprietary. See [notices](NOTICE).

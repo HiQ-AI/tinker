@@ -53,6 +53,6 @@ tinker datasources-list --json
 
 ## 安全与许可
 
-设备凭据保存在 `~/.config/tinker/credentials.json`（权限 0600）。`tinker logout` 撤销设备授权并移除本地凭据文件。通过环境变量认证时，当前客户端仍读取旧名环境变量 `HIQ_EDITOR_API_KEY` 或 `HIQ_EDITOR_TOKEN`（二者互斥，只设置一个），作为 90 天更名兼容回退（`TINKER_*` 别名尚未在 `src/config.ts` 实现）。
+设备凭据保存在 `~/.config/tinker/credentials.json`（权限 0600）。`tinker logout` 撤销设备授权并移除本地凭据文件。通过环境变量认证时，优先使用 `TINKER_API_KEY` 或 `TINKER_TOKEN`（二者互斥，只设置一个）；切换环境时使用 `TINKER_API_URL`、`TINKER_SSO_USER_INFO_URL` 和 `TINKER_OAUTH_URL`。当对应 `TINKER_*` 变量未设置时，客户端会在 90 天更名兼容期内回退读取同义 `HIQ_EDITOR_*` 旧变量；若将凭据变量显式设为空或纯空白，则拒绝回退至旧变量或本地登录凭据。
 
 客户端采用 [Apache-2.0](LICENSE) 许可。HiQ Editor 后端和数据服务不开源，详见[声明](NOTICE)。

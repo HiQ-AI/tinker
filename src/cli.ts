@@ -49,7 +49,7 @@ async function invoke(name: string, args: Record<string, unknown>): Promise<void
 
 function authenticatedTransport(config: Awaited<ReturnType<typeof loadConfig>>) {
   if (!config.credential) {
-    throw new EditorClientError("config", "No credential. Set HIQ_EDITOR_TOKEN or HIQ_EDITOR_API_KEY, or run `tinker login`.");
+    throw new EditorClientError("config", "No credential. Set TINKER_TOKEN or TINKER_API_KEY (legacy: HIQ_EDITOR_TOKEN / HIQ_EDITOR_API_KEY), or run `tinker login`.");
   }
   return createEditorTransport({ apiUrl: config.apiUrl, ssoUserInfoUrl: config.ssoUserInfoUrl, credential: config.credential });
 }
@@ -224,10 +224,12 @@ async function main(): Promise<void> {
       process.exit(1);
     })
     .epilogue(
-      "Environment:\n" +
-      "  HIQ_EDITOR_TOKEN       SSO token or Cortex task delegation JWT\n" +
-      "  HIQ_EDITOR_API_KEY     Personal HiQ API key (mutually exclusive with token)\n" +
-      "  HIQ_EDITOR_API_URL     Native API (default: https://x.hiqlcd.com/api/dataset)\n\n" +
+      "Environment (legacy HIQ_EDITOR_* names remain as a 90-day fallback):\n" +
+      "  TINKER_TOKEN           SSO token or Cortex task delegation JWT\n" +
+      "  TINKER_API_KEY         Personal HiQ API key (mutually exclusive with token)\n" +
+      "  TINKER_API_URL         Native API (default: https://x.hiqlcd.com/api/dataset)\n" +
+      "  TINKER_SSO_USER_INFO_URL  SSO user-info endpoint\n" +
+      "  TINKER_OAUTH_URL       OIDC issuer URL (default: <api-origin>/oidc)\n\n" +
       "Host-injected credentials take priority over standalone login; blank or conflicting environment credentials prevent fallback.\n" +
       "Confirm your authorization scope before login. Never share passwords, tokens, or device authorization links.\n\n" +
       "Exit codes: 0 ok · 2 config · 3 validation · 4 upstream · 5 transport · 1 unknown",
