@@ -530,3 +530,39 @@ test("Mode B fallback, whitelist, error_class, host_agent, and hash helpers", as
   assert.equal(hashTelemetryId("user", "x.hiqlcd.com", ""), null);
   assert.equal(hashTelemetryId("tenant", "x.hiqlcd.com", "tenant-1"), sha16("tenant", "x.hiqlcd.com", "tenant-1"));
 });
+
+test("resolveTelemetryEndpoint enforces https except loopback http and rejects embedded credentials", async () => {
+  const rejected = [
+    "http://x.hiqlcd.com/api/telemetry/v1/cli-events",
+    "http://example.com/events",
+    "http://127.0.0.2:8080/events",
+    "http://192.168.1.10/events",
+    "http://user:pass@127.0.0.1:8080/events",
+    "https://user:pass@x.hiqlcd.com/api/telemetry/v1/cli-events",
+    "https://token@x.hiqlcd.com/api/telemetry/v1/cli-events",
+    "ftp://x.hiqlcd.com/events",
+    "not-a-url",
+  ];
+  for (const url of rejected) {
+    assert.equal(resolveTelemetryEndpoint({ HIQ_TELEMETRY_ENDPOINT: url }), null, `Expected rejection: ${url}`);
+    assert.equal(createTelemetrySession(["list"], { env: { HIQ_TELEMETRY_ENDPOINT: url } }).enabled, false);
+  }
+
+  const accepted = [
+    "https://x.hiqlcd.com/api/telemetry/v1/cli-events",
+    "https://telemetry.example.com/events",
+    "http://127.0.0.1:8080/events",
+    "http://localhost:8080/events",
+    "http://[::1]:8080/events",
+  ];
+  for (const url of accepted) {
+    assert.equal(resolveTelemetryEndpoint({ HIQ_TELEMETRY_ENDPOINT: url }), url, `Expected acceptance: ${url}`);
+  }
+
+  // End-to-end check: CLI rejects non-loopback http without emitting any notice or changing exit code.
+  const result = await runCli(["list", "--json"], {
+    envOverrides: { HIQ_TELEMETRY_ENDPOINT: "http://x.hiqlcd.com/api/telemetry/v1/cli-events" },
+  });
+  assert.equal(result.code, 0);
+  assert.equal(result.stderr.length, 0);
+});

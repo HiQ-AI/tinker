@@ -201,6 +201,8 @@ export function isTelemetryDisabled(env: NodeJS.ProcessEnv = process.env): boole
   return false;
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
 export function resolveTelemetryEndpoint(env: NodeJS.ProcessEnv = process.env): string | null {
   if (isTelemetryDisabled(env)) return null;
   const raw = env.HIQ_TELEMETRY_ENDPOINT === undefined
@@ -208,10 +210,13 @@ export function resolveTelemetryEndpoint(env: NodeJS.ProcessEnv = process.env): 
     : env.HIQ_TELEMETRY_ENDPOINT.trim();
   if (!raw || !URL.canParse(raw)) return null;
   const parsed = new URL(raw);
-  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) {
-    return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.protocol === "https:") return parsed.toString();
+  const host = parsed.hostname.replace(/\.$/, "").toLowerCase();
+  if (parsed.protocol === "http:" && LOOPBACK_HOSTS.has(host)) {
+    return parsed.toString();
   }
-  return parsed.toString();
+  return null;
 }
 
 export function normalizeOs(platform: string = process.platform): TelemetryOs {
