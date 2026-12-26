@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createEditorClient as createClient, EditorClientError, type EditorClientOptions } from "../src/api.js";
+import { DEFAULT_USER_AGENT } from "../src/apiClient.js";
 import { executeCommand } from "../src/commands.js";
 import { fixtureEndpoints } from "./fixtureEnvironment.mjs";
 
@@ -29,12 +30,14 @@ test("api: two clients with different tokens resolve different identities and ne
       const token = (headers.get("authorization") ?? "").replace(/^Bearer /, "");
       assert.equal(headers.get("authorization"), `Bearer ${token}`);
       assert.equal(headers.get("cookie"), null);
+      assert.equal(headers.get("user-agent"), DEFAULT_USER_AGENT);
       seenAuth.push(token);
       return sso(`user-of-${token}`, `tenant-of-${token}`);
     }
     if (url.pathname === "/api/dataset/datasourceInfo/getTenantDatasource") {
       assert.ok(headers.get("authorization")?.startsWith("Bearer "));
       assert.equal(headers.get("cookie"), null);
+      assert.equal(headers.get("user-agent"), DEFAULT_USER_AGENT);
       return ok([{ datasourceId: `ds-${headers.get("userId")}`, datasourceName: "HiQ" }]);
     }
     throw new Error(`unexpected ${url}`);
