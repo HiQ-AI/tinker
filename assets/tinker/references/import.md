@@ -33,8 +33,9 @@ Use this only when the requester supplied only a workbook and explicitly wants t
 
 For an existing UPR XLSX, run `datasources-list --json`, then
 `draft-upr-check --file ABS_PATH --datasource ID --json`. It checks sheet names,
-identity and the returned datasource list, not cell values, business rules,
-references, server validation or finer-grained authorization. After explicit
+identity, datasource and the Editor's submit rules without saving the workbook.
+Inspect `preflight.status` and `preflight.issues` for locations and fixes. This
+does not check finer-grained authorization. After explicit
 authorization, `draft-upr-import --file ABS_PATH --datasource ID --json` writes a
 new personal draft and may write related resources; it does not submit to the
 workspace. Read the returned `draft_id` with `draft-show`. A failed or timed-out
