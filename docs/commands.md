@@ -48,7 +48,7 @@ tinker process-submit-review --process-id <id> --json
 | `draft-show` | Read one or more drafts and select dotted snapshot paths with `--fields`. |
 | `draft-upr-convert` | Convert a UPR workbook to process JSON offline. |
 | `draft-export`, `process-export` | Save draft or workspace data as process JSON. |
-| `draft-upr-check` | Read-only XLSX sheet, account and datasource check. |
+| `draft-upr-check` | Check sheets, account and datasource, then upload the XLSX for Editor submission checks without saving it. |
 | `draft-upr-import` | Upload an XLSX as a new personal draft using `/processDraft/import`. |
 | `draft-upr-receipt` | Check the current account’s workbook import by request ID without a new upload. |
 | `review-history` | Read visible approval statuses and submission times by workspace process ID. |
