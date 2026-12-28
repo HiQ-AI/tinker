@@ -243,7 +243,8 @@ function outputSchemas() {
     draftsList: page(draft, { datasource: datasource.optional() }),
     draftShow: z.union([quality, draftShow, readBatch(draftShow)]),
     uprCheck: z.object({ account: z.object({ user_id: text, user_name: text, tenant_id: text }), datasource,
-      sheets: z.array(text), basic_information: text, modeling_and_validation: nullableText, processes: z.array(text), unchecked: z.array(text) }),
+      sheets: z.array(text), basic_information: text, modeling_and_validation: nullableText, processes: z.array(text), unchecked: z.array(text),
+      preflight: z.object({ status: z.enum(["ready", "blocked"]), issues: z.array(z.object({ pointer: text.nullable().optional(), code: text.nullable().optional(), message: text, allowed: z.array(text).nullable().optional(), sheet: text.nullable().optional(), row: count.nullable().optional() })) }) }),
     uprImport: z.object({ request_id: text, draft_id: text, draft, data: anyObject }),
     uprReceipt: z.object({ request_id: text, receipt: z.object({
       draft_id: text, status: text, last_submit_time: nullableText,
@@ -1500,11 +1501,21 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const processes = sheets.filter((name) => name.toLowerCase().startsWith("p-"));
     const identity = await api.identity();
     const resolved = await resolveDatasource(datasource);
-    const unchecked = ["Workbook cell contents, business rules, references and server-side import validation", "Datasource authorization beyond the returned datasource list"];
+    const form = new FormData();
+    form.append("dataAttribution", resolved.id);
+    form.append("checkFile", new Blob([new Uint8Array(bytes)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), basename(file));
+    const response = await api.post<unknown>("/processDraft/import?validateOnly=true", form);
+    const parsed = z.array(serverIssue.extend({ sheet: z.string().nullable().optional(), row: z.number().int().positive().nullable().optional() })).safeParse(response.data);
+    if (!parsed.success) {
+      throw new EditorClientError("upstream", "The Editor's workbook preflight answer does not match its contract.", "upr_check_contract_mismatch");
+    }
+    const preflight = { status: parsed.data.length ? "blocked" as const : "ready" as const, issues: parsed.data };
+    const unchecked = ["Datasource authorization beyond the returned datasource list"];
     return {
-      text: `XLSX structure: basic information '${basic}', modeling ${modeling ?? "not present"}, ${processes.length} P- sheets. Account: ${identity.userId}; datasource: ${resolved.id}. Not checked: ${unchecked.join("; ")}. Nothing was written.`,
+      text: [`XLSX structure: basic information '${basic}', modeling ${modeling ?? "not present"}, ${processes.length} P- sheets. Account: ${identity.userId}; datasource: ${resolved.id}.`,
+        `Submit preflight: ${preflight.status}`, ...preflight.issues.map((issue) => JSON.stringify(issue)), `Not checked: ${unchecked.join("; ")}. Nothing was written.`].join("\n"),
       data: { account: { user_id: identity.userId, user_name: identity.userName, tenant_id: identity.tenantId },
-        datasource: { id: resolved.id, name: resolved.name }, sheets, basic_information: basic, modeling_and_validation: modeling, processes, unchecked },
+        datasource: { id: resolved.id, name: resolved.name }, sheets, basic_information: basic, modeling_and_validation: modeling, processes, unchecked, preflight },
     };
   }
 
@@ -2330,7 +2341,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "draft_upr_check",
-      description: "Check XLSX sheet structure and the current account's datasource list without writing.",
+      description: "Check XLSX structure and Editor submit rules without writing.",
       schema: { file: z.string().trim().min(1).max(4096).describe("Absolute path to XLSX"), datasource: datasourceRef },
       output: out.uprCheck,
       readOnly: true,

@@ -40,15 +40,21 @@ Check the signed-in organization and choose a datasource you can edit:
 ```bash
 tinker datasources-list --json
 tinker draft-upr-check --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
+```
+
+The check requires a `基本信息` or `Basic Information` sheet, lists modeling and
+`P-` sheets, and resolves the account and datasource. It uploads the workbook
+to the Editor for submission checks without saving it or creating a draft.
+
+Before importing, read `data.preflight.status` and `data.preflight.issues`.
+If the status is `blocked`, use each issue's sheet and row or field path to
+correct the workbook. You can still import an incomplete personal draft to
+finish later if the workbook parses. A `ready` result is not a content review.
+
+```bash
 tinker draft-upr-import --file /absolute/path/upr.xlsx --datasource <id-or-name> --json
 tinker draft-show --draft-id <returned-draft-id> --json
 ```
-
-The read-only check opens the XLSX, requires a `基本信息` or `Basic Information`
-sheet, lists the optional modeling and `P-` sheets, resolves the current identity
-and checks the datasource against the returned datasource list. It does not validate
-cell values, references, business rules, server import validation or finer-grained
-datasource authorization. The author checks the project's data and business content.
 
 Import is a separate write: the Editor parses the workbook and saves a new draft,
 and may also write related resources. It does not submit to the workspace. The
