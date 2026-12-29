@@ -88,6 +88,17 @@ archive_file=hiq-editor-$platform.tar.gz
 [ "$(field archive.file string "$manifest")" = "$archive_file" ] || fail 'Unexpected archive file.'
 archive_bytes=$(field archive.bytes integer "$manifest")
 [ "$archive_bytes" -gt 0 ] || fail 'Invalid archive size.'
+installed_manifest=$install_root/current/manifest.json
+if [ -x "$directory/tinker" ] && [ -x "$install_root/current/bin/tinker" ] \
+  && [ -f "$installed_manifest" ] && [ ! -L "$installed_manifest" ] \
+  && [ "$(field schemaVersion integer "$installed_manifest" 2>/dev/null || true)" = 1 ] \
+  && [ "$(field name string "$installed_manifest" 2>/dev/null || true)" = '@hiq-ai/hiq-editor' ] \
+  && [ "$(field version string "$installed_manifest" 2>/dev/null || true)" = "$version" ] \
+  && [ "$(field platform string "$installed_manifest" 2>/dev/null || true)" = "$platform" ] \
+  && [ "$(field payloadSha256 string "$installed_manifest" 2>/dev/null || true)" = "$payload_sha" ]; then
+  printf 'HiQ Editor expert %s (%s) is already installed at %s\n' "$version" "$platform" "$directory/tinker" >&2
+  exit 0
+fi
 archive=$temporary/$archive_file
 printf 'Downloading complete HiQ Editor expert %s (%s)…\n' "$version" "$platform" >&2
 download "$location/$archive_file" "$archive"
