@@ -15,6 +15,11 @@ Prefer the draft. For a draft-status workspace process without one, run
 or description) with `--validate-only` first to show the changes, then without.
 For both commands, supply the author’s explicit `val` with `unitId` (no automatic conversion). Omit both to keep the quantity. Omit `background` to keep the upstream. For a new background use the exact dataset ID, version and model chosen by the author. Do not guess by name. A linked flow must match the reference flow. An empty link takes the reference flow as in the web editor. Preview shows requested coordinates only; the server checks compatibility when saving.
 
+The original editor can also use `process-item-update` on an approved workspace
+process. Preview and same-value saves preserve approval and trial results. A
+same-value save returns `written: false` with `readback`. An actual change
+returns the process to editing and clears trial results without resubmitting.
+
 ```sh
 tinker process-item-update --process-id PROCESS --item-id ITEM --patch '{"val":1,"unitId":"UNIT_ID","background":{"background_id":"ID","data_version":"VERSION","system_model":"MODEL"}}' --json
 tinker process-show --process-id PROCESS --full --json

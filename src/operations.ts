@@ -1217,8 +1217,9 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const base = object(before.data.base_info)!;
     const section = Object.keys(draftSections).find(key => Object.hasOwn(patch, key));
     const resetsCalculation = !section || section === "basicInformation";
-    if (string(base.id) !== processId || (!section && string(base.statusCode) !== "process01")) {
-      throw new EditorClientError("validation", "Only an identified draft process may be edited.");
+    const statusCode = string(base.statusCode);
+    if (string(base.id) !== processId || (!section && statusCode !== "process01" && !(itemId && statusCode === "process05"))) {
+      throw new EditorClientError("validation", "The process identity or status does not allow this edit.");
     }
     const previousItem = itemId ? array(before.data.items).find((item) => string(item.id) === itemId) : undefined;
     if (itemId && (!previousItem || string(previousItem.process) !== processId || !array(before.data.cores).some((core) => string(core.id) === string(previousItem.core)))) {
@@ -1227,7 +1228,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const known = { process_id: processId, ...(itemId ? { item_id: itemId } : {}) };
     const expected = itemId ? itemFields(patch) : section ? object(patch[section])! : patch;
     const resolveFlow = !!itemId && !!patch.background && patch.flow === undefined;
-    const request = { ...known, patch: resolveFlow ? { ...patch, resolve_flow: true } : patch };
+    // Older editors reject the extra key before an item preview can affect approval.
+    const request = { ...known, ...(itemId ? { require_written: true } : {}), patch: resolveFlow ? { ...patch, resolve_flow: true } : patch };
     function includeSelection(receipt: JsonObject) {
       if (!resolveFlow) return;
       if (typeof receipt.lciElementId !== "string" || !receipt.lciElementId.trim() ||
@@ -1241,7 +1243,8 @@ function buildOperations(api: BoundApi): CommandDef[] {
       if (itemId) {
         const response = await api.post<unknown>("/processEdit/itemPatch", { ...request, validate_only: true });
         const receipt = object(response.data);
-        if (receipt?.process_id !== processId || receipt.item_id !== itemId || receipt.updated !== false) {
+        if (receipt?.process_id !== processId || receipt.item_id !== itemId || receipt.updated !== false ||
+            receipt.written !== false || receipt.calculated !== before.data.calculated) {
           throw new EditorClientError("upstream", "Editor did not confirm item validation without writing.", "validation_contract_mismatch");
         }
         includeSelection(receipt);
@@ -1274,7 +1277,11 @@ function buildOperations(api: BoundApi): CommandDef[] {
         "Update outcome is uncertain. Do not retry. Inspect the saved fields using the read-only command below.", "update_outcome_unknown", inspect);
     }
     const receipt = object(response.data);
-    if (!receipt || receipt.process_id !== processId || receipt.updated !== true || (resetsCalculation && receipt.calculated !== false) || (itemId && receipt.item_id !== itemId)) {
+    const unchanged = !!itemId && receipt?.written === false;
+    const expectedCalculated = unchanged ? before.data.calculated : false;
+    if (!receipt || receipt.process_id !== processId || receipt.updated !== true ||
+        (itemId && (receipt.item_id !== itemId || typeof receipt.written !== "boolean")) ||
+        (resetsCalculation && receipt.calculated !== expectedCalculated)) {
       throw new EditorClientError("upstream", "Atomic update returned an invalid identity/commit receipt. Do not repeat it automatically.", "update_contract_mismatch", inspect);
     }
     includeSelection(receipt);
@@ -1289,8 +1296,14 @@ function buildOperations(api: BoundApi): CommandDef[] {
     const updated = itemId ? array(after.data.items).find((item) => string(item.id) === itemId) :
       object(section === "managementInformation" ? after.data.management_info : section === "modelingAndValidation" ? after.data.modelingAndValidation : after.data.base_info);
     const matches = updated && (itemId ? matchesItem(updated, expected) : containsPatch(updated, expected));
-    if (!matches || (resetsCalculation && after.data.calculated !== false) || (itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core)))) {
+    const itemMismatch = itemId && (string(updated?.process) !== processId || string(updated?.core) !== string(previousItem?.core) ||
+      string(object(after.data.base_info)?.statusCode) !== (unchanged ? statusCode : "process01"));
+    if (!matches || itemMismatch || (resetsCalculation && after.data.calculated !== expectedCalculated)) {
       throw new EditorClientError("upstream", "Update response did not confirm the requested fields and identity. Do not repeat it automatically.", "update_readback_mismatch", inspect);
+    }
+    if (unchanged) {
+      return { text: `Process '${processId}' item '${itemId}' already matches; nothing was written.`,
+        data: { written: false, ...known, patch, readback: after.data } };
     }
     return { text: `Updated and read back process '${processId}'${itemId ? ` item '${itemId}'` : ""}.`,
       data: { written: true, ...known, patch, readback: after.data } };
@@ -2141,7 +2154,7 @@ function buildOperations(api: BoundApi): CommandDef[] {
     }),
     defineCommand({
       name: "process_item_update",
-      description: "Change one workspace item's val, unitId (requires val), description, flow (requires background), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back. Set calcExcluded to true with a nonblank calcExcludedReason for a non-product item, or false to clear the reason. Changing upstream selects its reference flow unless you specify a matching flow, including a workspace by-product. No automatic unit conversion.",
+      description: "Change one workspace item's val, unitId (requires val), description, flow (requires background), background, dataQuality or backgroundDataQuality (indicator code to score, null clears the group) and read back. Only an actual change returns an approved process to editing; it does not resubmit for review. Set calcExcluded to true with a nonblank calcExcludedReason for a non-product item, or false to clear the reason. Changing upstream selects its reference flow unless you specify a matching flow, including a workspace by-product. No automatic unit conversion.",
       schema: {
         process_id: processIdSchema,
         item_id: z.string().trim().min(1).max(200),
@@ -2152,7 +2165,9 @@ function buildOperations(api: BoundApi): CommandDef[] {
           .refine((patch) => Object.keys(patch).length > 0, "Provide at least one field"),
         validate_only: validateOnly,
       },
-      output: out.processUpdate,
+      output: z.union([out.processUpdate, z.object({
+        written: z.literal(false), process_id: z.string(), item_id: z.string(), patch: z.record(z.string(), z.unknown()), readback: out.processShow,
+      }).describe("Already matched; nothing was written")]),
       readOnly: false,
       example: { process_id: "1868123456789012345", item_id: "1868123456789012399", patch: { calcExcluded: true, calcExcludedReason: "Outside the system boundary" }, validate_only: true },
       verify: (input) => `tinker process-show --process-id ${input.process_id} --json`,
